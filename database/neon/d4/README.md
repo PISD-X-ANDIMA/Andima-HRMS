@@ -27,6 +27,27 @@ psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/d4/01_tabel.sql
 
 Skrip ini membutuhkan `pg_dump` versi 17, karena Supabase memakai Postgres 17. Connection string diketik saat diminta dan tidak disimpan. Kalau Neon memakai Postgres 16, hapus baris `SET transaction_timeout = 0;` di awal `02_data.sql` sebelum dijalankan.
 
+## Status di Neon (28 November 2026)
+
+Skrip 01, 03, 04, dan 05 sudah dijalankan di project Neon kelas (branch `production`, database `neondb`), sedangkan 06 dan 90 belum. Data tidak dimuat dengan `02_ekspor_data.sh`, karena password database Supabase tidak tersedia, sehingga data dipindahkan per tabel lewat MCP Supabase (hanya membaca) dan MCP Neon. Isi setiap tabel di Neon sudah dicocokkan dengan Supabase memakai jumlah baris dan md5 per baris.
+
+Hanya baris yang masih valid yang dipindahkan. Baris yang menunjuk pegawai yang tidak ada di `b2_register` atau posisi yang tidak ada di `d3_positions` tidak ikut, begitu pula semua turunannya. Di Supabase live, relasi ke tabel tersebut tercatat valid, tetapi baris yatimnya tetap ada, kemungkinan karena data master pernah dimuat ulang dengan trigger dimatikan.
+
+| Tabel | Supabase | Neon | Tidak ikut |
+| --- | ---: | ---: | ---: |
+| `position_requirements` | 62 | 41 | 21 |
+| `d4_kpi_catalog_versions` | 2 | 2 | 0 |
+| `d4_kpi_role_catalog` | 150 | 150 | 0 |
+| `d4_position_kpi_roles` | 25 | 20 | 5 |
+| `d4_competency_assessments` | 153 | 51 | 102 |
+| `d4_performance_evaluations` | 2 | 0 | 2 |
+| `d4_kpi_assessments` | 99 | 42 | 57 |
+| `d4_kpi_daily_entries` | 73 | 73 | 0 |
+| `d4_development_needs` | 52 | 34 | 18 |
+| `d4_development_need_versions` | 131 | 80 | 51 |
+| `d4_training_records` | 45 | 37 | 8 |
+| `d4_training_versions` | 62 | 53 | 9 |
+
 ## Yang tidak ikut
 
 - Skema `d4_backup` (salinan cadangan sebelum migrasi Oktober dan November) dan tabel `d4_figma_demo_*` (kosong, hanya untuk demo Figma).
