@@ -10,7 +10,7 @@ import { msg, type Translate } from "../../shared/text";
 import { createD4BrowserClient } from "../../supabase/client";
 import { useD4 } from "../data/D4DataProvider";
 import { endPreviewSession } from "../data/preview-session";
-import { canWrite, developmentNeeds, needsTraining, thisMonth, today, visibleEmployees, type Snapshot } from "../data/selectors";
+import { alertHref, canWrite, developmentNeeds, needsTraining, thisMonth, today, visibleEmployees, type Snapshot } from "../data/selectors";
 import { useLanguage } from "../i18n/LanguageProvider";
 import { LanguageToggle } from "../i18n/LanguageToggle";
 import { IdleLogout } from "./IdleLogout";
@@ -155,7 +155,7 @@ function trainingReminder(snapshot: Snapshot, t: Translate): Notification | null
   if (!waiting.length) return null;
   const people = new Set(waiting.map((need) => need.employeeId)).size;
   return { id: `need-training-${waiting.map((need) => need.needId).join(",")}`, title: t("{people} pegawai belum punya training", { people }),
-    text: t("{count} development requirement terbuka menunggu training.", { count: waiting.length }), href: "/development", action: t("Buat training") };
+    text: t("{count} development requirement terbuka menunggu training.", { count: waiting.length }), href: alertHref("/development", "requirement-no-training", waiting.map((need) => need.needId)), action: t("Buat training") };
 }
 
 // The last reminder that was opened or dismissed, per browser: the panel opens by itself once per reminder, not on every page.

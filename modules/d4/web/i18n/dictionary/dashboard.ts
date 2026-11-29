@@ -17,6 +17,7 @@ export const dashboard = {
   "Summary": { id: "Ringkasan" },
   "Employees": { id: "Pegawai" },
   "sesuai filter": { en: "matching the filters" },
+  "{count} pegawai sesuai filter.": { en: "{count} employees match the filters.", enOne: "{count} employee matches the filters." },
   "Need training": { id: "Butuh training" },
   "punya development requirement yang belum selesai": { en: "with an unfinished development requirement" },
   "Training in progress": { id: "Training berjalan" },
@@ -67,9 +68,14 @@ export const dashboard = {
   "Development requirement untuk {name} tersimpan.": { en: "Development requirement for {name} saved." },
   "Assign training": { id: "Tugaskan training" },
   "dan {count} lainnya": { en: "and {count} more" },
-  "Buka": { en: "Open" },
   "Lihat semua {count} pegawai": { en: "View all {count} employees" },
   "Tidak ada alert untuk daftar ini.": { en: "No alerts for this list." },
+  "Performance dan development": { en: "Performance and development" },
+  "Buka {page}": { en: "Open {page}" },
+  "Training Not Passed": { id: "Training Tidak Lulus" },
+  // A list opened from an alert link (AlertFocus.tsx)
+  "Hanya menampilkan {count} data dari alert \"{alert}\".": { en: "Showing only the {count} items from the \"{alert}\" alert.", enOne: "Showing only the {count} item from the \"{alert}\" alert." },
+  "Tampilkan semua": { en: "Show all" },
   // Alerts built in summary.ts; the detail follows the count ("3 pegawai di bawah 80 …")
   "pegawai di bawah 80 pada {period}.": { en: "employees below 80 in {period}.", enOne: "employee below 80 in {period}." },
   "pegawai di bawah 80 pada periode ini.": { en: "employees below 80 in this period.", enOne: "employee below 80 in this period." },

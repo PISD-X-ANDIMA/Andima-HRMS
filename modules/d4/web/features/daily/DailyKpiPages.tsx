@@ -19,6 +19,7 @@ import { DateField, FilterBar, FormError, PeriodFilter, ReadOnlyField, SearchInp
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, cx, InfoGrid, Notice, SavedNotice, StatusBadge } from "../../ui/primitives";
+import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 import { FinalizeDailyModal } from "../kpi/FinalizeDailyModal";
 import { catalogText, noKpiText, scorecardTotal } from "../kpi/KpiFormModal";
 import { COMPILED_RULE, correctionsByDay, isDirty, missedWorkingDays, openDailyForm, scoreProblem, workingDaysSoFar } from "./entry";
@@ -303,6 +304,7 @@ function TeamDailyKpi() {
   const params = useSearchParams();
   const [search, setSearch] = useState(() => params.get("q") ?? "");
   const [period, setPeriod] = useState(thisMonth());
+  const { focus, clear: clearFocus } = useAlertFocus();
   const [finalizing, setFinalizing] = useState<TeamRow | null>(null);
   const [saved, setSaved] = useState<{ employeeId: string; scorecardId: string } | null>(null);
   const periods = useMemo(() => [...new Set([thisMonth(), ...(snapshot.kpiDaily ?? []).map((entry) => entry.period)])].sort().reverse(), [snapshot]);
@@ -321,7 +323,7 @@ function TeamDailyKpi() {
       return { employee, position: positionOf(snapshot, employee)?.title ?? "—", compiled, last: compiled?.days.at(-1)?.entryDate, scorecard };
     // No entry in the period first, then entries but none today, then filled today (only the running period has a "today").
     }).sort(byProgress((row) => !row.compiled ? 0 : period === thisMonth() && row.last === today() ? 2 : 1, (row) => row.employee.fullName)), [snapshot, catalog, period]);
-  const rows = useMemo(() => all.filter((row) => includesText(employeeSearchText(snapshot, row.employee), search)), [all, snapshot, search]);
+  const rows = useMemo(() => all.filter((row) => includesText(employeeSearchText(snapshot, row.employee), search) && (!focus || focus.ids.has(row.employee.id))), [all, snapshot, search, focus]);
 
   // The working-day count is the same on every row, so it sits in the column header once (24 Nov 2026).
   const daysFilled = (row: TeamRow) => row.compiled?.days.length ?? 0;
@@ -337,6 +339,7 @@ function TeamDailyKpi() {
     <FilterBar canReset={Boolean(search || period !== thisMonth())} onReset={() => { setSearch(""); setPeriod(thisMonth()); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}
       period={<PeriodFilter label={t("Period")} testId="daily-period" value={period} onChange={(value) => setPeriod(value || thisMonth())} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />} />
+    <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
     {saved && <SavedNotice text={t("Performance Review {name} · {period} difinalisasi dari Daily KPI.", { name: employeeById(snapshot, saved.employeeId)?.fullName ?? "", period: formatPeriod(period, language) })} href={`/performance/scorecard/${saved.scorecardId}`} />}
     <DataTable<TeamRow> rows={rows} noun="employees" rowKey={(row) => row.employee.id} justSaved={all.find((row) => row.employee.id === saved?.employeeId)}
       emptyTitle={t("Tidak ada pegawai yang cocok")} emptyText={t("Ubah kata kunci atau periode. Hanya pegawai dengan KPI di katalog yang tampil.")}

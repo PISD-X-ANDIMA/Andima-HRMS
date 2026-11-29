@@ -17,6 +17,7 @@ import { DateField, FilterBar, FormError, FormModal, ModalActions, SearchInput, 
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, cx, InfoGrid, Notice, SavedNotice, statusLabel, StatusBadge } from "../../ui/primitives";
+import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 import { DevelopmentFormModal } from "../development/DevelopmentModals";
 import { ReassessmentBadge } from "../development/DevelopmentPages";
 import { closingRequirement, competencyOptions, competencyRows, findingLogic, formatDifference, type CompetencyRow as Row } from "./rows";
@@ -67,7 +68,8 @@ export function CompetencyListPage() {
   const [devFor, setDevFor] = useState<string | null>(null);
   const [changing, setChanging] = useState<EmployeeReference | null>(null);
   const [saved, setSaved] = useState<{ employeeId: string; needId?: string } | null>(null);
-  const rows = useMemo(() => competencyRows(snapshot, { search, position, department, status, competency }), [snapshot, search, position, department, status, competency]);
+  const { focus, clear: clearFocus } = useAlertFocus();
+  const rows = useMemo(() => competencyRows(snapshot, { search, position, department, status, competency, ids: focus?.ids }), [snapshot, search, position, department, status, competency, focus]);
   const savedRow = useMemo(() => saved ? competencyRows(snapshot, { search: "", position: "", department: "", status: "", competency: "" })
     .find((row) => row.employee.id === saved.employeeId) : undefined, [snapshot, saved]);
   const filtered = Boolean(search || position || department || status || competency);
@@ -89,6 +91,7 @@ export function CompetencyListPage() {
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Competencies")} testId="all-competencies" value={competency} onChange={setCompetency} options={competencyOptions(snapshot)} />}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={setPosition} options={snapshot.reference.positions.map((item) => ({ value: item.id, label: item.title }))} />}
     </FilterBar>
+    <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
     {/* A title shows only on hover, so the two statuses testers mixed up on 27 Nov are also explained here for touch screens. */}
     <p data-testid="status-legend" className="text-xs leading-5 text-ink-3"><Bold text={t("{notEvaluated}: belum ada penilaian kompetensi tersimpan untuk posisi aktif. {insufficient}: sudah dinilai, tetapi level atau bukti untuk sebagian persyaratan belum ada, sehingga gap belum bisa disimpulkan.")} words={{ notEvaluated: t("Not Evaluated"), insufficient: t("Insufficient Data") }} /></p>
     {saved && <SavedNotice text={saved.needId ? t("Development requirement {name} tersimpan.", { name: employeeById(snapshot, saved.employeeId)?.fullName ?? "" }) : t("Penilaian perubahan posisi {name} tersimpan.", { name: employeeById(snapshot, saved.employeeId)?.fullName ?? "" })}

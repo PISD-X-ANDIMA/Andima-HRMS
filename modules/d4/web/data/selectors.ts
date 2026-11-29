@@ -368,3 +368,10 @@ export function includesText(haystack: string, needle: string) {
 /** What list search matches for an employee: name, Employee ID and position title (interview D4: find a user by name or position). */
 export const employeeSearchText = (snapshot: Snapshot, employee?: EmployeeReference) =>
   `${employee?.fullName ?? ""} ${employee?.employeeId ?? ""} ${positionOf(snapshot, employee)?.title ?? ""}`;
+
+/** The destination list narrowed to the rows a dashboard alert or reminder is about: `?alert=<key>&ids=<id,...>`, keeping the period it names. */
+export function alertHref(path: string, key: string, ids: readonly string[], period?: string) {
+  const query = new URLSearchParams({ alert: key, ids: ids.join(",") });
+  if (period) query.set("period", period);
+  return `${path}?${query}`;
+}

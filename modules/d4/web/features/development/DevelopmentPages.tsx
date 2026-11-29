@@ -13,6 +13,7 @@ import { FilterBar, PeriodFilter, SearchInput, SelectFilter } from "../../ui/for
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, InfoGrid, Notice, RecentBadge, SavedNotice, SourceChip, statusLabel, StatusBadge } from "../../ui/primitives";
+import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 import { BulkTrainingModal } from "../training/BulkModals";
 import { LevelLine, TrainingFormModal, TrainingProgressModal } from "../training/TrainingModals";
 import { closeEvidence, CloseAsMetModal, DevelopmentEditModal, DevelopmentFormModal, openTrainingOf } from "./DevelopmentModals";
@@ -144,7 +145,8 @@ export function DevelopmentListPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   // FR-04.8: filter by employee, source, period (month the requirement was last recorded) and status; FR-D4-002 B adds competency and priority.
   const periods = useMemo(() => [...new Set(developmentNeeds(snapshot).map((need) => need.createdAt.slice(0, 7)))].sort().reverse(), [snapshot]);
-  const rows = useMemo(() => developmentRows(snapshot, { search, department, sourceType, status, period, competency, priority }), [snapshot, search, department, sourceType, status, period, competency, priority]);
+  const { focus, clear: clearFocus } = useAlertFocus();
+  const rows = useMemo(() => developmentRows(snapshot, { search, department, sourceType, status, period, competency, priority, ids: focus?.ids }), [snapshot, search, department, sourceType, status, period, competency, priority, focus]);
   const archived = useMemo(() => archivedCount(snapshot, { search, department, sourceType, status, period, competency, priority }), [snapshot, search, department, sourceType, status, period, competency, priority]);
   const filtered = Boolean(search || department || sourceType || status || period || competency || priority);
   // A Completed requirement takes no new training (assertNeedOpen), and nobody adds training for themselves.
@@ -167,7 +169,8 @@ export function DevelopmentListPage() {
       <SelectFilter label={t("Competencies")} testId="all-competencies" value={competency} onChange={setCompetency} options={competencyOptions(snapshot)} />
       <SelectFilter label={t("Priorities")} testId="all-priorities" value={priority} onChange={setPriority} options={["High", "Medium", "Low"].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />
     </FilterBar>
-    {archived > 0 && <p data-testid="archived-hint" className="px-1 text-xs text-ink-2">
+    <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
+    {!focus && archived > 0 && <p data-testid="archived-hint" className="px-1 text-xs text-ink-2">
       {t("{count} requirement Completed tidak tampil di daftar aktif. Pilih Status Completed di Filter untuk melihatnya.", { count: archived })}
     </p>}
     {savedTraining ? <SavedNotice text={t("Training \"{activity}\" untuk {name} tersimpan.", { activity: savedTraining.activity, name: savedName ?? "" })} href={`/training/${savedTraining.trainingId}`} />

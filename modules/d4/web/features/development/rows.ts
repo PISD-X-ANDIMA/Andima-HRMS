@@ -3,7 +3,8 @@ import { plainText, type Translate } from "../../../shared/text";
 import { developmentNeeds, employeeById, employeeSearchText, includesText, positionOf, reassessmentFor, visibleEmployees, type Snapshot } from "../../data/selectors";
 
 /** Empty string = no filter. `period` is the month the requirement was last recorded (YYYY-MM). */
-export type DevelopmentFilters = { search: string; department: string; sourceType: string; status: string; period: string; competency: string; priority: string };
+/** `ids`: the requirements a dashboard alert names; they are listed even when archived. */
+export type DevelopmentFilters = { search: string; department: string; sourceType: string; status: string; period: string; competency: string; priority: string; ids?: ReadonlySet<string> };
 
 /**
  * Competencies a requirement is about (FR-D4-002 B filter). A gap need names one position requirement; a position
@@ -48,7 +49,7 @@ function matchingNeeds(snapshot: Snapshot, filters: DevelopmentFilters): Develop
 export function developmentRows(snapshot: Snapshot, filters: DevelopmentFilters): DevelopmentNeedVersion[] {
   const group = (need: DevelopmentNeedVersion) => need.status !== "Completed" ? 0 : reassessmentFor(snapshot, need.needId) === "pending" ? 1 : 2;
   const name = (need: DevelopmentNeedVersion) => employeeById(snapshot, need.employeeId)?.fullName ?? "";
-  return matchingNeeds(snapshot, filters).filter((need) => filters.status || !isArchived(snapshot, need))
+  return matchingNeeds(snapshot, filters).filter((need) => filters.ids ? filters.ids.has(need.needId) : filters.status || !isArchived(snapshot, need))
     .sort((a, b) => group(a) - group(b) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
       || b.createdAt.localeCompare(a.createdAt) || name(a).localeCompare(name(b)));
 }

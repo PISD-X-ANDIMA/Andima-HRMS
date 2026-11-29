@@ -21,6 +21,7 @@ import { ReopenPeriodModal } from "./ReopenPeriodModal";
 import { noKpiText, KpiFormModal } from "../kpi/KpiFormModal";
 import { CatalogNotice, SavedScorecardNotice, scorecardStatus } from "../kpi/KpiPages";
 import { useUrlFilters } from "../dashboard/url-filters";
+import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 
 const evaluationStatus = (evaluation?: PerformanceEvaluation) => !evaluation ? "Not Evaluated" : evaluation.status === "completed" ? "Completed" : "Draft";
 
@@ -48,6 +49,7 @@ export function PerformanceListPage() {
   const writer = canWrite(snapshot);
   // In the URL, so Back from a detail page keeps them and dashboard alerts can link with ?q=<name>&period= (N4, K15, W1).
   const { values: { q: search, position, department, period, status: progress }, set, reset } = useUrlFilters(["q", "position", "department", "period", "status"]);
+  const { focus, clear: clearFocus } = useAlertFocus();
   const [adding, setAdding] = useState<{ employeeId?: string } | null>(null);
   const [finalizing, setFinalizing] = useState<Row | null>(null);
   const [reopening, setReopening] = useState(false);
@@ -77,8 +79,8 @@ export function PerformanceListPage() {
   }), [snapshot, catalog, catalogSet, period]);
   const rows = useMemo(() => all.filter((row) => includesText(employeeSearchText(snapshot, row.employee), search)
     && (!position || row.employee.positionId === position) && (!department || row.employee.departmentId === department)
-    && (!progress || rowStatus(row) === progress))
-    .sort(byProgress(performanceRank, (row) => row.employee.fullName)), [all, snapshot, search, position, department, progress]);
+    && (!progress || rowStatus(row) === progress) && (!focus || focus.ids.has(row.employee.id)))
+    .sort(byProgress(performanceRank, (row) => row.employee.fullName)), [all, snapshot, search, position, department, progress, focus]);
   const listScale = scaleMaxOf(catalog?.version);
 
   return <>
@@ -95,6 +97,7 @@ export function PerformanceListPage() {
       <SelectFilter label={t("Status")} testId="all-status" value={progress} onChange={set("status")} options={STATUS_FILTER.map((item) => ({ value: item, label: t(item) }))} />
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={set("position")} options={snapshot.reference.positions.map((item) => ({ value: item.id, label: item.title }))} />}
     </FilterBar>
+    <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
     <SavedScorecardNotice scorecard={savedScorecard} />
     <DataTable<Row> rows={rows} noun="employees" rowKey={(row) => row.employee.id} justSaved={all.find((row) => row.employee.id === savedScorecard?.employeeId)}
       emptyTitle={t("Tidak ada pegawai yang cocok")} emptyText={t("Ubah kata kunci atau reset filter untuk melihat semua pegawai.")}

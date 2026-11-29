@@ -14,6 +14,7 @@ import { FilterBar, PeriodFilter, SearchInput, SelectFilter } from "../../ui/for
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, InfoGrid, Notice, RecentBadge, SavedNotice, SourceChip, statusLabel, StatusBadge } from "../../ui/primitives";
+import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 import { ReassessmentBadge } from "../development/DevelopmentPages";
 import { BulkProgressModal, BulkTrainingModal } from "./BulkModals";
 import { LevelLine, TrainingProgressModal } from "./TrainingModals";
@@ -44,6 +45,7 @@ export function TrainingListPage() {
   // The People Dashboard "Training in progress" dialog links here with ?status=In%20Progress.
   const [status, setStatus] = useState(() => params.get("status") ?? "");
   const [progressFor, setProgressFor] = useState<string | null>(null);
+  const { focus, clear: clearFocus } = useAlertFocus();
   const [savedId, setSavedId] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -62,10 +64,11 @@ export function TrainingListPage() {
       && (!period || item.date.startsWith(period)) && (!status || item.status === status);
   });
   // Finished trainings show only when the Status filter asks for them; DataTable keeps the one just saved (justSaved).
-  const archived = status ? [] : matching.filter((item) => isTrainingArchived(snapshot, item));
+  // A dashboard alert names finished trainings too (Not Passed, gap still open), so its rows skip the archive rule.
+  const archived = status || focus ? [] : matching.filter((item) => isTrainingArchived(snapshot, item));
   const archivedCompleted = archived.filter((item) => item.status === "Completed").length;
   const archivedCancelled = archived.length - archivedCompleted;
-  const rows = matching.filter((item) => status || !isTrainingArchived(snapshot, item))
+  const rows = matching.filter((item) => focus ? focus.ids.has(item.trainingId) : status || !isTrainingArchived(snapshot, item))
     .sort(byProgress((item) => trainingDecision(snapshot, item) ? 0 : TRAINING_RANK[item.status] ?? 3,
       (item) => employeeById(snapshot, item.employeeId)?.fullName ?? ""));
   const filtered = Boolean(search || department || period || status);
@@ -83,6 +86,7 @@ export function TrainingListPage() {
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={setDepartment} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
       <SelectFilter label={t("Status")} testId="all-status" value={status} onChange={setStatus} options={["Planned", "In Progress", "Completed", "Cancelled"].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />
     </FilterBar>
+    <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
     {/* PST 2: no "Show Completed" link beside the filter; the Status filter is the one way in, and its panel holds Reset. */}
     {archived.length > 0 && <p data-testid="archived-hint" className="px-1 text-xs text-ink-2">
       {archivedCompleted && archivedCancelled

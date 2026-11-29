@@ -230,7 +230,7 @@ export function KpiFormModal({ employeeId, period: startAt, onClose, onSaved }: 
     if (revisionUsed) { setError(t("Performance Review periode ini sudah pernah direvisi; batasnya satu revisi per periode.")); return; }
     if (existing && !revise) { setError(t("Performance Review untuk periode ini sudah ada. Centang “Save as revision” atau pilih periode lain.")); return; }
     setError("");
-    const result = await run((source) => source.createKpiAssessment({ employeeId: employee, roleOrder, period, evaluationDate: date, evaluatorName: evaluator, status: "completed", lines, generalNotes: notes, evidenceReference: evidence.trim() || null, revisionOf: existing?.id ?? null }),
+    const result = await run((source) => source.createKpiAssessment({ employeeId: employee, roleOrder, period, status: "completed", lines, generalNotes: notes, evidenceReference: evidence.trim() || null, revisionOf: existing?.id ?? null }),
       t("Performance Review tersimpan."));
     if (result.ok) { onSaved?.(result.value); onClose(); } else setError(result.error);
   }

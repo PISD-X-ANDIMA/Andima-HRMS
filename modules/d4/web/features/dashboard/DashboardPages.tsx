@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, ArrowUpRight, Eye, Target } from "lucide-react";
+import { ArrowUpRight, Eye, Target } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { followUpOf } from "../../../shared/rules";
 import type { D4LiveSnapshot, KpiAssessment } from "../../../supabase/types";
@@ -12,12 +12,12 @@ import { DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, FormModal, PeriodFilter, SearchInput, SelectFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
-import { Button, Card, Notice, SavedNotice, slug, statusLabel, StatusBadge } from "../../ui/primitives";
+import { Button, Card, cx, Notice, SavedNotice, slug, statusLabel, StatusBadge } from "../../ui/primitives";
 import { LineComment, targetLabel, weighted } from "../kpi/KpiFormModal";
 import type { DailyCompilation } from "../../../kpi/daily";
 import { HIGH_ABOVE, performanceBand, scaleMaxOf, scoreText, UNDER_BELOW } from "../../../kpi/scale";
 import { averageScores, BANDS, COMPETENCY_ORDER, competencySlices, dashboardAlerts, defaultPeriod, employeeHistory, gapRanking, matchesDashboardFilters, openNeedCount, performanceSlices, profilePeriod, reviewCounts, trainingsInProgress, validScorecard, withoutKpiRole, type AssignTarget, type DashboardAlert, type Slice } from "./summary";
-import { DASHBOARD_TABLE_ID, SummaryTiles, type SummaryRow } from "./SummaryTiles";
+import { SummaryTiles, type SummaryRow } from "./SummaryTiles";
 import { DevelopmentFormModal } from "../development/DevelopmentModals";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { useUrlFilters } from "./url-filters";
@@ -100,8 +100,6 @@ function PeopleDashboard() {
       </div>
       <AlertsCard snapshot={snapshot} rows={rows} period={shown} />
     </>}
-    {/* The Employees tile jumps here; the margin keeps the table header clear of the sticky top bar. */}
-    <div id={DASHBOARD_TABLE_ID} tabIndex={-1} className="scroll-mt-20 outline-none">
     <DataTable<Row> rows={rows} noun="employees" rowKey={(row) => row.employee.id}
       emptyTitle={t("Tidak ada pegawai yang cocok")} emptyText={snapshot.role === "EMPLOYEE" ? t("Ubah kata kunci atau periode, lalu coba lagi.") : t("Ubah kata kunci, filter, atau periode, lalu coba lagi.")}
       columns={[
@@ -121,7 +119,6 @@ function PeopleDashboard() {
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: profileHref(row) },
         { label: t("View Performance Review"), testId: "view-penilaian", icon: <Target />, href: row.scorecard ? `/performance/scorecard/${row.scorecard.id}` : `/performance/history/${row.employee.id}` },
       ]} />} />
-    </div>
   </>;
 }
 
@@ -235,6 +232,15 @@ function GapRankingCard({ snapshot, rows }: { snapshot: D4LiveSnapshot; rows: re
   </Card>;
 }
 
+// The page an alert link opens, named on the link so it says where it goes (29 Nov 2026).
+const ALERT_PAGES: Record<string, string> = { "/performance": "Performance Review", "/daily-kpi": "Daily KPI", "/competency": "Competency Gap", "/development": "Development Requirement", "/training": "Training Tracking" };
+const alertPage = (href: string) => ALERT_PAGES[href.split("?")[0]] ?? "";
+
+/**
+ * Alerts in two groups (follow-ups on reviews, gaps and trainings; Daily KPI of this month). Each row is the title, one
+ * sentence with the count, the first names, and a link to its list showing only the rows it names. The instruction and
+ * the per-person actions (Assign training, Q16) sit in the people pop-up, so the card stays short (29 Nov 2026).
+ */
 function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows: readonly Row[]; period: string }) {
   const { catalog: catalogSet } = useD4();
   const { t } = useLanguage();
@@ -243,43 +249,67 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
   const [assignFor, setAssignFor] = useState<AssignTarget | null>(null);
   const [savedNeed, setSavedNeed] = useState<{ needId: string; name: string } | null>(null);
   const [peopleFor, setPeopleFor] = useState<DashboardAlert | null>(null);
+  // W9: nobody assigns training to themselves, so the actor's own row gets no button.
+  const assignOf = (alert: DashboardAlert) => writer ? alert.assign?.filter((item) => canAssess(snapshot, item.employeeId)) ?? [] : [];
+  const groups = [
+    { key: "follow-up", title: t("Performance dan development"), items: alerts.filter((alert) => !alert.href.startsWith("/daily-kpi")) },
+    { key: "daily", title: "Daily KPI", items: alerts.filter((alert) => alert.href.startsWith("/daily-kpi")) },
+  ].filter((group) => group.items.length);
+  const assignPeople = peopleFor ? assignOf(peopleFor) : [];
   return <Card title={t("Alerts")} testId="dashboard-alerts">
     {savedNeed && <div className="mb-3"><SavedNotice text={t("Development requirement untuk {name} tersimpan.", { name: savedNeed.name })} href={`/development/${savedNeed.needId}`} /></div>}
-    {alerts.length ? <ul className="divide-y divide-line">
-      {alerts.map((alert) => {
-        // W9: nobody assigns training to themselves, so the actor's own row gets no chip.
-        const assign = writer ? alert.assign?.filter((item) => canAssess(snapshot, item.employeeId)) : undefined;
-        return <li key={alert.key} data-testid={`alert-${alert.key}`} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-        <div className="min-w-0 flex-1">
+    {groups.length ? <div className={cx("grid gap-x-10 gap-y-6", groups.length > 1 && "xl:grid-cols-2")}>
+      {groups.map((group) => <section key={group.key} data-testid={`alert-group-${group.key}`} aria-label={group.title}>
+        <h3 className="text-xs font-semibold text-ink-3">{group.title}</h3>
+        <ul className="mt-1 divide-y divide-line">{group.items.map((alert) => <li key={alert.key} data-testid={`alert-${alert.key}`} className="py-3 last:pb-0">
           <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">{alert.title}{alert.label && <span data-testid={`alert-label-${alert.key}`} className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning">{alert.label}</span>}</p>
-          <p className="mt-0.5 text-sm text-ink-2"><span className="font-semibold tabular-nums">{alert.count}</span> {alert.detail}{writer && alert.action ? ` ${alert.action}` : ""}</p>
-          {/* Q16: each Under Performance employee can be assigned training straight from here. */}
-          {assign?.length ? <ul className="mt-2 flex flex-wrap gap-2">{assign.map((item) => <li key={item.employeeId} className="min-w-0 max-w-full">
-            <button type="button" data-testid={`btn-assign-training-${item.employeeId}`} onClick={() => setAssignFor(item)}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs hover:border-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/15">
-              <span className="truncate text-ink-2">{item.name}</span><span className="shrink-0 font-semibold text-primary-600">{t("Assign training")}</span>
-            </button>
-          </li>)}</ul>
-            : <div className="mt-1 text-xs text-ink-3"><p className="truncate">{alert.people.slice(0, 3).join(", ")}</p>
-              {/* Pak Emanuel, 17 Nov 2026: who an alert is about must be readable on the dashboard itself, not only after Open. */}
-              {alert.people.length > 3 && <button type="button" data-testid={`btn-alert-people-${alert.key}`} onClick={() => setPeopleFor(alert)}
-                className="mt-0.5 rounded font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">
-                {t("Lihat semua {count} pegawai", { count: alert.people.length })}</button>}</div>}
-        </div>
-        <SourceLink href={alert.href}>{t("Buka")}</SourceLink>
-      </li>;
-      })}
-    </ul> : <p className="text-sm text-ink-3">{t("Tidak ada alert untuk daftar ini.")}</p>}
-    {peopleFor && <FormModal title={peopleFor.title} description={`${peopleFor.count} ${peopleFor.detail}`} onClose={() => setPeopleFor(null)}
+          <p className="mt-0.5 text-sm text-ink-2"><span className="font-semibold tabular-nums">{alert.count}</span> {alert.detail}</p>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+            {/* Pak Emanuel, 17 Nov 2026: who an alert is about must be readable on the dashboard itself, not only after Open. */}
+            <p className="min-w-0 text-xs text-ink-3">{alert.people.slice(0, 3).join(", ")}
+              {alert.people.length > 3 && <> · <button type="button" data-testid={`btn-alert-people-${alert.key}`} onClick={() => setPeopleFor(alert)}
+                className="rounded font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">
+                {t("Lihat semua {count} pegawai", { count: alert.people.length })}</button></>}</p>
+            <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1">
+              {/* Q16: Under Performance employees get training straight from the dashboard, one by one in the pop-up. */}
+              {assignOf(alert).length > 0 && <button type="button" data-testid={`btn-alert-assign-${alert.key}`} onClick={() => setPeopleFor(alert)}
+                className="rounded text-sm font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">{t("Assign training")}</button>}
+              <AlertLink href={alert.href} testId={`link-alert-${alert.key}`} />
+            </div>
+          </div>
+        </li>)}</ul>
+      </section>)}
+    </div> : <p className="text-sm text-ink-3">{t("Tidak ada alert untuk daftar ini.")}</p>}
+    {peopleFor && <FormModal title={peopleFor.title} description={[`${peopleFor.count} ${peopleFor.detail}`, writer && peopleFor.action].filter(Boolean).join(" ")} onClose={() => setPeopleFor(null)}
       footer={<Button data-testid="btn-close-alert-people" onClick={() => setPeopleFor(null)}>{t("Close")}</Button>}>
-      <ul data-testid="alert-people" className="divide-y divide-line">{peopleFor.people.map((name) => <li key={name} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-        <span className="min-w-0 truncate text-sm text-ink">{name}</span>
-        <SourceLink href={withQuery(peopleFor.href, name)}>{t("Buka")}</SourceLink>
-      </li>)}</ul>
+      <ul data-testid="alert-people" className="divide-y divide-line">{peopleFor.people.map((name) => {
+        const assign = assignPeople.find((item) => item.name === name);
+        return <li key={name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5 first:pt-0 last:pb-0">
+          <span className="min-w-0 truncate text-sm text-ink">{name}</span>
+          <span className="flex items-center gap-4">
+            {assign && <button type="button" data-testid={`btn-assign-training-${assign.employeeId}`} onClick={() => { setPeopleFor(null); setAssignFor(assign); }}
+              className="rounded text-sm font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">{t("Assign training")}</button>}
+            <AlertLink href={forPerson(peopleFor, name)} />
+          </span>
+        </li>;
+      })}</ul>
     </FormModal>}
     {assignFor && <DevelopmentFormModal employeeId={assignFor.employeeId} sourceType="performance_context" sourceRef={assignFor.scorecardId} onClose={() => setAssignFor(null)} onSaved={(needId) => setSavedNeed({ needId, name: assignFor.name })} />}
   </Card>;
+}
+
+function AlertLink({ href, testId }: { href: string; testId?: string }) {
+  const { t } = useLanguage();
+  return <Link href={href} data-testid={testId} className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-primary-600 hover:underline">
+    {t("Buka {page}", { page: alertPage(href) })}<ArrowUpRight aria-hidden="true" className="size-4" /></Link>;
+}
+
+/** The alert's list narrowed to the rows of one person. */
+function forPerson(alert: DashboardAlert, name: string) {
+  const [path, query = ""] = alert.href.split("?");
+  const params = new URLSearchParams(query);
+  params.set("ids", alert.targets.filter((target) => target.name === name).map((target) => target.id).join(","));
+  return `${path}?${params}`;
 }
 
 function ScoreCell({ scorecard, compiled, listScale }: { scorecard?: KpiAssessment; compiled?: DailyCompilation | null; listScale: number }) {
@@ -289,14 +319,6 @@ function ScoreCell({ scorecard, compiled, listScale }: { scorecard?: KpiAssessme
   if (!validScorecard(scorecard)) return <span className="text-xs font-semibold text-danger">{t("Invalid data")}</span>;
   const band = performanceBand(scorecard.overallScore, scorecard.definitionVersion);
   return <span className="font-semibold text-ink">{listScore(scorecard.overallScore, scorecard.definitionVersion, listScale)}{band && <span className="mt-1 block"><StatusBadge status={band} /></span>}</span>;
-}
-
-/** The alert's list narrowed to one person (`?q=<name>`), keeping its period. */
-function withQuery(href: string, name: string) {
-  const [path, query = ""] = href.split("?");
-  const params = new URLSearchParams(query);
-  params.set("q", name);
-  return `${path}?${params}`;
 }
 
 function SourceLink({ href, children }: { href: string; children?: ReactNode }) {

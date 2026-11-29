@@ -50,7 +50,7 @@ export function FinalizeDailyModal({ employeeId, period, compiled, onClose, onSa
       return;
     }
     setError("");
-    const result = await run((source) => source.createKpiAssessment({ employeeId, roleOrder: compiled.roleOrder, period, evaluationDate: date, evaluatorName: "", status: "completed", lines, generalNotes: notes, evidenceReference: evidence.trim(), revisionOf: null }),
+    const result = await run((source) => source.createKpiAssessment({ employeeId, roleOrder: compiled.roleOrder, period, status: "completed", lines, generalNotes: notes, evidenceReference: evidence.trim(), revisionOf: null }),
       t("Performance Review difinalisasi dari Daily KPI."));
     if (result.ok) { onSaved?.(result.value); onClose(); } else setError(result.error);
   }

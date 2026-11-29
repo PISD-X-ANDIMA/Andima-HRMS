@@ -423,7 +423,9 @@ export function RadioField({ label, testId, required, error, helper, className, 
 export function ReadOnlyField({ label, testId, value, className, helper }: { label: string; testId?: string; value: ReactNode; className?: string; helper?: string }) {
   return <div className={cx("min-w-0", className)}>
     <p className="mb-1.5 text-sm font-semibold text-ink-2">{label}</p>
-    <div data-testid={`readonly-${testId ?? slug(sourceText(label))}`} className="flex min-h-10 items-center rounded-2xl border border-ink-3 bg-muted px-3 text-sm text-ink">{value}</div>
+    {/* Plain text, no field box: a greyed box read as a disabled input that could be re-enabled (Show and Tell, 27 Nov 2026).
+        min-h-10 keeps the value level with an input in the next column. */}
+    <div data-testid={`readonly-${testId ?? slug(sourceText(label))}`} className="flex min-h-10 items-center text-sm font-medium text-ink">{value}</div>
     {helper && <p className="mt-1.5 text-xs text-ink-3">{helper}</p>}
   </div>;
 }

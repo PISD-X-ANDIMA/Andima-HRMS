@@ -182,7 +182,7 @@ describe("Finalize from Daily KPI (B6: automatic compilation, HR finalizes)", as
     const compiled = pending(before, employee, period)!;
     expect(compiled.days.length).toBeGreaterThan(0);
     const catalog = catalogFor(seedCatalogSet(before.reference.positions), period)!;
-    await source.createKpiAssessment({ employeeId: employee, roleOrder: compiled.roleOrder, period, evaluationDate: "", evaluatorName: "", status: "completed",
+    await source.createKpiAssessment({ employeeId: employee, roleOrder: compiled.roleOrder, period, status: "completed",
       lines: linesOf(catalog, compiled), generalNotes: "Final", evidenceReference: "DOC-1", revisionOf: null });
     const after = await source.loadSnapshot();
     expect(pending(after, employee, period)).toBeNull();

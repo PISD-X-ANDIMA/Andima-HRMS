@@ -157,3 +157,19 @@ describe("Just saved: one rule for every list (17 Nov 2026)", () => {
     expect(pinJustSaved(everyone, key)).toEqual(everyone);
   });
 });
+
+// 29 Nov 2026: an alert link opens its list showing only the rows it names, even where the list hides them by default.
+describe("Lists opened from a dashboard alert", () => {
+  it("Competency Gap lists the named employees, also outside its usual scope", async () => {
+    const snapshot = await (await fixtureAs("HR")).loadSnapshot();
+    const outside = visibleEmployees(snapshot).find((item) => !inTrainingOrPositionChange(snapshot, item.id))!;
+    expect(competencyRows(snapshot, { ...NO_FILTER, ids: new Set([outside.id]) }).map((row) => row.employee.id)).toEqual([outside.id]);
+  });
+
+  it("Development Requirement lists the named requirements, also archived ones", async () => {
+    const snapshot = await (await fixtureAs("HR")).loadSnapshot();
+    const all = developmentRows(snapshot, { ...NO_DEV_FILTER, status: "Completed" });
+    const named = [...developmentRows(snapshot, NO_DEV_FILTER).slice(0, 1), ...all.slice(0, 1)].map((need) => need.needId);
+    expect(developmentRows(snapshot, { ...NO_DEV_FILTER, ids: new Set(named) }).map((need) => need.needId).sort()).toEqual([...new Set(named)].sort());
+  });
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, ChevronRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { DailyCompilation } from "../../../kpi/daily";
 import { performanceBand } from "../../../kpi/scale";
@@ -18,11 +18,8 @@ import { msg } from "../../../shared/text";
 import { useLanguage } from "../../i18n/LanguageProvider";
 
 export type SummaryRow = TileRow & { position: string; period?: string; compiled: DailyCompilation | null };
-type TileKey = "dev" | "training" | "kpi";
+type TileKey = "total" | "dev" | "training" | "kpi";
 type Action = { name: string } & ({ kind: "training"; employeeId: string; needId: string } | { kind: "progress"; trainingId: string } | { kind: "review"; employeeId: string } | { kind: "finalize"; employeeId: string; compiled: DailyCompilation } | { kind: "bulk-training"; needs: BulkNeed[] });
-
-/** Anchor of the People Dashboard table, which the Employees tile jumps to. */
-export const DASHBOARD_TABLE_ID = "dashboard-table";
 
 // A flex column, since a button centres its content vertically and the tiles in one row stretch to the tallest.
 const tileBox = "flex w-full flex-col rounded-2xl border border-line bg-surface p-5 text-left shadow-card";
@@ -31,8 +28,9 @@ const textLink = "hover:text-primary-600 hover:underline";
 
 /**
  * Headline counts over the rows currently listed (mentor review, 14 Oct 2026). Each count opens who is behind it
- * (Pak Emanuel, 17 Nov 2026): Employees jumps to the table, the other three open a list with the action each person
- * needs. An action replaces the list for as long as its form is open and returns to it afterwards, so the user never
+ * (Pak Emanuel, 17 Nov 2026), in a dialog over the tiles: Employees lists who matches the filters, the other three list
+ * the action each person needs. Employees used to jump down to the table, which meant scrolling back up to the tiles
+ * every time (29 Nov 2026). An action replaces the list for as long as its form is open and returns to it afterwards, so the user never
  * stacks two dialogs and never loses their place.
  */
 export function SummaryTiles({ snapshot, rows, period, noKpi }: { snapshot: Snapshot; rows: readonly SummaryRow[]; period: string; noKpi: readonly DashboardRow[] }) {
@@ -68,21 +66,19 @@ export function SummaryTiles({ snapshot, rows, period, noKpi }: { snapshot: Snap
         const body = <>
           <span className="flex items-start justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-[0.04em] text-ink-3">{tile.label}</span>
-            {/* Employees jumps down to the table, the other tiles open a list: the mark says which. */}
-            {tile.opens && (tile.key === "total" ? <ArrowDown aria-hidden="true" data-testid="summary-total-jump" className="size-4 shrink-0 text-ink-3 transition-colors group-hover:text-primary-600" />
-              : <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-3 transition-colors group-hover:text-primary-600" />)}
+            {tile.opens && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-3 transition-colors group-hover:text-primary-600" />}
           </span>
           <span className="mt-2 block font-display text-3xl font-semibold tabular-nums text-ink">{tile.value}</span>
           <span data-testid={`summary-${tile.key}-hint`} className="mt-1 block text-xs text-ink-3">{tile.hint}</span>
         </>;
         if (!tile.opens) return <div key={tile.key} data-testid={`summary-${tile.key}`} className={tileBox}>{body}</div>;
-        if (tile.key === "total") return <a key={tile.key} href={`#${DASHBOARD_TABLE_ID}`} data-testid="summary-total" className={cx(tileBox, tileLink)}>{body}</a>;
         return <button key={tile.key} type="button" aria-haspopup="dialog" data-testid={`summary-${tile.key}`} onClick={() => show(tile.key)} className={cx(tileBox, tileLink)}>{body}</button>;
       })}
     </section>
 
-    {open && !action && <TileDialog tile={open} period={period} members={members} reviewable={reviewable} onClose={close}>
+    {open && !action && <TileDialog tile={open} period={period} members={members} employees={rows.length} reviewable={reviewable} onClose={close}>
       {saved && <div className="mb-4"><SavedNotice text={saved.text} href={saved.href} /></div>}
+      {open === "total" && <EmployeeList rows={rows} />}
       {open === "dev" && <NeedList snapshot={snapshot} rows={members.dev} onAction={setAction} />}
       {open === "training" && <TrainingList snapshot={snapshot} rows={members.training} onAction={setAction} />}
       {open === "kpi" && <ReviewList snapshot={snapshot} period={period} members={members} onAction={setAction} />}
@@ -104,22 +100,25 @@ export function SummaryTiles({ snapshot, rows, period, noKpi }: { snapshot: Snap
 type Members = ReturnType<typeof tileMembers<SummaryRow>>;
 
 // Titles and labels are dictionary keys; TileDialog translates them and fills {period}.
-const DIALOGS: Record<TileKey, { title: string; page: (period: string) => string; pageLabel: string }> = {
+const DIALOGS: Record<TileKey, { title: string; page?: (period: string) => string; pageLabel?: string }> = {
+  // The full list is the table on this same page, so there is no page to open.
+  total: { title: msg("Employees") },
   dev: { title: msg("Need training"), page: () => "/development", pageLabel: msg("Open Development Requirement") },
   training: { title: msg("Training in progress"), page: () => "/training?status=In%20Progress", pageLabel: msg("Open Training Tracking") },
   kpi: { title: msg("Performance Review {period}"), page: (period) => period ? `/performance?period=${period}` : "/performance", pageLabel: msg("Buka Performance Review") },
 };
 
-function TileDialog({ tile, period, members, reviewable, onClose, children }: { tile: TileKey; period: string; members: Members; reviewable: number; onClose: () => void; children: ReactNode }) {
+function TileDialog({ tile, period, members, employees, reviewable, onClose, children }: { tile: TileKey; period: string; members: Members; employees: number; reviewable: number; onClose: () => void; children: ReactNode }) {
   const { t, language } = useLanguage();
   const dialog = DIALOGS[tile];
   // Need training and Training in progress are the state today, so only the review list names the period.
-  const description = tile === "dev" ? t("{count} pegawai sesuai filter punya development requirement yang belum selesai.", { count: members.dev.length })
+  const description = tile === "total" ? t("{count} pegawai sesuai filter.", { count: employees })
+    : tile === "dev" ? t("{count} pegawai sesuai filter punya development requirement yang belum selesai.", { count: members.dev.length })
     : tile === "training" ? t("{count} pegawai sesuai filter punya training In Progress.", { count: members.training.length })
     : t("{reviewed} dari {count} pegawai sesuai filter sudah direview.", { reviewed: members.reviewed.length, count: reviewable });
   return <FormModal title={t(dialog.title, { period: formatPeriod(period, language) })} description={description} size="lg" onClose={onClose}
     footer={<>
-      <ButtonLink href={dialog.page(period)} testId={`summary-page-${tile}`} icon={<ArrowUpRight aria-hidden="true" className="size-4" />}>{t(dialog.pageLabel)}</ButtonLink>
+      {dialog.page && dialog.pageLabel && <ButtonLink href={dialog.page(period)} testId={`summary-page-${tile}`} icon={<ArrowUpRight aria-hidden="true" className="size-4" />}>{t(dialog.pageLabel)}</ButtonLink>}
       <Button data-testid="btn-summary-close" onClick={onClose}>{t("Close")}</Button>
     </>}>
     <div data-testid={`summary-dialog-${tile}`}>{children}</div>
@@ -147,6 +146,24 @@ function Item({ testId, children, action }: { testId: string; children: ReactNod
   </li>;
 }
 
+/** Who the filters match, with the KPI total and competency status the table shows, so nobody scrolls to the table. */
+function EmployeeList({ rows }: { rows: readonly SummaryRow[] }) {
+  const { t } = useLanguage();
+  if (!rows.length) return <Empty />;
+  return <ul className="divide-y divide-line">
+    {rows.map((row) => <li key={row.employee.id} data-testid={`summary-person-${row.employee.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+      <div className="min-w-0 flex-1 basis-56"><Person row={row} /></div>
+      {/* Fixed widths from sm up, so KPI, badges and the link line up from row to row like table columns. The KPI column
+          fits "KPI 88.35 / 100" on one line; at 96 px a decimal score broke in two on the live data. */}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <span className="whitespace-nowrap tabular-nums text-ink sm:w-32 sm:text-right"><span className="text-xs text-ink-3">KPI </span>{row.scorecard ? formatScorecard(row.scorecard) : row.compiled ? formatScorecard({ overallScore: row.compiled.total, definitionVersion: row.compiled.definitionVersion }) : "—"}</span>
+        <span className="flex flex-wrap gap-1.5 sm:w-44">{!row.scorecard && row.compiled && <StatusBadge status="Compiled" />}<StatusBadge status={row.gap} /></span>
+        <Link href={profileHref(row)} aria-label={t("View Detail") + ": " + row.employee.fullName} className="inline-flex items-center gap-1 font-semibold text-primary-600 hover:underline">{t("View Detail")}<ArrowUpRight aria-hidden="true" className="size-4" /></Link>
+      </div>
+    </li>)}
+  </ul>;
+}
+
 function NeedList({ snapshot, rows, onAction }: { snapshot: Snapshot; rows: readonly SummaryRow[]; onAction: (action: Action) => void }) {
   const { t } = useLanguage();
   if (!rows.length) return <Empty />;
@@ -165,11 +182,9 @@ function NeedList({ snapshot, rows, onAction }: { snapshot: Snapshot; rows: read
         <ul className="mt-2 space-y-2">
           {openNeedsOf(snapshot, row.employee.id).map((need) => {
             const training = latestTrainingOf(snapshot, need);
-            const running = training && (training.status === "Planned" || training.status === "In Progress");
+            // This list only creates trainings; progress is updated from the Training in progress list (29 Nov 2026).
             return <Item key={need.needId} testId={`summary-need-${need.needId}`}
-              action={writer && !training ? <Button variant="secondary" data-testid={`btn-summary-create-training-${need.needId}`} onClick={() => onAction({ kind: "training", employeeId: row.employee.id, needId: need.needId, name: row.employee.fullName })}>{t("Create Training")}</Button>
-                : writer && running ? <Button variant="secondary" data-testid={`btn-summary-update-progress-${training.trainingId}`} onClick={() => onAction({ kind: "progress", trainingId: training.trainingId, name: row.employee.fullName })}>{t("Update Progress")}</Button>
-                : undefined}>
+              action={writer && !training ? <Button variant="secondary" data-testid={`btn-summary-create-training-${need.needId}`} onClick={() => onAction({ kind: "training", employeeId: row.employee.id, needId: need.needId, name: row.employee.fullName })}>{t("Create Training")}</Button> : undefined}>
               <Link href={`/development/${need.needId}`} className={cx("text-sm text-ink", textLink)}>{need.objective}</Link>
               <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
                 {/* A Completed training shows its result, so a Not Passed one does not read as done (Q16). */}

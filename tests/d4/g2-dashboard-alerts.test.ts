@@ -17,11 +17,12 @@ const day = (employeeId: string, period: string, n: number): KpiDailyEntry => ({
 const find = (alerts: ReturnType<typeof dashboardAlerts>, key: string) => alerts.find((item) => item.key === key);
 
 describe("People Dashboard alerts (audit round 2, G2)", () => {
-  it("K15: an alert about one person links to the list narrowed to them, and Under Performance keeps the period", () => {
+  it("29 Nov 2026: an alert links to its list showing only the rows it names, and Under Performance keeps the period", () => {
     const one = dashboardAlerts(snapshotWith(), [{ employee: first, gap: "", scorecard: under(first.id) }], null, "2026-10");
-    expect(find(one, "under-performance")?.href).toBe(`/performance?period=2026-10&q=${encodeURIComponent(first.fullName)}`);
+    expect(find(one, "under-performance")?.href).toBe(`/performance?alert=under-performance&ids=${first.id}&period=2026-10`);
     const two = dashboardAlerts(snapshotWith(), [first, second].map((employee): DashboardRow => ({ employee, gap: "", scorecard: under(employee.id) })), null, "2026-10");
-    expect(find(two, "under-performance")?.href).toBe("/performance?period=2026-10");
+    expect(find(two, "under-performance")?.href).toBe(`/performance?alert=under-performance&ids=${encodeURIComponent(`${first.id},${second.id}`)}&period=2026-10`);
+    expect(find(two, "under-performance")?.targets).toEqual([{ name: first.fullName, id: first.id }, { name: second.fullName, id: second.id }]);
   });
 
   it("K3: Under Performance names the period shown; the Daily KPI alerts name the running month", () => {
@@ -43,7 +44,7 @@ describe("People Dashboard alerts (audit round 2, G2)", () => {
     expect(unfinalizedPeriods(snapshot, first.id, "2026-12")).toEqual(["2026-11"]);
     const alert = find(dashboardAlerts(snapshot, [{ employee: first, gap: "" }], null, "2026-12", "2026-12"), "daily-not-finalized");
     expect(alert?.people).toEqual([first.fullName]);
-    expect(alert?.href).toBe(`/performance?period=2026-11&q=${encodeURIComponent(first.fullName)}`);
+    expect(alert?.href).toBe(`/performance?alert=daily-not-finalized&ids=${first.id}&period=2026-11`);
     // Finalized: the period has a scorecard, so nothing is left to do.
     const finalized = snapshotWith(snapshot.kpiDaily, [{ ...under(first.id), period: "2026-11" }]);
     expect(find(dashboardAlerts(finalized, [{ employee: first, gap: "" }], null, "2026-12", "2026-12"), "daily-not-finalized")).toBeUndefined();

@@ -8,7 +8,8 @@ import { statusLabel } from "../../ui/primitives";
 
 export type CompetencyRow = { employee: EmployeeReference; position: string; status: CurrentCompetencyStatus; findings: CompetencyFinding[]; lastAssessed?: string };
 /** Empty string = no filter. `status` is the English display label (statusLabel); `competency` a competency id. */
-export type CompetencyFilters = { search: string; position: string; department: string; status: string; competency: string };
+/** `ids`: the employees a dashboard alert names; they are listed even outside the usual scope. */
+export type CompetencyFilters = { search: string; position: string; department: string; status: string; competency: string; ids?: ReadonlySet<string> };
 
 /** Competency filter options (FR-D4-002 A and B), by name. */
 export const competencyOptions = (snapshot: Snapshot) => [...snapshot.reference.competencies].sort((a, b) => a.name.localeCompare(b.name)).map((item) => ({ value: item.id, label: item.name }));
@@ -20,7 +21,7 @@ export const competencyOptions = (snapshot: Snapshot) => [...snapshot.reference.
  */
 export function competencyRows(snapshot: Snapshot, filters: CompetencyFilters): CompetencyRow[] {
   const scoped = snapshot.role !== "EMPLOYEE";
-  return visibleEmployees(snapshot).filter((employee) => !scoped || inTrainingOrPositionChange(snapshot, employee.id)).map((employee) => {
+  return visibleEmployees(snapshot).filter((employee) => filters.ids ? filters.ids.has(employee.id) : !scoped || inTrainingOrPositionChange(snapshot, employee.id)).map((employee) => {
     const gap = currentGap(snapshot, employee);
     const saved = latestCurrentPositionAssessment(snapshot, employee);
     return { employee, position: positionOf(snapshot, employee)?.title ?? "—", status: currentCompetencyStatus(snapshot, employee), findings: gap?.findings ?? [], lastAssessed: saved?.effectiveDate };
