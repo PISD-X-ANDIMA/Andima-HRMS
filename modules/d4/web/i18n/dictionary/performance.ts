@@ -74,6 +74,10 @@ export const performance = {
     en: "Set to the account that saves, so the review is not recorded under someone else's name.",
   },
   "No KPI catalog for this period": { id: "Belum ada katalog KPI untuk periode ini" },
+  "Penilaian ulang tidak menimpa penilaian lama: setiap simpan menambah versi baru di periode yang sama, dan nilai yang dipakai adalah versi terbaru. Satu periode hanya bisa direvisi satu kali.": { en: "A reassessment does not overwrite the old one: each save adds a new version in the same period, and the latest version is the one used. A period can be revised once." },
+  "{count} versi, yang dipakai versi terbaru": { en: "{count} versions, the latest one is used" },
+  "1 versi": { en: "1 version" },
+  "Lihat entri hariannya di tab baru": { en: "See the daily entries in a new tab" },
   "Actual diisi dari rata-rata {count} entri Daily KPI pegawai ini ({period}), dibulatkan. Periksa dan ubah bila perlu sebelum menyimpan.": {
     en: "Actual is filled from the average of this employee's {count} Daily KPI entries ({period}), rounded. Check and change it if needed before saving.",
     id: "Aktual diisi dari rata-rata {count} entri Daily KPI pegawai ini ({period}), dibulatkan. Periksa dan ubah bila perlu sebelum menyimpan.",

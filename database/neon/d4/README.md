@@ -12,8 +12,9 @@ Skrip ini memindahkan tabel dan data D4 (Performance & Training) dari Supabase k
 | 4 | Skrip D3 `03_relasi_index.sql`, lalu `03_relasi_index.sql` D4 | Data D3 dan D4 sudah dimuat |
 | 5 | `04_fungsi_trigger.sql` | 03 D4 |
 | 6 | `05_kpi_dari_d1.sql` | Tabel D1 `d1_job_positions` dan `d1_kpi_definitions` sudah ada di Neon |
-| 7 | `06_relasi_ke_b2_register.sql` | Persetujuan MID |
-| 8 | `90_ditunda_auth.sql` | Keputusan pengganti Supabase Auth, lalu file ini disesuaikan |
+| 7 | `07_daily_kpi_sekali.sql` | 04 D4 |
+| 8 | `06_relasi_ke_b2_register.sql` | Persetujuan MID |
+| 9 | `90_ditunda_auth.sql` | Keputusan pengganti Supabase Auth, lalu file ini disesuaikan |
 
 Setiap file berjalan dalam satu transaksi. Kalau satu perintah gagal, seluruh file dibatalkan dan database tidak berubah. Contoh menjalankan satu file:
 
@@ -29,7 +30,7 @@ Skrip ini membutuhkan `pg_dump` versi 17, karena Supabase memakai Postgres 17. C
 
 ## Status di Neon (28 November 2026)
 
-Skrip 01, 03, 04, dan 05 sudah dijalankan di project Neon kelas (branch `production`, database `neondb`), sedangkan 06 dan 90 belum. Data tidak dimuat dengan `02_ekspor_data.sh`, karena password database Supabase tidak tersedia, sehingga data dipindahkan per tabel lewat MCP Supabase (hanya membaca) dan MCP Neon. Isi setiap tabel di Neon sudah dicocokkan dengan Supabase memakai jumlah baris dan md5 per baris.
+Skrip 01, 03, 04, dan 05 sudah dijalankan di project Neon kelas (branch `production`, database `neondb`), sedangkan 06 dan 90 belum. Skrip 07 (Daily KPI hanya sekali per hari, keputusan 29 November 2026) ditambahkan sesudahnya dan belum dijalankan di Neon; skrip ini sudah dicoba di Postgres lokal: hari baru tersimpan, simpan kedua untuk hari yang sama ditolak, dan baris koreksi lama tetap ada. Data tidak dimuat dengan `02_ekspor_data.sh`, karena password database Supabase tidak tersedia, sehingga data dipindahkan per tabel lewat MCP Supabase (hanya membaca) dan MCP Neon. Isi setiap tabel di Neon sudah dicocokkan dengan Supabase memakai jumlah baris dan md5 per baris.
 
 Hanya baris yang masih valid yang dipindahkan. Baris yang menunjuk pegawai yang tidak ada di `b2_register` atau posisi yang tidak ada di `d3_positions` tidak ikut, begitu pula semua turunannya. Di Supabase live, relasi ke tabel tersebut tercatat valid, tetapi baris yatimnya tetap ada, kemungkinan karena data master pernah dimuat ulang dengan trigger dimatikan.
 

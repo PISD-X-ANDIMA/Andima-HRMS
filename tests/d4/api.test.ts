@@ -43,6 +43,7 @@ const repository = {
   savePerformance: record("savePerformance"),
   saveKpiAssessment: record("saveKpiAssessment"),
   saveKpiDailyEntry: record("saveKpiDailyEntry"),
+  hasKpiDailyEntry: async () => false,
   savePeriodReopening: record("savePeriodReopening"),
   saveCompetency: record("saveCompetency"),
   createDevelopment: record("createDevelopment"),
@@ -846,6 +847,21 @@ describe("POST /kpi-daily (self-service, not HR-only)", () => {
     expect(saved.employeeId).toBe(ALFA);
     expect(saved.roleOrder).not.toBe(1);
     expect(saved.lines.map((line) => line.raw_score)).toEqual([4, 4, 4, 4, 4]);
+  });
+
+  it("refuses a day that is already filled with 409 and saves nothing: saved scores are never changed (29 Nov 2026)", async () => {
+    signIn("EMPLOYEE", ALFA);
+    const asked: unknown[][] = [];
+    repository.hasKpiDailyEntry = async (...args: unknown[]) => { asked.push(args); return true; };
+    try {
+      const res = await call(daily.POST(post(dailyBody())));
+      expect(res.status).toBe(409);
+      expect(res.body.error?.message).toMatch(/sudah diisi. Skor yang sudah disimpan tidak bisa diubah/);
+      expect(asked).toEqual([[ALFA, localToday()]]);
+      expect(writes).toHaveLength(0);
+    } finally {
+      repository.hasKpiDailyEntry = async () => false;
+    }
   });
 
   it("refuses MANAGEMENT (a director) with 403: directors only read, their own Daily KPI included (decision 13 Nov 2026)", async () => {

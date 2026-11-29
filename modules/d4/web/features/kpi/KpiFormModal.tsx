@@ -11,7 +11,7 @@ import { latestForPeriod, openPeriods, periodState, previousMonth, revisionsLeft
 import { plainText, type Translate } from "../../../shared/text";
 import { assessableEmployees, departmentOf, employeeById, formatDate, formatGap, formatPeriod, positionOf, SCORE_LABELS, thisMonth, today } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { FormError, FormModal, ModalActions, ReadOnlyField, RevisionConfirm, SearchSelectField, SelectField, TextAreaField, TextField } from "../../ui/forms";
+import { FormError, FormModal, ModalActions, ReadOnlyField, RevisionConfirm, SearchSelectField, SelectField, selectOnFocus, TextAreaField, TextField } from "../../ui/forms";
 import { cx, Notice, StatusBadge } from "../../ui/primitives";
 
 /** Where the KPI set comes from: a D1 KPI definition, a D4 role kept until D1 maps the position, or the D4 catalog. */
@@ -256,7 +256,7 @@ export function KpiFormModal({ employeeId, period: startAt, onClose, onSaved }: 
         <ReadOnlyField label={t("Evaluator")} testId="evaluator" value={evaluator || "—"} className="sm:col-span-2" helper={t("Otomatis akun yang menyimpan, supaya penilaian tidak tercatat atas nama orang lain.")} />
       </div>
       {closedStart && <div data-testid="period-closed"><Notice tone="warning">{t("Periode {period} sudah ditutup, jadi form dibuka di {open}. HR dapat membuka kembali periode lama bila penilaiannya terlambat.", { period: formatPeriod(closedStart, language), open: formatPeriod(startPeriod, language) })}</Notice></div>}
-      {daily && <div data-testid="daily-prefill"><Notice>{t("Actual diisi dari rata-rata {count} entri Daily KPI pegawai ini ({period}), dibulatkan. Periksa dan ubah bila perlu sebelum menyimpan.", { count: daily.days.length, period: formatPeriod(period, language) })}</Notice></div>}
+      {daily && <div data-testid="daily-prefill"><Notice>{t("Actual diisi dari rata-rata {count} entri Daily KPI pegawai ini ({period}), dibulatkan. Periksa dan ubah bila perlu sebelum menyimpan.", { count: daily.days.length, period: formatPeriod(period, language) })} <a href={`/daily-kpi/${employee}`} target="_blank" rel="noopener" data-testid="link-daily-entries" className="font-semibold text-primary-600 underline">{t("Lihat entri hariannya di tab baru")}</a></Notice></div>}
       {/* Up front, so the evaluator does not fill the whole form before learning it cannot be saved. */}
       {revisionUsed && existing && <div data-testid="revision-limit"><Notice tone="warning">{t("Performance Review {period} untuk pegawai ini sudah pernah direvisi (terakhir {evaluator}, {date}). Batasnya satu revisi per periode, jadi periode ini tidak bisa disimpan lagi. Riwayatnya ada di halaman Performance Review pegawai.", { period: formatPeriod(period, language), evaluator: existing.evaluatorName, date: formatDate(existing.evaluationDate, language) })}</Notice></div>}
 
@@ -271,7 +271,7 @@ export function KpiFormModal({ employeeId, period: startAt, onClose, onSaved }: 
               <td data-label="No" className={cx("px-3 pt-2.5 text-ink-3", mobileLabel)}>{line.indicator_order}</td>
               <td data-label="Core KPI" className={cx("px-3 pt-2", mobileLabel, "max-md:col-span-2")}><input data-testid={`input-core-kpi-${line.indicator_order}`} aria-label={`Core KPI ${line.indicator_order}`} aria-invalid={touched && !line.kpi_name.trim()} maxLength={200} value={line.kpi_name} onChange={(event) => setLine(index, { kpi_name: event.target.value })} className={cx(inputStyle, "font-semibold aria-[invalid=true]:border-danger")} /></td>
               <td data-label={t("Weight")} className={cx("px-3 pt-2.5 tabular-nums", mobileLabel)}>{line.weight_percent}%</td>
-              <td data-label={t("Actual 1–{max}", { max })} className={cx("px-3 pt-2", mobileLabel)}><input type="text" inputMode="numeric" data-testid={`input-realisasi-${line.indicator_order}`} aria-label={t("Actual {kpi}", { kpi: line.kpi_name })} aria-invalid={touched && !validScore(line.raw_score, max)} value={line.raw_score ?? ""} onChange={(event) => {
+              <td data-label={t("Actual 1–{max}", { max })} className={cx("px-3 pt-2", mobileLabel)}><input type="text" inputMode="numeric" data-testid={`input-realisasi-${line.indicator_order}`} aria-label={t("Actual {kpi}", { kpi: line.kpi_name })} aria-invalid={touched && !validScore(line.raw_score, max)} value={line.raw_score ?? ""} onFocus={selectOnFocus} onChange={(event) => {
                 // Text, as on Daily KPI: a number input accepts "-", "e" and "+" and reports them as an empty value.
                 const text = typedScore(event.target.value, max);
                 if (text !== null) setLine(index, actualInput(text));

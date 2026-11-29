@@ -666,3 +666,48 @@ PO mengizinkan migrasi `20261120120000` dan `20261124150000`. Sampai migrasi itu
   - `tests/d4/profile-password.test.ts`.
   - Dicek di pratinjau lokal (1024 px dan 375 px): hover Logout berwarna `rgb(217,54,79)` dengan teks putih; validasi field; toast sukses putih.
   - Jalur live (login ulang + updateUser) belum dicoba dengan akun asli.
+
+## Sisa temuan Show and Tell 27 Nov dan form satu alur (R3) · 29 Nov 2026
+
+- **Form satu alur (revisi dosen 10 Nov, R3).** Pekerjaan ini sudah dibuat pada 11 Nov di branch lokal `fix/D4-alur-form`, tetapi belum pernah di-commit. Sekarang dipindahkan ke atas `main`.
+  - `FormError` menggulir dirinya ke pandangan dan mengambil fokus setiap kali Simpan gagal, karena pada form yang lebih tinggi dari layar pesan error di atas tidak terlihat dari tombol Simpan di bawah.
+  - Competency Gap: kartu Penilaian dengan tombol Simpan Penilaian dipindah ke bawah tabel Requirement vs capability, supaya pengguna membaca yang akan disimpan sebelum menyimpan.
+  - Add Development Requirement: bila pegawai belum punya penilaian kompetensi, keterangannya memuat tautan langsung ke penilaian pegawai itu.
+  - Performance Review: keterangan isian dari Daily KPI memuat tautan ke entri harian pegawai di tab baru, sehingga isian form tidak hilang.
+  - Position Change Assessment: pesan "Pilih posisi baru." juga tampil di bawah kolomnya.
+- **Butir 6, riwayat penilaian.** Riwayat Performance Review di halaman History kini dikelompokkan per periode, dengan jumlah versi per periode. Di atasnya ada keterangan bahwa penilaian ulang menambah versi baru (tidak menimpa), versi terbaru yang dipakai, dan satu periode hanya bisa direvisi satu kali. Versi dan tanggal simpan di halaman detail sudah ada sejak PR #86.
+- **Butir 7, tombol Back.** Semua halaman detail sudah memakai tombol Back yang sama di `DetailHeader`. Satu-satunya yang berbeda adalah halaman "tidak ditemukan", yang masih memakai tautan teks; kini halaman itu memakai komponen `BackLink` yang sama.
+- **Butir 8, angka bulat.** Sudah benar di `main` sejak PR #86 (`scoreText`): nilai bulat tampil tanpa desimal. Nilai pecahan tetap dua desimal ("82.50"), sesuai test `bug-qa-23nov`. Dicek di People Dashboard dan daftar Performance Review: tidak ada ".00".
+- **Butir 9, mengetik Actual.** Penyebabnya: kolom skor menolak angka yang membuat nilai melewati skala. Jadi bila kolom sudah berisi 85, mengetik 9 tidak berbuat apa-apa, dan pengguna harus menghapus angka lama dulu. Kolom Actual di Performance Review dan skor di Daily KPI kini memilih seluruh angkanya saat difokus (`selectOnFocus`), sehingga ketikan baru menggantikan angka lama. Dicek di pratinjau lokal: kolom berisi 85, diklik, lalu diketik 99, dan hasilnya 99.
+- **Butir 10, "Baru disimpan".** Aturannya tetap satu untuk kelima daftar (`pinJustSaved`): baris yang baru disimpan tampil paling atas dengan label itu sampai halaman ditinggalkan. Label kini menjelaskan aturan tersebut saat disorot.
+- **Butir 11, Not Evaluated dan Insufficient Data.** Badge kedua status memuat penjelasan saat disorot. Daftar Competency Gap juga memuat satu baris keterangan untuk kedua status, karena penjelasan saat disorot tidak muncul di layar sentuh.
+- **Butir 12, tombol Logout.** Tingginya kini 44 px, ukuran target sentuh yang dianjurkan, dan tombol berwarna merah penuh saat ditekan, karena ponsel tidak punya efek hover. Bentuknya tetap mengikuti design system kelas (tombol garis merah, frame "Standar Button").
+- **Belum dikerjakan:** dialog Review changes (R2/K2) masih menunggu keputusan PO.
+- **Bukti:** `tsc --noEmit`, `vitest run` (39 file, 693 test), dan eslint lulus. Semua butir dicek di pratinjau lokal (data contoh, peran HR, 1024 px). Situs live belum dicek karena perubahan ini belum di-merge.
+
+## Penyeragaman tampilan dengan template kelas · 29 Nov 2026
+
+Acuan kami adalah frame "HRMS D - Applicant" (PISD 3127:570) beserta pemilih bahasa (6401:685) dan tombol Logout (3127:884) di file Figma kelas.
+
+- **Judul halaman:** judul kini memakai Inter Semi Bold 36 px tanpa huruf kapital, sesuai "Heading 1" template. Di layar di bawah 640 px ukurannya 28 px supaya judul panjang seperti "Development Requirement" tidak terpotong.
+- **Toggle EN/ID:** toggle kini memakai jalur abu-abu `#eef2f6` dan bahasa terpilih berada di pil putih dengan teks biru `#1d4ed8`. Bahasa yang tidak dipilih memakai `ink-2`, bukan `#64748b` dari template, karena warna template hanya mencapai kontras 4,2:1. Di ponsel pil dibuat lebih sempit sehingga lebarnya sama dengan toggle sebelumnya.
+- **Tombol Kembali:** tombol kini berupa panah polos tanpa bingkai dengan area tekan 40 × 40 px, dan teks "Kembali" tetap dibacakan pembaca layar. Halaman "tidak ditemukan" tetap menampilkan teks tujuan di samping panah.
+- **Teks Logout:** warna teks kini `#d9364f` seperti template. Warna ini hanya mencapai kontras 3,4:1 di sidebar navy, sehingga hurufnya kami tebalkan menjadi 700 agar terhitung teks besar menurut WCAG, yang batasnya 3:1.
+- **Tidak diubah:** label login tetap "Email" karena kolomnya memang meminta alamat email. Squad CRM dan MID juga memakai "Email", sedangkan D2 dan D3 memakai "Username".
+
+## Judul header satu baris di ponsel · 29 Nov 2026
+
+- **Masalah:** di layar 375 px, judul "ANDIMA HRMS" di header turun ke dua baris, padahal template kelas (PISD 3127:570) selalu menuliskannya dalam satu baris. Ruang yang tersisa di samping ikon menu, toggle bahasa, lonceng, garis pemisah, dan avatar kurang sekitar 6 px.
+- **Perbaikan:** judul kini tidak boleh terpotong ke baris kedua. Garis pemisah sebelum avatar disembunyikan di bawah 640 px karena jarak antarikon sudah cukup memisahkan avatar. Di layar di bawah 360 px, header hanya menampilkan "HRMS", karena ruang yang tersisa sekitar 57 px tidak cukup untuk "ANDIMA HRMS" yang membutuhkan sekitar 106 px. Logo ANDIMA tetap tampil di menu samping.
+- **Pengecekan:** judul tampil satu baris tanpa geser horizontal pada lebar 320 px ("HRMS") dan 375 px ("ANDIMA HRMS"). Pada 1280 px, header tetap menampilkan kedua garis pemisah dan breadcrumb.
+
+## Daily KPI tanpa revisi · 29 Nov 2026
+
+Keputusan ini mengganti alur koreksi Daily KPI yang berlaku sejak 17 November dan yang dicatat sebagai "tidak diubah" pada 26 November. Mulai sekarang skor harian yang sudah disimpan tidak bisa diubah dengan cara apa pun.
+
+- **Tampilan:** tanggal yang sudah terisi ditampilkan sebagai teks, tanpa kolom input dan tanpa tombol Simpan, disertai pemberitahuan "Skor yang sudah disimpan tidak bisa diubah". Tombol Koreksi di tabel "Periode ini", pemberitahuan koreksi, dan perbandingan skor lama dihapus.
+- **Kalender tanggal:** tanggal yang sudah terisi kini ditandai centang di kalender field Tanggal dan tidak bisa diklik, sehingga tampilan skor yang sudah tersimpan tidak bisa dibuka lagi dari kalender.
+- **Konfirmasi sebelum simpan:** karena kesalahan ketik tidak bisa diperbaiki lagi, tombol Simpan kini membuka dialog berisi skor per KPI dan total, dengan pilihan "Periksa lagi" atau "Simpan".
+- **API dan fixture:** `POST /api/d4/kpi-daily` menolak tanggal yang sudah terisi dengan 409, dan fixture pratinjau menolak hal yang sama.
+- **Database:** migrasi `20261129120000_d4_kpi_daily_no_correction.sql` menambahkan trigger yang menolak baris kedua untuk pegawai dan tanggal yang sama, termasuk insert langsung lewat Supabase REST. Unique index tidak dapat dipakai karena 9 hari di data live sudah memiliki baris koreksi lama. Migrasi ini belum diterapkan karena memerlukan izin PO.
+- **Data lama:** baris koreksi yang dibuat sebelum keputusan ini tidak dihapus. Hari tersebut tetap dihitung dari entri terbarunya, dan History tetap menampilkan riwayat koreksinya.

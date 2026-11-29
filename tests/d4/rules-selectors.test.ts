@@ -374,6 +374,14 @@ describe("Daily KPI in the fixture source (mirrors POST /api/d4/kpi-daily)", () 
     expect(snapshot.kpiDaily?.[0]).toMatchObject({ employeeId: ALFA, entryDate: localToday(), overallScore: 90 });
   });
 
+  it("refuses a second save of a filled day: saved scores are never changed (29 Nov 2026)", async () => {
+    const source = await fixtureAs("EMPLOYEE");
+    await source.createDailyKpi(draft());
+    const before = (await source.loadSnapshot()).kpiDaily?.length;
+    await expect(source.createDailyKpi(draft())).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringMatching(/sudah diisi. Skor yang sudah disimpan tidak bisa diubah/) });
+    expect((await source.loadSnapshot()).kpiDaily?.length).toBe(before);
+  });
+
   it("refuses MANAGEMENT every write, its own Daily KPI included (decision 13 Nov 2026)", async () => {
     const source = await fixtureAs("MANAGEMENT");
     await expect(source.createDailyKpi(draft())).rejects.toThrow(/Direktur tidak mengisi Daily KPI/);

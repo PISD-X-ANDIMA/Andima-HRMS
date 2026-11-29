@@ -67,10 +67,17 @@ const STATUS_LABELS: Record<string, string> = {
 
 export const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 
+// Testers on 27 Nov could not tell these two apart (Show and Tell item 11), so the badge says what each one means.
+export const STATUS_HINTS: Record<string, string> = {
+  "Not Evaluated": "Belum ada penilaian yang tersimpan.",
+  "Insufficient Data": "Sudah dinilai, tetapi level atau bukti untuk persyaratan ini belum ada, jadi gap belum bisa disimpulkan.",
+};
+
 export function StatusBadge({ status }: { status: string }) {
   const { t } = useLanguage();
   const tone = statusTone[status] ?? "neutral";
-  return <span data-testid="status-badge" className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none", toneStyles[tone])}>
+  const hint = STATUS_HINTS[statusLabel(status)];
+  return <span data-testid="status-badge" title={hint && t(hint)} className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none", toneStyles[tone])}>
     <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{t(statusLabel(status))}
   </span>;
 }

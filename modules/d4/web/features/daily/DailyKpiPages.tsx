@@ -3,7 +3,7 @@
 import { Check, CheckCircle2, Eye, History } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { compileDaily, dailyEntriesOf, dailyHistoryOf, type DailyCompilation } from "../../../kpi/daily";
 import { catalogFor, indicatorsFor, KPI_TARGET, roleForPosition, scorableSet, targetOf } from "../../../kpi/catalog";
 import { performanceBand, scaleMaxOf, typedScore } from "../../../kpi/scale";
@@ -15,12 +15,12 @@ import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { byProgress, canAssess, departmentOf, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatGap, formatPeriod, formatScore, includesText, positionOf, scorecardsOf, thisMonth, today, visibleEmployees } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { DataTable, PersonCell } from "../../ui/DataTable";
-import { DateField, FilterBar, FormError, PeriodFilter, ReadOnlyField, SearchInput } from "../../ui/forms";
+import { DateField, FilterBar, FormError, PeriodFilter, ReadOnlyField, SearchInput, selectOnFocus } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, cx, InfoGrid, Notice, SavedNotice, StatusBadge } from "../../ui/primitives";
 import { FinalizeDailyModal } from "../kpi/FinalizeDailyModal";
-import { catalogText, noKpiText, SavedScore, scorecardTotal, totalComparison } from "../kpi/KpiFormModal";
+import { catalogText, noKpiText, scorecardTotal } from "../kpi/KpiFormModal";
 import { COMPILED_RULE, correctionsByDay, isDirty, missedWorkingDays, openDailyForm, scoreProblem, workingDaysSoFar } from "./entry";
 
 const NOT_READY = msg("Daily KPI belum tersedia karena database belum diperbarui (migrasi 20261108130000). Menu lain tetap bisa dipakai.");
@@ -64,7 +64,9 @@ function MyDailyKpi({ team }: { team: boolean }) {
   const [error, setError] = useState("");
   // A date pick or a link that would throw typed scores away waits here for the user's answer. `back` gets focus
   // again afterwards: the calendar day that was clicked no longer exists, so the dialog cannot restore it itself.
-  const [discarding, setDiscarding] = useState<({ date: string; correct?: boolean } | { href: string }) & { back: HTMLElement | null } | null>(null);
+  const [discarding, setDiscarding] = useState<({ date: string } | { href: string }) & { back: HTMLElement | null } | null>(null);
+  // A saved day can never be changed, so Save asks once more with the scores on screen (29 Nov 2026).
+  const [confirming, setConfirming] = useState<HTMLElement | null>(null);
   const scoreInputs = useRef<(HTMLInputElement | null)[]>([]);
   const dirty = isDirty(lines, opened.lines);
   useEffect(() => {
@@ -93,28 +95,24 @@ function MyDailyKpi({ team }: { team: boolean }) {
   const scores = lines.map((line, index) => problems[index] ? null : Number(line.score.trim()));
   const total = scorecardTotal(indicators.map((row, index) => ({ weight_percent: row.weight_percent, raw_score: scores[index] })), max);
   const existing = savedFor(date);
+  const shownTotal = existing ? existing.overallScore : total;
 
-  function openDate(value: string, correct = false) {
-    const next = openDailyForm(value, indicators.length, savedFor(value), correct);
+  function openDate(value: string) {
+    const next = openDailyForm(value, indicators.length);
     setOpened(next); setLines(next.lines); setTouched(false); setError("");
   }
   const dateTrigger = () => document.querySelector<HTMLElement>("[data-testid='input-daily-date']");
   function chooseDate(value: string) { if (dirty && value !== date) setDiscarding({ date: value, back: dateTrigger() }); else openDate(value); }
-  // Correct on a saved day opens that day in the form above, the same way Revise opens a saved Performance Review.
-  function correct(day: string, back: HTMLElement) {
-    if (dirty) { setDiscarding({ date: day, correct: true, back }); return; }
-    openDate(day, true);
-    requestAnimationFrame(() => { const first = scoreInputs.current[0]; first?.focus({ preventScroll: true }); first?.scrollIntoView({ block: "center" }); });
-  }
   function discard() {
     if (!discarding) return;
-    if ("date" in discarding) openDate(discarding.date, discarding.correct); else router.push(discarding.href);
+    if ("date" in discarding) openDate(discarding.date); else router.push(discarding.href);
     setDiscarding(null);
   }
   function setLine(index: number, patch: Partial<{ score: string; comment: string }>) { setLines((items) => items.map((line, at) => at === index ? { ...line, ...patch } : line)); }
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (existing) return;
     setTouched(true);
     if (!date || date > today() || !date.startsWith(period)) { setError(t("Pilih hari ini atau hari sebelumnya di periode {period}.", { period: formatPeriod(period, language) })); return; }
     const invalid = indicators.filter((_, index) => problems[index]);
@@ -127,18 +125,24 @@ function MyDailyKpi({ team }: { team: boolean }) {
       return;
     }
     setError("");
+    setConfirming(event.currentTarget.querySelector<HTMLElement>("[data-testid='btn-save-daily']"));
+  }
+
+  async function save() {
+    setConfirming(null);
     const saving = date;
-    const result = await run((source) => source.createDailyKpi({ entryDate: saving, lines: lines.map((line, index) => ({ raw_score: scores[index], comment: line.comment })) }), existing ? t("Koreksi Daily KPI tersimpan.") : t("Daily KPI tersimpan."));
+    const result = await run((source) => source.createDailyKpi({ entryDate: saving, lines: lines.map((line, index) => ({ raw_score: scores[index], comment: line.comment })) }), t("Daily KPI tersimpan."));
     if (!result.ok) { setError(result.error); return; }
     // Back to an empty form for today (BUG-FN-D4-002), so the next save does not overwrite a past day again either.
     openDate(today());
   }
 
   const compiled = compileDaily(snapshot.kpiDaily ?? [], snapshot.actorEmployeeId, period);
-  const missed = missedWorkingDays(period, today(), new Set(days.map((entry) => entry.entryDate)));
+  const filledDays = new Set(days.map((entry) => entry.entryDate));
+  const missed = missedWorkingDays(period, today(), filledDays);
   const todayOpen = !savedFor(today());
   const entryFields = <>
-    <DateField label={t("Date")} testId="daily-date" required min={`${period}-01`} max={today()} value={date} onChange={(event) => chooseDate(event.target.value)} />
+    <DateField label={t("Date")} testId="daily-date" required min={`${period}-01`} max={today()} filled={filledDays} value={date} onChange={(event) => chooseDate(event.target.value)} />
     <ReadOnlyField label={t("Position KPI")} testId="daily-role" value={indicators[0].role_name} />
     <ReadOnlyField label={t("Catalog")} testId="daily-catalog" value={catalogText(catalog, roleOrder, t)} />
   </>;
@@ -164,31 +168,35 @@ function MyDailyKpi({ team }: { team: boolean }) {
             {date === today() && todayOpen && <div data-testid="daily-reminder"><Notice tone="warning">{t("Daily KPI hari ini belum diisi. Isi sebelum pulang.")}</Notice></div>}
             <div className="grid gap-4 sm:grid-cols-3">{entryFields}</div>
           </>}
-        {existing && (opened.correcting
-          ? <div data-testid="daily-correction-rule"><Notice>{t("Anda sedang mengoreksi entri {date}. Entri bulan ini bisa Anda koreksi sampai akhir {period}; nilai sebelumnya tetap tercatat di History.", { date: formatDate(date, language), period: formatPeriod(period, language) })}</Notice></div>
-          : <div data-testid="daily-already-saved"><Notice>{t("Daily KPI {date} sudah tersimpan dengan total {total}. Menyimpan form ini akan mengoreksinya. Untuk mulai dari skor yang tersimpan, pilih Correct di tabel This period di bawah.", { date: formatDate(date, language), total: formatScore(existing.overallScore, max) })}</Notice></div>)}
+        {existing && <div data-testid="daily-locked"><Notice>{t("Daily KPI {date} sudah tersimpan. Skor yang sudah disimpan tidak bisa diubah. Pilih tanggal lain yang belum diisi.", { date: formatDate(date, language) })}</Notice></div>}
         <ol className="divide-y divide-line rounded-2xl border border-line">
           {indicators.map((row, index) => {
-            const problem = touched ? problems[index] : "";
+            const problem = touched && !existing ? problems[index] : "";
             const comment = lines[index].comment;
+            const saved = existing?.lines[index];
+            const shown = existing ? saved?.raw_score ?? null : scores[index];
             return <li key={row.indicator_order} data-testid={`daily-line-${row.indicator_order}`} className="grid grid-cols-[minmax(0,1fr)_72px] gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_96px_72px_minmax(0,220px)] sm:items-center">
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <p className="text-sm font-semibold text-ink">{row.indicator_order}. {row.kpi_name}</p>
                 <p className="text-xs text-ink-3">{t("Weight {weight}% · Target {target}", { weight: row.weight_percent, target: targetOf(row) })}</p>
               </div>
-              <label className="block text-xs font-semibold text-ink-3">{t("Score")}
-                {/* Text, not type="number": the browser would read "1e2" as 100 and hide what was typed. */}
-                <input ref={(element) => { scoreInputs.current[index] = element; }} type="text" inputMode="numeric" autoComplete="off" data-testid={`input-daily-score-${row.indicator_order}`} aria-label={t("Score {kpi}", { kpi: row.kpi_name })}
-                  aria-invalid={Boolean(problem)} aria-describedby={problem ? `daily-score-error-${row.indicator_order}` : undefined}
-                  value={lines[index].score} onChange={(event) => { const text = typedScore(event.target.value, max); if (text !== null) setLine(index, { score: text }); }} className={`mt-1 tabular-nums ${input}`} />
-                {existing && opened.correcting && <SavedScore before={existing.lines[index]?.raw_score ?? null} now={scores[index]} testId={`daily-saved-${row.indicator_order}`} />}
-              </label>
-              <p className="text-xs font-semibold text-ink-3">Gap<span data-testid={`daily-gap-${row.indicator_order}`} className="mt-1 block text-sm tabular-nums text-ink-2">{scores[index] !== null ? formatGap(scores[index], catalog.version, t) : "—"}</span></p>
-              <label className="col-span-2 block text-xs font-semibold text-ink-3 sm:col-span-1">{t("Comment")}
-                <input data-testid={`input-daily-comment-${row.indicator_order}`} maxLength={COMMENT_MAX} placeholder={t("Catatan singkat (opsional)")} value={comment}
-                  aria-describedby={comment ? `daily-comment-count-${row.indicator_order}` : undefined} onChange={(event) => setLine(index, { comment: event.target.value })} className={`mt-1 ${input}`} />
-                {comment && <span id={`daily-comment-count-${row.indicator_order}`} data-testid={`daily-comment-count-${row.indicator_order}`} className="mt-1 block text-right font-normal tabular-nums">{comment.length}/{COMMENT_MAX}</span>}
-              </label>
+              {/* A saved day shows its scores as text: there is no field to type in, so nothing can be changed by any means. */}
+              {existing
+                ? <p className="text-xs font-semibold text-ink-3">{t("Score")}<span data-testid={`daily-saved-score-${row.indicator_order}`} className="mt-1 block text-sm font-semibold tabular-nums text-ink">{saved?.raw_score ?? "—"}</span></p>
+                : <label className="block text-xs font-semibold text-ink-3">{t("Score")}
+                  {/* Text, not type="number": the browser would read "1e2" as 100 and hide what was typed. */}
+                  <input ref={(element) => { scoreInputs.current[index] = element; }} type="text" inputMode="numeric" autoComplete="off" data-testid={`input-daily-score-${row.indicator_order}`} aria-label={t("Score {kpi}", { kpi: row.kpi_name })}
+                    aria-invalid={Boolean(problem)} aria-describedby={problem ? `daily-score-error-${row.indicator_order}` : undefined}
+                    value={lines[index].score} onFocus={selectOnFocus} onChange={(event) => { const text = typedScore(event.target.value, max); if (text !== null) setLine(index, { score: text }); }} className={`mt-1 tabular-nums ${input}`} />
+                </label>}
+              <p className="text-xs font-semibold text-ink-3">Gap<span data-testid={`daily-gap-${row.indicator_order}`} className="mt-1 block text-sm tabular-nums text-ink-2">{shown !== null ? formatGap(shown, catalog.version, t) : "—"}</span></p>
+              {existing
+                ? <p className="col-span-2 text-xs font-semibold text-ink-3 sm:col-span-1">{t("Comment")}<span data-testid={`daily-saved-comment-${row.indicator_order}`} className="mt-1 block break-words text-sm font-normal text-ink-2">{saved?.comment || "—"}</span></p>
+                : <label className="col-span-2 block text-xs font-semibold text-ink-3 sm:col-span-1">{t("Comment")}
+                  <input data-testid={`input-daily-comment-${row.indicator_order}`} maxLength={COMMENT_MAX} placeholder={t("Catatan singkat (opsional)")} value={comment}
+                    aria-describedby={comment ? `daily-comment-count-${row.indicator_order}` : undefined} onChange={(event) => setLine(index, { comment: event.target.value })} className={`mt-1 ${input}`} />
+                  {comment && <span id={`daily-comment-count-${row.indicator_order}`} data-testid={`daily-comment-count-${row.indicator_order}`} className="mt-1 block text-right font-normal tabular-nums">{comment.length}/{COMMENT_MAX}</span>}
+                </label>}
               {problem && <p id={`daily-score-error-${row.indicator_order}`} data-testid={`daily-score-error-${row.indicator_order}`} className="col-span-2 text-xs text-danger sm:col-span-4">KPI {row.indicator_order} {row.kpi_name}: {problem}</p>}
             </li>;
           })}
@@ -196,40 +204,54 @@ function MyDailyKpi({ team }: { team: boolean }) {
         {/* Next to Save, so the message is on screen where the button was pressed, also on a phone. */}
         <FormError message={error} />
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p data-testid="daily-total" className="text-sm text-ink-2">{t("Total")} <strong className="font-display text-lg font-semibold tabular-nums text-ink">{formatScore(total, max)}</strong>
-            {total !== null && max === 100 && <span className="ml-2 tabular-nums">{t("gap {gap} dari target {target}", { gap: formatGap(total, catalog.version, t), target: KPI_TARGET })}</span>}
-            {opened.correcting && existing?.overallScore != null && <span data-testid="daily-total-compare" className="mt-1 block text-xs tabular-nums text-ink-3">{totalComparison(existing.overallScore, total, t)}</span>}</p>
-          <Button type="submit" disabled={busy} data-testid="btn-save-daily">{existing ? t("Save correction") : t("Save")}</Button>
+          <p data-testid="daily-total" className="text-sm text-ink-2">{t("Total")} <strong className="font-display text-lg font-semibold tabular-nums text-ink">{formatScore(shownTotal, max)}</strong>
+            {shownTotal !== null && max === 100 && <span className="ml-2 tabular-nums">{t("gap {gap} dari target {target}", { gap: formatGap(shownTotal, catalog.version, t), target: KPI_TARGET })}</span>}</p>
+          {!existing && <Button type="submit" disabled={busy} data-testid="btn-save-daily">{t("Save")}</Button>}
         </div>
       </form>
     </Card>
     <Card title={t("This period · {period}", { period: formatPeriod(period, language) })} testId="my-daily-period"
       actions={<ButtonLink href={`/daily-kpi/${snapshot.actorEmployeeId}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>}>
       <DailySummary compiled={compiled} />
-      <div className="mt-5"><DailyEntriesTable entries={[...days].reverse()} corrections={correctionsByDay(snapshot.kpiDaily ?? [], snapshot.actorEmployeeId, period)} editing={opened.correcting ? date : undefined} onCorrect={correct} /></div>
+      <div className="mt-5"><DailyEntriesTable entries={[...days].reverse()} corrections={correctionsByDay(snapshot.kpiDaily ?? [], snapshot.actorEmployeeId, period)} /></div>
     </Card>
-    {discarding && <DiscardDialog what={"date" in discarding ? (discarding.date === date ? t("Muat skor tersimpan {date}?", { date: formatDate(discarding.date, language) }) : t("Pindah ke {date}?", { date: formatDate(discarding.date, language) })) : t("Tinggalkan halaman ini?")} back={discarding.back} onKeep={() => setDiscarding(null)} onDiscard={discard} />}
+    {discarding && <ConfirmDialog testId="daily-discard-confirm" title={"date" in discarding ? t("Pindah ke {date}?", { date: formatDate(discarding.date, language) }) : t("Tinggalkan halaman ini?")}
+      text={t("Skor dan komentar yang belum disimpan akan hilang.")} back={discarding.back} keep={{ label: t("Keep editing"), testId: "btn-discard-keep" }}
+      confirm={{ label: t("Discard"), testId: "btn-discard-confirm", variant: "danger" }} onKeep={() => setDiscarding(null)} onConfirm={discard} />}
+    {confirming && <ConfirmDialog testId="daily-save-confirm" title={t("Simpan Daily KPI {date}?", { date: formatDate(date, language) })}
+      text={t("Setelah disimpan, skor ini tidak bisa diubah lagi dengan cara apa pun. Periksa sekali lagi.")} back={confirming}
+      keep={{ label: t("Periksa lagi"), testId: "btn-save-check" }} confirm={{ label: t("Save"), testId: "btn-save-confirm", variant: "primary" }} onKeep={() => setConfirming(null)} onConfirm={() => void save()}>
+      <ul data-testid="daily-save-summary" className="mt-3 space-y-1 rounded-xl bg-app px-4 py-3 text-sm tabular-nums text-ink">
+        {indicators.map((row, index) => <li key={row.indicator_order} className="flex justify-between gap-3"><span className="min-w-0 truncate">KPI {row.indicator_order} {row.kpi_name}</span><strong>{scores[index]}</strong></li>)}
+        <li className="flex justify-between gap-3 border-t border-line pt-1 font-semibold"><span>{t("Total")}</span><span>{formatScore(total, max)}</span></li>
+      </ul>
+    </ConfirmDialog>}
   </>;
 }
 
 const COMMENT_MAX = 500;
 
-/** Native modal dialog: the browser keeps focus inside and turns Escape into "keep editing". Focus goes to `back` on close. */
-function DiscardDialog({ what, back, onKeep, onDiscard }: { what: string; back: HTMLElement | null; onKeep: () => void; onDiscard: () => void }) {
-  const { t } = useLanguage();
+type DialogButton = { label: string; testId: string };
+
+/** Native modal dialog: the browser keeps focus inside and turns Escape into the keep button. Focus goes to `back` on close. */
+function ConfirmDialog({ testId, title, text, back, keep, confirm, onKeep, onConfirm, children }: {
+  testId: string; title: string; text: string; back: HTMLElement | null; keep: DialogButton; confirm: DialogButton & { variant: "primary" | "danger" };
+  onKeep: () => void; onConfirm: () => void; children?: ReactNode;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => { element?.close(); back?.focus(); };
   }, [back]);
-  return <dialog ref={dialog} data-testid="daily-discard-confirm" aria-labelledby="daily-discard-title" onCancel={(event) => { event.preventDefault(); onKeep(); }}
+  return <dialog ref={dialog} data-testid={testId} aria-labelledby={`${testId}-title`} onCancel={(event) => { event.preventDefault(); onKeep(); }}
     className="m-auto w-[calc(100%-32px)] max-w-sm rounded-2xl bg-surface p-6 shadow-modal backdrop:bg-ink/40">
-    <h2 id="daily-discard-title" className="font-display text-base font-semibold text-ink">{what}</h2>
-    <p className="mt-1.5 text-sm text-ink-3">{t("Skor dan komentar yang belum disimpan akan hilang.")}</p>
+    <h2 id={`${testId}-title`} className="font-display text-base font-semibold text-ink">{title}</h2>
+    <p className="mt-1.5 text-sm text-ink-3">{text}</p>
+    {children}
     <div className="mt-5 flex justify-end gap-3">
-      <Button variant="secondary" data-testid="btn-discard-keep" autoFocus onClick={onKeep}>{t("Keep editing")}</Button>
-      <Button variant="danger" data-testid="btn-discard-confirm" onClick={onDiscard}>{t("Discard")}</Button>
+      <Button variant="secondary" data-testid={keep.testId} autoFocus onClick={onKeep}>{keep.label}</Button>
+      <Button variant={confirm.variant} data-testid={confirm.testId} onClick={onConfirm}>{confirm.label}</Button>
     </div>
   </dialog>;
 }
@@ -248,7 +270,7 @@ function DailySummary({ compiled }: { compiled: DailyCompilation | null }) {
   </>;
 }
 
-function DailyEntriesTable({ entries, corrections, editing, onCorrect }: { entries: KpiDailyEntry[]; corrections: ReadonlyMap<string, number>; editing?: string; onCorrect?: (day: string, back: HTMLElement) => void }) {
+function DailyEntriesTable({ entries, corrections }: { entries: KpiDailyEntry[]; corrections: ReadonlyMap<string, number> }) {
   const { t, language } = useLanguage();
   return <DataTable<KpiDailyEntry> rows={entries} noun="days" rowKey={(entry) => entry.id}
     emptyTitle={t("Belum ada entri")} emptyText={t("Belum ada skor harian di periode ini.")}
@@ -268,10 +290,6 @@ function DailyEntriesTable({ entries, corrections, editing, onCorrect }: { entri
           <ul className="space-y-1">{notes.map((note) => <li key={note.kpi}><span className="font-semibold">KPI {note.kpi}:</span> {note.text}</li>)}</ul>
         </div> : "—";
       } },
-      // Only on the employee's own entries: the period is the running month, the only one that can still be corrected.
-      ...(onCorrect ? [{ key: "correct", header: "", cell: (entry: KpiDailyEntry) => entry.entryDate === editing
-        ? <span data-testid="daily-editing" className="text-xs font-semibold text-ink-3">{t("In the form")}</span>
-        : <Button variant="secondary" data-testid="btn-correct-daily" aria-label={t("Correct {date}", { date: formatDate(entry.entryDate, language) })} onClick={(event) => onCorrect(entry.entryDate, event.currentTarget)}>{t("Correct")}</Button> }] : []),
     ]} />;
 }
 

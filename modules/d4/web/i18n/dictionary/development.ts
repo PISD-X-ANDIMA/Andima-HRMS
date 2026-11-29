@@ -79,10 +79,10 @@ export const development = {
   "Belum ada sumber yang valid": { en: "No valid source yet" },
   "sudah ada requirement yang terbuka": { en: "an open requirement already exists" },
   "Setiap gap kompetensi pegawai ini sudah memiliki development requirement yang belum selesai. Perbarui yang sudah ada di Development Requirement.": { en: "Every competency gap of this employee already has an unfinished development requirement. Update the existing one in Development Requirement." },
-  "Simpan dulu penilaian kompetensi untuk posisi aktif pegawai ini (Competency Gap → Save Assessment); development requirement dibuat dari gap yang sudah tersimpan.": {
-    en: "First save the competency assessment for this employee's current position (Competency Gap → Save Assessment); a development requirement is created from a saved gap.",
-    id: "Simpan dulu penilaian kompetensi untuk posisi aktif pegawai ini (Competency Gap → Simpan Penilaian); development requirement dibuat dari gap yang sudah tersimpan.",
+  "Simpan dulu penilaian kompetensi untuk posisi aktif pegawai ini; development requirement dibuat dari gap yang sudah tersimpan.": {
+    en: "First save the competency assessment for this employee's current position; a development requirement is created from a saved gap.",
   },
+  "Buka penilaian kompetensi pegawai ini": { en: "Open this employee's competency assessment" },
   "Pegawai ini belum memiliki sumber bertipe {type}. Development tidak dibuat hanya karena waktu sudah berlalu.": { en: "This employee has no {type} source yet. A development requirement is not created just because time has passed." },
   "Development objective": { id: "Tujuan development" },
   "Development objective wajib diisi.": { en: "Development objective is required.", id: "Tujuan development wajib diisi." },

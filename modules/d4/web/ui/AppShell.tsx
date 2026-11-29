@@ -115,11 +115,13 @@ function Sidebar({ onNavigate, onClose }: { onNavigate: () => void; onClose: () 
     {/* On a phone the header badge is hidden, so the sidebar is where the preview says it shows sample data. */}
     {mode === "fixture" && <p className="mt-4 rounded-lg border border-[#d9e2fc]/20 px-3 py-1.5 text-center text-[11px] text-[#d9e2fc]/80">{t("Mode pratinjau · data contoh")}</p>}
     {/* Shown in the preview as well, where it ends the preview sign-in (preview-session.ts) without contacting a server.
-        The text is a lighter shade of the #d9364f border, which reaches only 3.4:1 on the dark sidebar; this one clears 4.5:1.
+        The text is the template's #d9364f (class template 3127:884). On the dark sidebar it reaches only 3.4:1, so it is drawn
+        bold: 20 px bold counts as large text, where WCAG asks 3:1. The template's semibold would need 4.5:1.
         Hover fills the button with the border red: the 10% tint it had read as no feedback at all (Gebi, 24 Nov 2026). The
-        design system shows no hover for Logout; white on #d9364f is 4.57:1. */}
+        design system shows no hover for Logout; white on #d9364f is 4.57:1. A phone has no hover (27 Nov, item 12), so the
+        button is 44 px tall, the touch target size, and fills red while pressed. */}
     <button type="button" data-testid="btn-logout" onClick={() => void signOut()} disabled={signingOut} aria-live="polite"
-      className="mt-4 h-10 w-full rounded-[20px] border-[3px] border-[#d9364f] font-display text-xl font-semibold text-[#e3697b] transition-colors hover:bg-[#d9364f] hover:text-white focus-visible:bg-[#d9364f] focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-wait disabled:bg-[#d9364f] disabled:text-white">
+      className="mt-4 h-11 w-full rounded-[20px] border-[3px] border-[#d9364f] font-display text-xl font-bold text-[#d9364f] transition-colors hover:bg-[#d9364f] hover:text-white active:bg-[#d9364f] active:text-white focus-visible:bg-[#d9364f] focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-wait disabled:bg-[#d9364f] disabled:text-white">
       {signingOut ? t("Logging out...") : "Logout"}
     </button>
   </div>;
@@ -282,14 +284,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           className="-ml-2 rounded-lg p-2 hover:bg-muted sm:-ml-2" onClick={toggleMenu}>
           <span className="flex size-6 items-center justify-center rounded-[5px] bg-[#3b6ff5] text-white"><Menu aria-hidden="true" className="size-[18px]" strokeWidth={2.5} /></span>
         </button>
-        <strong className="font-display text-base font-semibold text-ink">ANDIMA HRMS</strong>
+        {/* Always one line, as in the class template. Below 360 px there is room only for "HRMS" (the drawer still shows ANDIMA). */}
+        <strong data-testid="header-title" className="whitespace-nowrap font-display text-base font-semibold text-ink"><span className="max-[359px]:hidden">ANDIMA </span>HRMS</strong>
         <span aria-hidden="true" className="hidden h-5 w-px bg-[#d9e2fc] sm:block" />
         <p data-testid="header-breadcrumb" className="hidden flex-1 truncate text-xs text-ink-2 sm:block">HRMS / {section}</p>
         <span className="flex-1 sm:hidden" />
         {mode === "fixture" && <span className="hidden rounded-full bg-warning-bg px-2.5 py-1 text-[11px] font-semibold text-warning md:inline">{t("Pratinjau · data contoh")}</span>}
         <LanguageToggle />
         <NotificationBell />
-        <span aria-hidden="true" className="h-8 w-px bg-line" />
+        {/* On a phone the gap already separates the avatar; the line would cost the title its last 9 px at 375 px. */}
+        <span aria-hidden="true" className="hidden h-8 w-px bg-line sm:block" />
         {/* The avatar opens the account profile, where everyone changes their own password (mas Bram, 25 Nov 2026). */}
         <Link href="/profile" data-testid="header-profile-link" aria-label={t("My Profile")} className="-mr-2 flex items-center gap-2.5 rounded-lg px-2 py-1 transition-colors hover:bg-muted">
           <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-avatar-me-bg text-xs font-semibold text-avatar-me">{name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</span>

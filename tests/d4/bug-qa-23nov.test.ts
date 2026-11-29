@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { scoreText, typedScore } from "@/modules/d4/kpi/scale";
-import type { KpiDailyEntry } from "@/modules/d4/supabase/types";
 import { listScore } from "@/modules/d4/web/data/selectors";
 import { isDirty, openDailyForm, scoreProblem } from "@/modules/d4/web/features/daily/entry";
 import { actualInput, scorecardTotal } from "@/modules/d4/web/features/kpi/KpiFormModal";
@@ -42,28 +41,15 @@ describe("typedScore: score fields drop leading zeros (BUG-FN-D4-001)", () => {
 });
 
 // BUG-FN-D4-002 (QA, 17 Nov 2026): Score and Comment still showed the saved values when Daily KPI was opened again.
-describe("openDailyForm: Daily KPI opens empty, Correct loads the saved day (BUG-FN-D4-002)", () => {
-  const saved = {
-    id: "d1", employeeId: "e1", period: "2026-11", entryDate: "2026-11-23", createdAt: "2026-11-23T09:00:00Z",
-    lines: [100, 90, 100, 90, 85].map((score, index) => ({ indicator_order: index + 1, raw_score: score, comment: `catatan ${index + 1}` })),
-  } as unknown as KpiDailyEntry;
-
-  it("opens empty on a day that already has an entry: on page load, after Save and on a date pick", () => {
-    const form = openDailyForm("2026-11-23", 5, saved);
-    expect(form.correcting).toBe(false);
-    expect(form.lines).toEqual(Array.from({ length: 5 }, () => ({ score: "", comment: "" })));
+// Since 29 Nov 2026 a filled day is shown read-only, so the form only ever opens empty.
+describe("openDailyForm: Daily KPI opens empty (BUG-FN-D4-002)", () => {
+  it("opens with empty scores and comments, one line per KPI", () => {
+    expect(openDailyForm("2026-11-23", 5)).toEqual({ date: "2026-11-23", lines: Array.from({ length: 5 }, () => ({ score: "", comment: "" })) });
   });
 
-  it("loads the saved scores and comments only for Correct", () => {
-    const form = openDailyForm("2026-11-23", 5, saved, true);
-    expect(form.correcting).toBe(true);
-    expect(form.lines.map((line) => line.score)).toEqual(["100", "90", "100", "90", "85"]);
-    expect(form.lines[0].comment).toBe("catatan 1");
-  });
-
-  it("counts as unchanged right after opening either way, so leaving the page asks nothing", () => {
-    for (const form of [openDailyForm("2026-11-23", 5, saved), openDailyForm("2026-11-23", 5, saved, true)]) expect(isDirty(form.lines, form.lines)).toBe(false);
-    const blank = openDailyForm("2026-11-23", 5, saved);
+  it("counts as unchanged right after opening, so leaving the page asks nothing", () => {
+    const blank = openDailyForm("2026-11-23", 5);
+    expect(isDirty(blank.lines, blank.lines)).toBe(false);
     expect(isDirty(blank.lines.map((line, index) => index === 0 ? { ...line, score: "80" } : line), blank.lines)).toBe(true);
   });
 });

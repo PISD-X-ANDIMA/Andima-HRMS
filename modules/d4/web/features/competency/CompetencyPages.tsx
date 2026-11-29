@@ -89,6 +89,8 @@ export function CompetencyListPage() {
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Competencies")} testId="all-competencies" value={competency} onChange={setCompetency} options={competencyOptions(snapshot)} />}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={setPosition} options={snapshot.reference.positions.map((item) => ({ value: item.id, label: item.title }))} />}
     </FilterBar>
+    {/* A title shows only on hover, so the two statuses testers mixed up on 27 Nov are also explained here for touch screens. */}
+    <p data-testid="status-legend" className="text-xs leading-5 text-ink-3"><Bold text={t("{notEvaluated}: belum ada penilaian kompetensi tersimpan untuk posisi aktif. {insufficient}: sudah dinilai, tetapi level atau bukti untuk sebagian persyaratan belum ada, sehingga gap belum bisa disimpulkan.")} words={{ notEvaluated: t("Not Evaluated"), insufficient: t("Insufficient Data") }} /></p>
     {saved && <SavedNotice text={saved.needId ? t("Development requirement {name} tersimpan.", { name: employeeById(snapshot, saved.employeeId)?.fullName ?? "" }) : t("Penilaian perubahan posisi {name} tersimpan.", { name: employeeById(snapshot, saved.employeeId)?.fullName ?? "" })}
       href={saved.needId ? `/development/${saved.needId}` : `/competency/${saved.employeeId}/history`} />}
     <DataTable<Row> rows={rows} noun="employees" rowKey={(row) => row.employee.id} justSaved={savedRow}
@@ -135,6 +137,7 @@ function PositionChangeModal({ employee, onClose, onSaved }: { employee: Employe
     <form id="d4-modal-form" onSubmit={submit} noValidate className="space-y-5">
       <FormError message={error} />
       <SearchSelectField label={t("New position")} testId="new-position" required value={position} onChange={(value) => setPosition(value)} placeholder={t("Select position")}
+        error={!position && error ? t("Pilih posisi baru.") : undefined}
         options={snapshot.reference.positions.filter((item) => item.id !== employee.positionId).map((item) => ({ value: item.id, label: `${item.title}` }))} />
       <DateField label={t("Effective date")} testId="effective-date" required value={date} onChange={(event) => setDate(event.target.value)} />
       <AssessedWithField value={assessedWith} onChange={setAssessedWith} />
@@ -175,18 +178,6 @@ export function CompetencyDetailPage({ employeeId }: { employeeId: string }) {
         {writer && <Button icon={<ArrowRightLeft className="size-4" />} onClick={() => setChanging(true)} data-testid="btn-assess-position-change">{t("Assess Position Change")}</Button>}
       </>} />
     <Notice>{!assessed && <><Bold text={t("Status keseluruhan tetap {status} sampai penilaian untuk posisi aktif disimpan; Development Requirement dari gap baru bisa dibuat setelah itu.")} words={{ status: "Not Evaluated" }} /> </>}<Bold text={t("Bukti yang belum ada pada perbandingan persyaratan ditandai {status}, bukan otomatis Gap. Gap tidak pernah otomatis menetapkan training, promosi, atau sertifikasi.")} words={{ status: "Insufficient Data" }} /></Notice>
-    {(saved || canSave) && <Card title={t("Assessment")} testId="assessment-saved">
-      <InfoGrid columns={3} items={[
-        { label: t("Last saved"), testId: "last-saved", value: saved ? formatDate(saved.effectiveDate, language) : t("Not saved yet") },
-        { label: t("Recorded by"), testId: "recorded-by", value: saved?.actor ?? "—" },
-        { label: t("Last assessed with"), testId: "assessed-with-saved", value: saved?.assessedWith || "—" },
-      ]} />
-      {/* The next save sits apart from what was saved last, and its button sits right next to the field it sends. */}
-      {canSave && <div className="mt-5 flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-line pt-5">
-        <AssessedWithField className="min-w-[240px] flex-[1_1_320px]" value={assessedWith} onChange={setAssessedWith} />
-        <Button icon={<Save className="size-4" />} className="sm:mt-[26px]" disabled={busy || savedToday} title={savedToday ? t("Sudah disimpan hari ini dengan hasil yang sama. Untuk penilaian ulang sesudah training, isi Assessed with.") : undefined} onClick={saveSnapshot} data-testid="btn-save-assessment">{savedToday ? t("Saved Today") : t("Save Assessment")}</Button>
-      </div>}
-    </Card>}
     <Card title={t("Requirement vs capability")} testId="requirement-vs-capability" padded={false}>
       {/* Q15: the rule behind each row, so the table shows the logic and not only the data. */}
       <p data-testid="gap-logic" className="px-6 pb-4 text-xs leading-5 text-ink-3"><Bold text={t("Difference = level dimiliki − level dibutuhkan. Negatif dengan bukti berarti {gap}; level atau bukti yang belum ada berarti {insufficient}. Gap tertutup hanya bila penilaian baru menunjukkan level sudah memenuhi; requirement atau training yang Completed tidak menutupnya sendiri.")} words={{ gap: "Gap", insufficient: "Insufficient Data" }} /></p>
@@ -210,7 +201,7 @@ export function CompetencyDetailPage({ employeeId }: { employeeId: string }) {
                   {linked && <ClosingRequirement snapshot={snapshot} need={linked} />}
                   {!open && finding.status === "Gap" && (writer
                     ? assessed ? <Button variant="ghost" className="h-9" icon={<FilePlus2 className="size-4" />} onClick={() => setDevRef(finding.requirementId)} data-testid="btn-create-development-requirement">{t("Create Development Requirement")}</Button>
-                      : <span className="text-xs text-ink-3">{t("Simpan penilaian dulu")}</span>
+                      : <span className="text-xs text-ink-3">{t("Simpan penilaian di bawah tabel dulu")}</span>
                     : !linked && <span className="text-xs text-ink-3">{t("Belum ada requirement")}</span>)}
                   {!linked && (finding.status === "Terpenuhi" || (finding.status !== "Gap" && writer)) && <span className="text-xs text-ink-3">{finding.status === "Terpenuhi" ? t("Tidak perlu") : t("Lengkapi level dan bukti dulu")}</span>}
                 </div>
@@ -221,6 +212,19 @@ export function CompetencyDetailPage({ employeeId }: { employeeId: string }) {
         {!gap?.findings.length && <p className="px-5 py-10 text-center text-sm text-ink-3">{gap ? t("Posisi ini belum memiliki persyaratan kompetensi.") : t("Pegawai belum memiliki posisi aktif.")}</p>}
       </div>
     </Card>
+    {/* Below the comparison, so the user reads what will be saved before saving it (lecturer 10 Nov, R3: one top-to-bottom flow). */}
+    {(saved || canSave) && <Card title={t("Assessment")} testId="assessment-saved">
+      <InfoGrid columns={3} items={[
+        { label: t("Last saved"), testId: "last-saved", value: saved ? formatDate(saved.effectiveDate, language) : t("Not saved yet") },
+        { label: t("Recorded by"), testId: "recorded-by", value: saved?.actor ?? "—" },
+        { label: t("Last assessed with"), testId: "assessed-with-saved", value: saved?.assessedWith || "—" },
+      ]} />
+      {/* The next save sits apart from what was saved last, and its button sits right next to the field it sends. */}
+      {canSave && <div className="mt-5 flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-line pt-5">
+        <AssessedWithField className="min-w-[240px] flex-[1_1_320px]" value={assessedWith} onChange={setAssessedWith} />
+        <Button icon={<Save className="size-4" />} className="sm:mt-[26px]" disabled={busy || savedToday} title={savedToday ? t("Sudah disimpan hari ini dengan hasil yang sama. Untuk penilaian ulang sesudah training, isi Assessed with.") : undefined} onClick={saveSnapshot} data-testid="btn-save-assessment">{savedToday ? t("Saved Today") : t("Save Assessment")}</Button>
+      </div>}
+    </Card>}
     {devRef && <DevelopmentFormModal employeeId={employee.id} sourceType="competency_gap" sourceRef={devRef} onClose={() => setDevRef(null)} />}
     {changing && <PositionChangeModal employee={employee} onClose={() => setChanging(false)} />}
   </>;

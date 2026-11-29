@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import type { DevelopmentNeedVersion, DevelopmentPriority, DevelopmentSourceType } from "../../../development/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
@@ -129,7 +130,7 @@ export function DevelopmentFormModal({ employeeId, sourceType, sourceRef, onClos
         </SelectField>
         {employee && options.length > 0 && options.every((item) => item.covered) && <div className="sm:col-span-2"><Notice tone="warning">{t("Setiap gap kompetensi pegawai ini sudah memiliki development requirement yang belum selesai. Perbarui yang sudah ada di Development Requirement.")}</Notice></div>}
         {employee && !options.length && <div className="sm:col-span-2"><Notice tone="warning">{type === "competency_gap" && selectedEmployee && !latestCurrentPositionAssessment(snapshot, selectedEmployee)
-          ? t("Simpan dulu penilaian kompetensi untuk posisi aktif pegawai ini (Competency Gap → Save Assessment); development requirement dibuat dari gap yang sudah tersimpan.")
+          ? <>{t("Simpan dulu penilaian kompetensi untuk posisi aktif pegawai ini; development requirement dibuat dari gap yang sudah tersimpan.")} <Link href={`/competency/${employee}`} data-testid="link-assess-competency" className="font-semibold text-primary-600 underline">{t("Buka penilaian kompetensi pegawai ini")}</Link></>
           : t("Pegawai ini belum memiliki sumber bertipe {type}. Development tidak dibuat hanya karena waktu sudah berlalu.", { type: t(sourceTypeLabel[type]) })}</Notice></div>}
         <TextField label={t("Development objective")} testId="development-objective" required maxLength={500} value={objective} onChange={(event) => setObjective(event.target.value)} placeholder={t(OBJECTIVE_EXAMPLE)}
           error={touched && !objective.trim() ? t("Development objective wajib diisi.") : undefined} className="sm:col-span-2"

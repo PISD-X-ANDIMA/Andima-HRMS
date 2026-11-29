@@ -1,7 +1,7 @@
 "use client";
 
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
-import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
+import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { localToday } from "../../shared/rules";
 import type { Language } from "../../shared/text";
@@ -253,8 +253,10 @@ const readable = (value: string, language: Language) => value.length === 7 ? `${
  * "10 Nov 2026" like the rest of the app. Days or months outside `min`/`max` cannot be picked. Same onChange shape as
  * an input, so a form only swaps the component.
  */
-export function DateField({ label, testId, required, error, helper, className, value, onChange, min, max, month }: Common & {
+export function DateField({ label, testId, required, error, helper, className, value, onChange, min, max, month, filled }: Common & {
   value: string; onChange: (event: { target: { value: string } }) => void; min?: string; max?: string; month?: boolean;
+  /** Days that already have an entry (Daily KPI): shown with a check and not pickable, since a saved day is final. */
+  filled?: ReadonlySet<string>;
 }) {
   const { t, language } = useLanguage();
   const id = useId();
@@ -267,7 +269,7 @@ export function DateField({ label, testId, required, error, helper, className, v
   // The cursor is the day (or month) keyboard focus sits on; the view shows its month (or year).
   const [cursor, setCursor] = useState(value || unit(today));
   const lo = min && unit(min), hi = max && unit(max);
-  const outside = (item: string) => Boolean((lo && item < lo) || (hi && item > hi));
+  const outside = (item: string) => Boolean((lo && item < lo) || (hi && item > hi) || filled?.has(item));
   const view = month ? cursor.slice(0, 4) : cursor.slice(0, 7);
   const cells = month
     ? MONTHS[language].map((_, index) => `${view}-${pad(index + 1)}`)
@@ -320,10 +322,10 @@ export function DateField({ label, testId, required, error, helper, className, v
         {!month && <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-ink-3">{WEEKDAYS[language].map((day) => <span key={day} className="py-1">{day}</span>)}</div>}
         <div className={cx("grid gap-0.5 text-sm", month ? "grid-cols-3" : "grid-cols-7")}>
           {cells.map((cell, index) => cell ? <button key={cell} type="button" data-cell={cell} data-testid={`${month ? "month" : "day"}-${cell}`} tabIndex={cell === cursor ? 0 : -1}
-            disabled={outside(cell)} aria-pressed={cell === value} aria-label={readable(cell, language)} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(cell)}
+            disabled={outside(cell)} aria-pressed={cell === value} aria-label={filled?.has(cell) ? `${readable(cell, language)}, ${t("Filled")}` : readable(cell, language)} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(cell)}
             className={cx("rounded-xl text-ink hover:bg-muted focus:bg-muted focus:outline-none disabled:cursor-not-allowed disabled:text-line-strong disabled:hover:bg-transparent", focusRing, month ? "h-10" : "h-9",
               cell === unit(today) && "ring-1 ring-inset ring-primary-500", cell === value && "bg-selected font-semibold hover:bg-selected focus:bg-selected")}>
-            {month ? MONTHS[language][Number(cell.slice(5)) - 1] : Number(cell.slice(8))}
+            {month ? MONTHS[language][Number(cell.slice(5)) - 1] : filled?.has(cell) ? <span className="inline-flex items-center gap-0.5"><Check aria-hidden="true" className="size-3" />{Number(cell.slice(8))}</span> : Number(cell.slice(8))}
           </button> : <span key={`lead-${index}`} />)}
         </div>
         {!outside(unit(today)) && <button type="button" data-testid="calendar-today" onMouseDown={(event) => event.preventDefault()} onClick={() => pick(unit(today))}
@@ -528,6 +530,36 @@ export function ModalActions({ onCancel, busy, submitLabel, secondary, disabled 
   </>;
 }
 
+/**
+ * Score fields refuse a digit that would go past the scale, so with "85" in the field typing 9 did nothing and 99 needed
+ * the old number cleared first (Show and Tell 27 Nov, item 9). Focusing selects the number, so typing replaces it.
+ */
+export function selectOnFocus(event: FocusEvent<HTMLInputElement>) {
+  const input = event.currentTarget;
+  // After the click's mouseup, which would otherwise drop the selection and leave only a caret.
+  setTimeout(() => input.select(), 0);
+}
+
+/**
+ * Save sits at the bottom of a long form while this message sits at the top, so on every failed save it scrolls into
+ * view and takes focus; otherwise the user presses Save, sees nothing change, and has to scroll up to find out why.
+ */
 export function FormError({ message }: { message: string }) {
-  return message ? <p role="alert" data-testid="form-error" className="mb-5 rounded-xl bg-danger-bg px-4 py-3 text-sm text-danger">{message}</p> : null;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A timeout, not requestAnimationFrame: frames pause in a background tab, a timeout runs after React has rendered.
+    const reveal = () => setTimeout(() => {
+      const alert = box.current?.firstElementChild as HTMLElement | null;
+      alert?.scrollIntoView({ block: "nearest" });
+      alert?.focus({ preventScroll: true });
+    }, 0);
+    if (message) reveal();
+    // The same message on a second failed save does not re-render, so the form's own submit also reveals it.
+    const form = box.current?.closest("form");
+    form?.addEventListener("submit", reveal);
+    return () => form?.removeEventListener("submit", reveal);
+  }, [message]);
+  return <div ref={box} hidden={!message}>
+    {message && <p role="alert" tabIndex={-1} data-testid="form-error" className="mb-5 rounded-xl bg-danger-bg px-4 py-3 text-sm text-danger outline-none">{message}</p>}
+  </div>;
 }

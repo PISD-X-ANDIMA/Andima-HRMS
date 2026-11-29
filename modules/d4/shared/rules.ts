@@ -39,6 +39,14 @@ export function assertDailyDate(date: string, now = new Date()) {
   if (date.slice(0, 7) !== localMonth(now)) throw new ApiError("VALIDATION_FAILED", `Daily KPI hanya bisa diisi untuk hari di periode berjalan (${localMonth(now)}).`);
 }
 
+/**
+ * A day's Daily KPI is saved once and never changed (decision 29 Nov 2026, replacing the correction flow of 17 Nov): no
+ * correction row, not through the form, the API or the database (trigger in 20261129120000).
+ */
+export function assertDailyNotFilled(date: string, filled: boolean) {
+  if (filled) throw new ApiError("CONFLICT", `Daily KPI ${date} sudah diisi. Skor yang sudah disimpan tidak bisa diubah.`);
+}
+
 type PeriodRecord = { readonly id: string; readonly employeeId: string; readonly period: string; readonly createdAt: string };
 
 /** Latest record of an employee for a period; an older one in the same period is an earlier revision. */

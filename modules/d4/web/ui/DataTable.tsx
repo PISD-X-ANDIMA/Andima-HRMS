@@ -73,6 +73,9 @@ export function pageWindow(current: number, count: number): (number | "gap")[] {
  * Standard D4 table: caps header, 56 px rows, ⋮ action column last, pagination bottom right.
  * Clicking a row opens its detail page (same as "View Detail" in the menu).
  */
+// Testers on 27 Nov asked how long the label stays (item 10); the rule itself is pinJustSaved, this only says it.
+const JUST_SAVED_RULE = "Baris yang baru disimpan tampil paling atas dengan tanda ini sampai Anda meninggalkan halaman.";
+
 export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitle, emptyText, noun, label, justSaved, selection }: {
   rows: readonly T[];
   columns: Column<T>[];
@@ -165,7 +168,7 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
             // Rows are not clickable: details open only from the ⋮ menu (View Detail / View History).
             return <tr key={rowKey(row)} data-testid={`row-${rowKey(row)}`} data-highlighted={marked || undefined} className={cx("h-14 border-t border-line", marked ? "bg-primary-50 [&_.text-ink-3]:text-ink-2" : "hover:bg-primary-50/40")}>
               {columns.map((column, index) => {
-                const content = <>{column.cell(row)}{marked && index === 0 && <span data-testid="row-just-saved" className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</>;
+                const content = <>{column.cell(row)}{marked && index === 0 && <span data-testid="row-just-saved" title={t(JUST_SAVED_RULE)} className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</>;
                 return <td key={column.key} data-testid={`cell-${column.key}`} className={cx(cellX, "py-3 align-middle text-ink", index === 0 && cx(stickyFirst, cellBg), !column.wrap && "whitespace-nowrap", secondaryCell(column), column.className)}>
                   {index === 0 && selection ? <div className="flex items-start gap-3">
                     {/* A row that cannot be selected keeps the space, so the names stay aligned. */}
@@ -225,7 +228,7 @@ function PhoneRows<T>({ rows, columns, rowKey, actions, pinned, things, label, s
               ? <SelectBox testId={`checkbox-row-${key}`} label={t("Select {row}", { row: selection.rowLabel(row) })} checked={selection.selected.has(key)} onChange={(on) => selection.toggle(key, on)} />
               : <span aria-hidden="true" className="size-4 shrink-0" />)}
             <div className="min-w-0 flex-1 text-sm text-ink">{head.cell(row)}
-              {marked && <span data-testid="row-just-saved" className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</div>
+              {marked && <span data-testid="row-just-saved" title={t(JUST_SAVED_RULE)} className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</div>
             {actions && <div className="-mr-2 -mt-1 shrink-0">{actions(row)}</div>}
           </div>
           <dl className={cx("mt-2.5 grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm", selection && "pl-7")}>

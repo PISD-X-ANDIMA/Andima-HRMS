@@ -20,7 +20,7 @@ const training = { employeeId: "e1", developmentNeedId: "n1", activity: "Trainin
 const uiWrites: [string, (source: D4DataSource) => Promise<unknown>][] = [
   ["Performance Review: Add Performance Review → Simpan", (source) => source.createKpiAssessment(kpi)],
   ["Performance Review: Finalize from Daily KPI → Finalize", (source) => source.createKpiAssessment({ ...kpi, evidenceReference: "DOC-1" })],
-  ["Daily KPI: Save / Save correction", (source) => source.createDailyKpi({ entryDate: "2026-11-10", lines: [] })],
+  ["Daily KPI: Save → confirm Save", (source) => source.createDailyKpi({ entryDate: "2026-11-10", lines: [] })],
   ["Competency Gap: Save Assessment", (source) => source.saveCompetency({ employeeId: "e1", positionId: "p1", effectiveDate: "2026-11-10" })],
   ["Competency Gap: Assess Position Change → Save Assessment", (source) => source.saveCompetency({ employeeId: "e1", positionId: "p2", effectiveDate: "2026-11-10", assessedWith: "Atasan" })],
   ["Development: Add Requirement → Save Requirement", (source) => source.createDevelopment(development)],
