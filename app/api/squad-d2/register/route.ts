@@ -4,7 +4,8 @@ import {
   uploadApplicantCertificate,
   insertCandidate, 
   getActiveJobPostId,
-  getJobPostById 
+  getJobPostById,
+  getNeonSql 
 } from '@/app/squad-d2/src/lib/supabaseServer';
 import { 
   CandidateSubmissionResult, 
@@ -288,7 +289,87 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // ==============================================================================
     // 5.5. Detect Repeat Applicant (FR-D2-005 FR-05.1 & TR-D2-002 TR-08 < 100ms)
     // Identity Matching: Email OR NIK match against d2_candidates & d2_application_history
+    // Migrated fully to Neon SQL
     // ==============================================================================
+    let totalPrior = 0;
+    let maxCandidateRound = 0;
+    let maxHistoryRound = 0;
+
+    const lookupStart = Date.now();
+    try {
+      const sql = getNeonSql();
+      // Execute parallel lookups across d2_candidates and d2_application_history via Neon SQL
+      const [candRows, histRows] = await Promise.all([
+        nik
+          ? sql`
+              SELECT id, job_id, application_count, status 
+              FROM d2_candidates 
+              WHERE email = ${email} OR nik = ${nik}
+            `
+          : sql`
+              SELECT id, job_id, application_count, status 
+              FROM d2_candidates 
+              WHERE email = ${email}
+            `,
+        nik
+          ? sql`
+              SELECT id, application_round, status 
+              FROM d2_application_history 
+              WHERE is_deleted = false AND (email = ${email} OR nik = ${nik})
+            `.catch(() => [])
+          : sql`
+              SELECT id, application_round, status 
+              FROM d2_application_history 
+              WHERE is_deleted = false AND email = ${email}
+            `.catch(() => []),
+      ]);
+
+      const lookupElapsed = Date.now() - lookupStart;
+      if (lookupElapsed > 100) {
+        console.warn(`[TR-D2-002 TR-08] Repeat applicant lookup took ${lookupElapsed}ms (target < 100ms)`);
+      }
+
+      if (Array.isArray(candRows) && candRows.length > 0) {
+        // Pencegahan Duplikasi: Jika pelamar masih aktif di posisi lowongan yang sama
+        const duplicateActive = candRows.find(
+          (r: any) =>
+            r.job_id === validJobId &&
+            r.status !== 'rejected' &&
+            r.status !== 'deleted'
+        );
+        if (duplicateActive) {
+          return NextResponse.json(
+            {
+              success: false,
+              message:
+                'Anda sudah memiliki berkas lamaran aktif untuk posisi ini yang sedang dalam proses seleksi. Anda tidak perlu mengirimkan formulir ganda untuk posisi yang sama.',
+              errors: {
+                email: ['Lamaran Anda untuk posisi ini sudah terdaftar dan masih dalam proses peninjauan.'],
+              },
+            },
+            { status: 409 }
+          );
+        }
+
+        totalPrior += candRows.length;
+        maxCandidateRound = candRows.reduce(
+          (max: number, r: any) => Math.max(max, r.application_count || 1),
+          0
+        );
+      }
+
+      if (Array.isArray(histRows) && histRows.length > 0) {
+        totalPrior += histRows.length;
+        maxHistoryRound = histRows.reduce(
+          (max: number, r: any) => Math.max(max, r.application_round || 1),
+          0
+        );
+      }
+    } catch (err) {
+      console.warn('[Squad D2 API] Warning during repeat applicant check via Neon SQL:', err);
+    }
+
+    /* --- Supabase Fetch (Archived for History) ---
     const baseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ufjbbwqaztgkqmpdmcyv.supabase.co').replace(/\/$/, '');
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_0GFbshHOM6k80Wxde_iZVQ_v6DpVj1D';
 
@@ -296,13 +377,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       ? `or=(email.eq.${encodeURIComponent(email)},nik.eq.${encodeURIComponent(nik)})`
       : `email=eq.${encodeURIComponent(email)}`;
 
-    let totalPrior = 0;
-    let maxCandidateRound = 0;
-    let maxHistoryRound = 0;
-
-    const lookupStart = Date.now();
     try {
-      // Execute parallel lookups across d2_candidates and d2_application_history
       const [candCheckRes, histCheckRes] = await Promise.all([
         fetch(
           `${baseUrl}/rest/v1/d2_candidates?${filterQuery}&select=id,job_id,application_count,status`,
@@ -325,57 +400,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           }
         ),
       ]);
-
-      const lookupElapsed = Date.now() - lookupStart;
-      if (lookupElapsed > 100) {
-        console.warn(`[TR-D2-002 TR-08] Repeat applicant lookup took ${lookupElapsed}ms (target < 100ms)`);
-      }
-
-      if (candCheckRes.ok) {
-        const candRows = await candCheckRes.json();
-        if (Array.isArray(candRows) && candRows.length > 0) {
-          // Pencegahan Duplikasi: Jika pelamar masih aktif di posisi lowongan yang sama
-          const duplicateActive = candRows.find(
-            (r: any) =>
-              r.job_id === validJobId &&
-              r.status !== 'rejected' &&
-              r.status !== 'deleted'
-          );
-          if (duplicateActive) {
-            return NextResponse.json(
-              {
-                success: false,
-                message:
-                  'Anda sudah memiliki berkas lamaran aktif untuk posisi ini yang sedang dalam proses seleksi. Anda tidak perlu mengirimkan formulir ganda untuk posisi yang sama.',
-                errors: {
-                  email: ['Lamaran Anda untuk posisi ini sudah terdaftar dan masih dalam proses peninjauan.'],
-                },
-              },
-              { status: 409 }
-            );
-          }
-
-          totalPrior += candRows.length;
-          maxCandidateRound = candRows.reduce(
-            (max: number, r: any) => Math.max(max, r.application_count || 1),
-            0
-          );
-        }
-      }
-
-      if (histCheckRes.ok) {
-        const histRows = await histCheckRes.json();
-        if (Array.isArray(histRows) && histRows.length > 0) {
-          totalPrior += histRows.length;
-          maxHistoryRound = histRows.reduce(
-            (max: number, r: any) => Math.max(max, r.application_round || 1),
-            0
-          );
-        }
-      }
     } catch (err) {
       console.warn('[Squad D2 API] Warning during repeat applicant check:', err);
     }
+    --- End Supabase Fetch --- */
 
     // FR-D2-005 3.b.ii: Cumulative count: total prior records + 1 active = Pelamar ke-X
     const applicationCount = Math.max(totalPrior, maxCandidateRound, maxHistoryRound) + 1;
@@ -430,6 +458,28 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           is_deleted: false,
         };
 
+        // Neon SQL insert
+        const sql = getNeonSql();
+        await sql`
+          INSERT INTO d2_application_history (
+            candidate_id, email, nik, full_name, job_id, job_title,
+            application_date, application_round, status, assessment_notes,
+            is_read_only, is_deleted
+          ) VALUES (
+            ${historyPayload.candidate_id}, ${historyPayload.email}, ${historyPayload.nik},
+            ${historyPayload.full_name}, ${historyPayload.job_id}, ${historyPayload.job_title},
+            ${historyPayload.application_date}, ${historyPayload.application_round},
+            ${historyPayload.status}, ${historyPayload.assessment_notes},
+            ${historyPayload.is_read_only}, ${historyPayload.is_deleted}
+          )
+        `.catch((err) => {
+          console.warn('[Squad D2 Neon] Warning: Failed to insert into d2_application_history:', err);
+        });
+
+        /* --- Supabase History Insert (Archived for History) ---
+        const baseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://ufjbbwqaztgkqmpdmcyv.supabase.co').replace(/\/$/, '');
+        const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_0GFbshHOM6k80Wxde_iZVQ_v6DpVj1D';
+
         await fetch(`${baseUrl}/rest/v1/d2_application_history`, {
           method: 'POST',
           headers: {
@@ -439,6 +489,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           },
           body: JSON.stringify(historyPayload),
         });
+        --- End Supabase History Insert --- */
       } catch (histInsertErr) {
         console.warn('[Squad D2 API] Warning: Failed to record into d2_application_history:', histInsertErr);
       }

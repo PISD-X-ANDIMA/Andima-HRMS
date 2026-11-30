@@ -10,6 +10,8 @@ import { Candidate, CandidateWithJob, AuditLog, CandidateStatus, JobPost } from 
 import { mapStatusToStage } from '../types/kanban';
 import type { InterviewDetails } from './emailService';
 import { neon } from '@neondatabase/serverless';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export function getDatabaseUrl(): string {
   const url = process.env.DATABASE_URL;
@@ -60,13 +62,127 @@ interface DbInsertResult<T> {
 }
 
 /**
- * Upload applicant resume PDF to Supabase Storage bucket (Private) (TR-05, TR-06)
+ * Neon Object Storage S3 Client (Branch-aware S3-compatible Blob Storage)
+ */
+export function getNeonS3Client(): S3Client {
+  const endpoint = (process.env.AWS_ENDPOINT_URL_S3 || '').trim();
+  const accessKeyId = (process.env.AWS_ACCESS_KEY_ID || '').trim();
+  const secretAccessKey = (process.env.AWS_SECRET_ACCESS_KEY || '').trim();
+  const region = (process.env.AWS_REGION || 'ap-southeast-1').trim();
+
+  if (
+    !endpoint ||
+    endpoint.includes('br-xxx') ||
+    !accessKeyId ||
+    accessKeyId.endsWith('...') ||
+    !secretAccessKey ||
+    secretAccessKey.endsWith('...')
+  ) {
+    throw new Error(
+      'Kredensial Neon Object Storage pada environment variables (.env.local / Vercel) belum diisi atau masih menggunakan nilai placeholder (br-xxx / nak_live_... / ...). Silakan isi AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, dan AWS_SECRET_ACCESS_KEY asli dari Neon Console (tab Object Storage).'
+    );
+  }
+
+  return new S3Client({
+    region,
+    endpoint,
+    credentials: {
+      accessKeyId,
+      secretAccessKey,
+    },
+    forcePathStyle: true, // Strictly required for Neon Object Storage
+    requestChecksumCalculation: 'WHEN_REQUIRED', // Required for AWS SDK v3 compatibility with Neon Object Storage
+  });
+}
+
+export function getNeonStorageBucket(): string {
+  return (process.env.NEON_STORAGE_BUCKET || 'd2-applicant-resumes').trim();
+}
+
+export function getNeonCertificateBucket(): string {
+  return (process.env.NEON_STORAGE_BUCKET_CERTIFICATES || 'd2-certificates').trim();
+}
+
+/**
+ * Generate Presigned Download URL or Stream for an object from Neon Object Storage
+ */
+export async function getNeonStorageDownloadUrl(filePath: string, expiresIn = 3600): Promise<string | null> {
+  try {
+    const s3 = getNeonS3Client();
+    const defaultBucket = getNeonStorageBucket();
+    const certBucket = getNeonCertificateBucket();
+    let bucket = filePath.startsWith('certificates/') ? certBucket : defaultBucket;
+    let key = filePath;
+
+    if (filePath.includes('/')) {
+      const parts = filePath.split('/');
+      if (
+        parts[0] === defaultBucket ||
+        parts[0] === certBucket ||
+        parts[0] === 'd2-applicant-resumes' ||
+        parts[0] === 'd2-certificates' ||
+        parts[0] === 'd2_certificates'
+      ) {
+        bucket = parts[0];
+        key = parts.slice(1).join('/');
+      }
+    }
+
+    const command = new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+    });
+
+    return await getSignedUrl(s3, command, { expiresIn });
+  } catch (err) {
+    console.warn('[Squad D2 Neon Storage] Failed to generate presigned URL:', err);
+    return null;
+  }
+}
+
+/**
+ * Upload applicant resume PDF to Neon Object Storage (S3-compatible) (TR-05, TR-06)
  */
 export async function uploadApplicantCv(
   fileName: string,
   fileBuffer: ArrayBuffer | Uint8Array,
   contentType = 'application/pdf'
 ): Promise<StorageUploadResult> {
+  // --- Neon Object Storage Implementation ---
+  try {
+    const startTime = Date.now();
+    const s3 = getNeonS3Client();
+    const bucket = getNeonStorageBucket();
+    const buffer = Buffer.isBuffer(fileBuffer) ? fileBuffer : Buffer.from(fileBuffer as any);
+
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: fileName,
+        Body: buffer,
+        ContentType: contentType,
+      })
+    );
+
+    const elapsed = Date.now() - startTime;
+    if (elapsed > 500) {
+      console.warn(`[TR-D2-002 TR-05] CV Upload took ${elapsed}ms, exceeding 500ms target.`);
+    }
+
+    return {
+      data: { path: `${bucket}/${fileName}` },
+      error: null,
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[Squad D2 Neon Storage] CV Upload error:', message);
+    return {
+      data: null,
+      error: { message: `Neon Object Storage upload failed: ${message}` },
+    };
+  }
+
+  /* --- Supabase Storage Fetch (Archived for History) ---
   const supabaseUrl = getSupabaseUrl().replace(/\/$/, '');
   const supabaseKey = getSupabaseKey();
   const bucketName = getBucketName();
@@ -110,10 +226,11 @@ export async function uploadApplicantCv(
       error: { message: `Storage network error: ${message}` },
     };
   }
+  --- End Supabase Storage Fetch --- */
 }
 
 /**
- * Upload Applicant Certificate PDF to Supabase Storage bucket 'd2_certificates'
+ * Upload Applicant Certificate PDF to Neon Object Storage (formerly Supabase Storage bucket 'd2_certificates')
  * (Optional document, max 5 MB, PDF)
  */
 export async function uploadApplicantCertificate(
@@ -121,6 +238,41 @@ export async function uploadApplicantCertificate(
   fileBuffer: ArrayBuffer | Uint8Array,
   contentType = 'application/pdf'
 ): Promise<StorageUploadResult> {
+  // --- Neon Object Storage Implementation ---
+  try {
+    const startTime = Date.now();
+    const s3 = getNeonS3Client();
+    const bucket = getNeonCertificateBucket();
+    const buffer = Buffer.isBuffer(fileBuffer) ? fileBuffer : Buffer.from(fileBuffer as any);
+
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: fileName,
+        Body: buffer,
+        ContentType: contentType,
+      })
+    );
+
+    const elapsed = Date.now() - startTime;
+    if (elapsed > 500) {
+      console.warn(`[TR-D2-002] Certificate Upload took ${elapsed}ms.`);
+    }
+
+    return {
+      data: { path: `${bucket}/${fileName}` },
+      error: null,
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[Squad D2 Neon Storage] Certificate Upload error:', message);
+    return {
+      data: null,
+      error: { message: `Neon Object Storage certificate upload failed: ${message}` },
+    };
+  }
+
+  /* --- Supabase Storage Fetch (Archived for History) ---
   const supabaseUrl = getSupabaseUrl().replace(/\/$/, '');
   const supabaseKey = getSupabaseKey();
   const bucketName = 'd2_certificates';
@@ -164,6 +316,7 @@ export async function uploadApplicantCertificate(
       error: { message: `Storage certificate network error: ${message}` },
     };
   }
+  --- End Supabase Storage Fetch --- */
 }
 
 /**

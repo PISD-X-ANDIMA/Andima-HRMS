@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseUrl, getSupabaseKey } from '@/app/squad-d2/src/lib/supabaseServer';
+import { 
+  getSupabaseUrl, 
+  getSupabaseKey, 
+  getNeonS3Client, 
+  getNeonStorageBucket,
+  getNeonCertificateBucket 
+} from '@/app/squad-d2/src/lib/supabaseServer';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,13 +112,74 @@ export async function GET(request: NextRequest) {
   const docTitle = isCertificate ? 'Sertifikat Kompetensi' : 'Curriculum Vitae';
   const filename = isCertificate ? `${cleanName}_Certificate.pdf` : `${cleanName}_CV.pdf`;
 
-  // Try to stream actual file from Supabase Storage if available
+  // Try to stream actual file from Neon Object Storage or Supabase Storage if available
   const bucketName = isCertificate ? 'd2_certificates' : 'd2-applicant-resumes';
   let rawFilePath = isCertificate
     ? candidate?.certificate_file_path
     : candidate?.cv_file_path;
 
   if (rawFilePath) {
+    // 1. Neon Object Storage Stream via S3 GetObjectCommand
+    try {
+      const s3 = getNeonS3Client();
+      const cvBucket = getNeonStorageBucket();
+      const certBucket = getNeonCertificateBucket();
+      const defaultBucket = isCertificate ? certBucket : cvBucket;
+      let s3Bucket = defaultBucket;
+      let s3Key = rawFilePath;
+
+      if (rawFilePath.startsWith('http://') || rawFilePath.startsWith('https://')) {
+        // If stored as a presigned or public URL
+        const urlRes = await fetch(rawFilePath);
+        if (urlRes.ok) {
+          const fileBuffer = await urlRes.arrayBuffer();
+          return new NextResponse(fileBuffer, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/pdf',
+              'Content-Disposition': `attachment; filename="${filename}"`,
+            },
+          });
+        }
+      } else {
+        // Handle path format like "d2-applicant-resumes/resumes/..." or "d2-certificates/certificates/..."
+        if (s3Key.includes('/')) {
+          const parts = s3Key.split('/');
+          if (
+            parts[0] === cvBucket ||
+            parts[0] === certBucket ||
+            parts[0] === 'd2-applicant-resumes' ||
+            parts[0] === 'd2-certificates' ||
+            parts[0] === 'd2_certificates'
+          ) {
+            s3Bucket = parts[0];
+            s3Key = parts.slice(1).join('/');
+          }
+        }
+
+        const getObjRes = await s3.send(
+          new GetObjectCommand({
+            Bucket: s3Bucket,
+            Key: s3Key,
+          })
+        );
+
+        if (getObjRes.Body) {
+          const byteArray = await getObjRes.Body.transformToByteArray();
+          return new NextResponse(Buffer.from(byteArray), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/pdf',
+              'Content-Disposition': `attachment; filename="${filename}"`,
+            },
+          });
+        }
+      }
+    } catch (neonStorageErr) {
+      console.warn('[Download API] Neon Object Storage fetch warning, checking fallback:', neonStorageErr);
+    }
+
+    /* --- Supabase Storage Fetch (Archived for History) ---
     let cleanPath = rawFilePath;
     if (cleanPath.startsWith(`${bucketName}/`)) {
       cleanPath = cleanPath.slice(bucketName.length + 1);
@@ -150,6 +218,7 @@ export async function GET(request: NextRequest) {
     } catch (storageErr) {
       console.warn('[Download API] Storage fetch warning, falling back to generated PDF:', storageErr);
     }
+    --- End Supabase Storage Fetch --- */
   }
 
   // Fallback to generated valid PDF document so the download ALWAYS succeeds
