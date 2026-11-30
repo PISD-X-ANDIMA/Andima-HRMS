@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FitProperRequirement, RequirementStatus } from '@/app/squad-d2/src/types/candidate';
-import { getSupabaseUrl, getSupabaseKey, updateCandidateStatusAndLog } from '@/app/squad-d2/src/lib/supabaseServer';
+import { getNeonSql, updateCandidateStatusAndLog } from '@/app/squad-d2/src/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,72 +35,65 @@ const DEFAULT_REQUIREMENT_NAMES = [
  * Specification: FR-D2-003 FR-03.1, TR-D2-002 TR-03 (< 500ms target)
  */
 async function getJoinedCandidateAndPosition(candidateId: string) {
-  const baseUrl = getSupabaseUrl().replace(/\/$/, '');
-  const supabaseKey = getSupabaseKey();
-
   let candidate: any = null;
   let position: any = null;
   let certifications: any[] = [];
 
   try {
-    // 1. Fetch candidate from d2_candidates
-    const candRes = await fetch(
-      `${baseUrl}/rest/v1/d2_candidates?id=eq.${encodeURIComponent(candidateId)}&select=*`,
-      {
-        headers: {
-          'Authorization': `Bearer ${supabaseKey}`,
-          'apikey': supabaseKey,
-        },
-        cache: 'no-store',
-      }
-    );
+    const sql = getNeonSql();
 
-    if (candRes.ok) {
-      const candidates = await candRes.json();
-      if (candidates && candidates.length > 0) {
-        candidate = candidates[0];
-      }
+    // 1. Fetch candidate from d2_candidates via Neon SQL
+    const candidates = await sql`
+      SELECT * FROM d2_candidates WHERE id::text = ${candidateId} LIMIT 1
+    `;
+    if (candidates && candidates.length > 0) {
+      candidate = candidates[0];
     }
 
     const jobId = candidate?.job_id;
     if (jobId) {
-      // 2. Cross-schema query JOIN to Squad D1 tables
-      const [posRes, certRes] = await Promise.all([
-        fetch(
-          `${baseUrl}/rest/v1/d1_job_positions?id=eq.${encodeURIComponent(jobId)}&select=*`,
-          {
-            headers: {
-              'Authorization': `Bearer ${supabaseKey}`,
-              'apikey': supabaseKey,
-            },
-            cache: 'no-store',
-          }
-        ),
-        fetch(
-          `${baseUrl}/rest/v1/d1_position_certifications?position_id=eq.${encodeURIComponent(jobId)}&select=*`,
-          {
-            headers: {
-              'Authorization': `Bearer ${supabaseKey}`,
-              'apikey': supabaseKey,
-            },
-            cache: 'no-store',
-          }
-        ),
+      // 2. Cross-schema query JOIN to Squad D1 tables via Neon SQL (safe fallback if D1 certifications table is not in Neon)
+      const [positions, certs] = await Promise.all([
+        sql`SELECT * FROM d1_job_positions WHERE id::text = ${String(jobId)} LIMIT 1`.catch(() => []),
+        sql`SELECT * FROM d1_position_certifications WHERE position_id::text = ${String(jobId)}`.catch(() => []),
       ]);
 
-      if (posRes.ok) {
-        const positions = await posRes.json();
-        if (positions && positions.length > 0) position = positions[0];
+      if (Array.isArray(positions) && positions.length > 0) {
+        position = positions[0];
       }
+      if (Array.isArray(certs)) {
+        certifications = certs;
+      }
+    }
+  } catch (err) {
+    console.warn('[Fit & Proper API] Neon JOIN query error:', err);
+  }
 
-      if (certRes.ok) {
-        const certs = await certRes.json();
-        if (Array.isArray(certs)) certifications = certs;
-      }
+  /* --- Supabase Fetch (Archived for History) ---
+  const baseUrl = getSupabaseUrl().replace(/\/$/, '');
+  const supabaseKey = getSupabaseKey();
+  try {
+    const candRes = await fetch(
+      `${baseUrl}/rest/v1/d2_candidates?id=eq.${encodeURIComponent(candidateId)}&select=*`,
+      { headers: { 'Authorization': `Bearer ${supabaseKey}`, 'apikey': supabaseKey }, cache: 'no-store' }
+    );
+    if (candRes.ok) {
+      const candidates = await candRes.json();
+      if (candidates && candidates.length > 0) candidate = candidates[0];
+    }
+    const jobId = candidate?.job_id;
+    if (jobId) {
+      const [posRes, certRes] = await Promise.all([
+        fetch(`${baseUrl}/rest/v1/d1_job_positions?id=eq.${encodeURIComponent(jobId)}&select=*`, { headers: { 'Authorization': `Bearer ${supabaseKey}`, 'apikey': supabaseKey }, cache: 'no-store' }),
+        fetch(`${baseUrl}/rest/v1/d1_position_certifications?position_id=eq.${encodeURIComponent(jobId)}&select=*`, { headers: { 'Authorization': `Bearer ${supabaseKey}`, 'apikey': supabaseKey }, cache: 'no-store' }),
+      ]);
+      if (posRes.ok) { const positions = await posRes.json(); if (positions && positions.length > 0) position = positions[0]; }
+      if (certRes.ok) { const certs = await certRes.json(); if (Array.isArray(certs)) certifications = certs; }
     }
   } catch (err) {
     console.warn('[Fit & Proper API] Direct Supabase JOIN query error:', err);
   }
+  --- End Supabase Fetch --- */
 
   return { candidate, position, certifications };
 }
@@ -168,40 +161,74 @@ async function getOrCreateCandidateState(candidateId: string): Promise<Candidate
 }
 
 /**
- * Persist evaluation to Supabase d2_fit_proper_evaluations if table exists
+ * Persist evaluation to Neon DB d2_fit_proper_evaluations
  */
 async function tryPersistToSupabase(state: CandidateEvaluationState, calculation: any) {
-  const baseUrl = getSupabaseUrl().replace(/\/$/, '');
-  const supabaseKey = getSupabaseKey();
-
   try {
-    await fetch(`${baseUrl}/rest/v1/d2_fit_proper_evaluations`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${supabaseKey}`,
-        'apikey': supabaseKey,
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates',
-      },
-      body: JSON.stringify({
-        candidate_id: state.candidateId,
-        position_id: state.positionId,
-        threshold_percentage: state.threshold,
-        total_requirements: calculation.totalCount,
-        fulfilled_requirements: calculation.fulfilledCount,
-        missing_requirements: calculation.missingRequirements,
-        overall_match_percentage: calculation.percentage,
-        capability_fit_status: calculation.capabilityFit,
-        evaluation_details: state.requirements,
-        decision: state.decision,
-        notes: state.decisionNotes,
-        is_deleted: false,
-        updated_at: new Date().toISOString(),
-      }),
-    });
+    const sql = getNeonSql();
+    const nowIso = new Date().toISOString();
+    const detailsJson = JSON.stringify(state.requirements);
+
+    const existing = await sql`
+      SELECT id FROM d2_fit_proper_evaluations
+      WHERE candidate_id::text = ${state.candidateId} AND is_deleted = false
+      LIMIT 1
+    `.catch(() => []);
+
+    if (Array.isArray(existing) && existing.length > 0) {
+      await sql`
+        UPDATE d2_fit_proper_evaluations
+        SET
+          position_id = ${state.positionId || null},
+          threshold_percentage = ${state.threshold},
+          total_requirements = ${calculation.totalCount},
+          fulfilled_requirements = ${calculation.fulfilledCount},
+          missing_requirements = ${calculation.missingRequirements},
+          overall_match_percentage = ${calculation.percentage},
+          capability_fit_status = ${calculation.capabilityFit},
+          evaluation_details = ${detailsJson}::jsonb,
+          decision = ${state.decision || null},
+          notes = ${state.decisionNotes || null},
+          updated_at = ${nowIso}
+        WHERE id = ${existing[0].id}
+      `;
+    } else {
+      await sql`
+        INSERT INTO d2_fit_proper_evaluations (
+          candidate_id,
+          position_id,
+          threshold_percentage,
+          total_requirements,
+          fulfilled_requirements,
+          missing_requirements,
+          overall_match_percentage,
+          capability_fit_status,
+          evaluation_details,
+          decision,
+          notes,
+          is_deleted,
+          updated_at
+        ) VALUES (
+          ${state.candidateId},
+          ${state.positionId || null},
+          ${state.threshold},
+          ${calculation.totalCount},
+          ${calculation.fulfilledCount},
+          ${calculation.missingRequirements},
+          ${calculation.percentage},
+          ${calculation.capabilityFit},
+          ${detailsJson}::jsonb,
+          ${state.decision || null},
+          ${state.decisionNotes || null},
+          false,
+          ${nowIso}
+        )
+      `;
+    }
   } catch {
-    // Graceful fallback if table not yet created in Supabase
+    // Graceful fallback if table not yet created in Neon DB
   }
+
 }
 
 /**

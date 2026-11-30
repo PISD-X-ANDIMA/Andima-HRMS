@@ -558,21 +558,37 @@ function FitProperContent() {
 
     if (candidate?.status === 'rejected' || candidate?.stage === 'rejected') {
       const currentReason = candidate.rejection_reason || 'Kandidat belum memenuhi kualifikasi standar posisi.';
-      const alreadyIncluded = list.some(
-        (item) => item.candidate_id === candidate.id || (item.rejection_reason && item.rejection_reason === currentReason)
-      );
-      if (!alreadyIncluded) {
-        list.unshift({
-          id: `hist-curr-${candidate.id}`,
-          candidate_id: candidate.id,
-          email: candidate.email,
-          full_name: candidate.full_name,
-          job_title: candidateRole,
+      const currentStage = candidate.rejected_at_stage || null;
+      const existingIdx = list.findIndex((item) => item.candidate_id === candidate.id);
+
+      if (existingIdx !== -1) {
+        // Ensure the matching candidate row in the table always displays the actual rejection reason, stage, and REJECTED badge
+        const existingItem = list[existingIdx];
+        list[existingIdx] = {
+          ...existingItem,
+          job_title: existingItem.job_title || candidateRole,
           status: 'REJECTED',
           rejection_reason: currentReason,
-          application_date: candidate.updated_at || candidate.created_at || new Date().toISOString(),
-          is_read_only: true,
-        });
+          rejected_at_stage: currentStage || existingItem.rejected_at_stage || null,
+        };
+      } else {
+        const alreadyHasExactReason = list.some(
+          (item) => item.status === 'REJECTED' && item.rejection_reason && item.rejection_reason === currentReason
+        );
+        if (!alreadyHasExactReason) {
+          list.unshift({
+            id: `hist-curr-${candidate.id}`,
+            candidate_id: candidate.id,
+            email: candidate.email,
+            full_name: candidate.full_name,
+            job_title: candidateRole,
+            status: 'REJECTED',
+            rejection_reason: currentReason,
+            rejected_at_stage: currentStage,
+            application_date: candidate.updated_at || candidate.created_at || new Date().toISOString(),
+            is_read_only: true,
+          });
+        }
       }
     }
 
@@ -603,7 +619,7 @@ function FitProperContent() {
     }
 
     return list;
-  }, [repeatInfo?.history, candidate?.status, candidate?.stage, candidate?.rejection_reason, candidate?.id, candidate?.email, candidate?.full_name, candidateRole, candidateName]);
+  }, [repeatInfo?.history, candidate?.status, candidate?.stage, candidate?.rejection_reason, candidate?.rejected_at_stage, candidate?.updated_at, candidate?.created_at, candidate?.id, candidate?.email, candidate?.full_name, candidateRole, candidateName]);
 
   // Decision Making Handler (FR-03.3 & FR-03.4)
   const handleExecuteDecision = async (decision: 'Lolos Fit & Proper' | 'Tolak', reason?: string) => {

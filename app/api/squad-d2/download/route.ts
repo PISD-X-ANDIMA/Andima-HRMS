@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { 
-  getSupabaseUrl, 
-  getSupabaseKey, 
+  getNeonSql,
   getNeonS3Client, 
   getNeonStorageBucket,
   getNeonCertificateBucket 
@@ -58,8 +57,6 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const type = searchParams.get('type') || 'cv';
   const candidateId = searchParams.get('candidateId');
-  const baseUrl = getSupabaseUrl().replace(/\/$/, '');
-  const supabaseKey = getSupabaseKey();
 
   let candidate: any = null;
   let candidateName = 'Rusdi';
@@ -67,44 +64,26 @@ export async function GET(request: NextRequest) {
 
   if (candidateId && candidateId !== 'c-rusdi-default') {
     try {
-      const res = await fetch(
-        `${baseUrl}/rest/v1/d2_candidates?id=eq.${encodeURIComponent(candidateId)}&select=*`,
-        {
-          headers: {
-            'Authorization': `Bearer ${supabaseKey}`,
-            'apikey': supabaseKey,
-          },
-          cache: 'no-store',
-        }
-      );
-      if (res.ok) {
-        const rows = await res.json();
-        if (rows && rows.length > 0) {
-          candidate = rows[0];
-          candidateName = candidate.full_name || candidateName;
-          if (candidate.job_id) {
-            const posRes = await fetch(
-              `${baseUrl}/rest/v1/d1_job_positions?id=eq.${encodeURIComponent(candidate.job_id)}&select=nama_posisi`,
-              {
-                headers: {
-                  'Authorization': `Bearer ${supabaseKey}`,
-                  'apikey': supabaseKey,
-                },
-                cache: 'no-store',
-              }
-            );
-            if (posRes.ok) {
-              const posRows = await posRes.json();
-              if (posRows && posRows[0]?.nama_posisi) {
-                positionTitle = posRows[0].nama_posisi;
-              }
-            }
+      const sql = getNeonSql();
+      const rows = await sql`
+        SELECT * FROM d2_candidates WHERE id::text = ${candidateId} LIMIT 1
+      `;
+      if (rows && rows.length > 0) {
+        candidate = rows[0];
+        candidateName = candidate.full_name || candidateName;
+        if (candidate.job_id) {
+          const posRows = await sql`
+            SELECT nama_posisi FROM d1_job_positions WHERE id::text = ${String(candidate.job_id)} LIMIT 1
+          `.catch(() => []);
+          if (posRows && posRows[0]?.nama_posisi) {
+            positionTitle = posRows[0].nama_posisi;
           }
         }
       }
     } catch {
       // Fallback
     }
+
   }
 
   const cleanName = candidateName.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -179,46 +158,6 @@ export async function GET(request: NextRequest) {
       console.warn('[Download API] Neon Object Storage fetch warning, checking fallback:', neonStorageErr);
     }
 
-    /* --- Supabase Storage Fetch (Archived for History) ---
-    let cleanPath = rawFilePath;
-    if (cleanPath.startsWith(`${bucketName}/`)) {
-      cleanPath = cleanPath.slice(bucketName.length + 1);
-    }
-
-    try {
-      const signRes = await fetch(
-        `${baseUrl}/storage/v1/object/sign/${bucketName}/${cleanPath}`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${supabaseKey}`,
-            'apikey': supabaseKey,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ expiresIn: 3600 }),
-        }
-      );
-
-      if (signRes.ok) {
-        const signData = await signRes.json();
-        if (signData?.signedURL) {
-          const fileFetchRes = await fetch(`${baseUrl}/storage/v1${signData.signedURL}`);
-          if (fileFetchRes.ok) {
-            const fileBuffer = await fileFetchRes.arrayBuffer();
-            return new NextResponse(fileBuffer, {
-              status: 200,
-              headers: {
-                'Content-Type': 'application/pdf',
-                'Content-Disposition': `attachment; filename="${filename}"`,
-              },
-            });
-          }
-        }
-      }
-    } catch (storageErr) {
-      console.warn('[Download API] Storage fetch warning, falling back to generated PDF:', storageErr);
-    }
-    --- End Supabase Storage Fetch --- */
   }
 
   // Fallback to generated valid PDF document so the download ALWAYS succeeds
