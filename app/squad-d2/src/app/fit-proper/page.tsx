@@ -185,10 +185,6 @@ function FitProperContent() {
   }, [router]);
 
   // Derived role permission
-  // Web gabungan (aturan D2 yang diketik pengguna): HR Recruiter sama dengan HR Manager, kecuali keputusan
-  // Lolos/Tolak di halaman ini. Jadi pengelolaan kriteria & ambang batas terbuka untuk semua staf HR yang bisa
-  // membuka halaman ini (akses halaman sudah dibatasi HR & Manager di proxy); keputusan tetap khusus HR Manager.
-  const canManageCriteria = Boolean(currentUser);
   const isManager = useMemo(() => {
     return isHRManager(currentUser?.role, currentUser?.email);
   }, [currentUser]);
@@ -244,7 +240,10 @@ function FitProperContent() {
         if (res.ok) {
           const json = await res.json();
           if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-            if (isMounted) setCandidate(json.data[0]);
+            if (isMounted) {
+              setCandidate(json.data[0]);
+              setIsLoadingCandidate(false);
+            }
             return;
           }
         }
@@ -559,21 +558,37 @@ function FitProperContent() {
 
     if (candidate?.status === 'rejected' || candidate?.stage === 'rejected') {
       const currentReason = candidate.rejection_reason || 'Kandidat belum memenuhi kualifikasi standar posisi.';
-      const alreadyIncluded = list.some(
-        (item) => item.candidate_id === candidate.id || (item.rejection_reason && item.rejection_reason === currentReason)
-      );
-      if (!alreadyIncluded) {
-        list.unshift({
-          id: `hist-curr-${candidate.id}`,
-          candidate_id: candidate.id,
-          email: candidate.email,
-          full_name: candidate.full_name,
-          job_title: candidateRole,
+      const currentStage = candidate.rejected_at_stage || null;
+      const existingIdx = list.findIndex((item) => item.candidate_id === candidate.id);
+
+      if (existingIdx !== -1) {
+        // Ensure the matching candidate row in the table always displays the actual rejection reason, stage, and REJECTED badge
+        const existingItem = list[existingIdx];
+        list[existingIdx] = {
+          ...existingItem,
+          job_title: existingItem.job_title || candidateRole,
           status: 'REJECTED',
           rejection_reason: currentReason,
-          application_date: candidate.updated_at || candidate.created_at || new Date().toISOString(),
-          is_read_only: true,
-        });
+          rejected_at_stage: currentStage || existingItem.rejected_at_stage || null,
+        };
+      } else {
+        const alreadyHasExactReason = list.some(
+          (item) => item.status === 'REJECTED' && item.rejection_reason && item.rejection_reason === currentReason
+        );
+        if (!alreadyHasExactReason) {
+          list.unshift({
+            id: `hist-curr-${candidate.id}`,
+            candidate_id: candidate.id,
+            email: candidate.email,
+            full_name: candidate.full_name,
+            job_title: candidateRole,
+            status: 'REJECTED',
+            rejection_reason: currentReason,
+            rejected_at_stage: currentStage,
+            application_date: candidate.updated_at || candidate.created_at || new Date().toISOString(),
+            is_read_only: true,
+          });
+        }
       }
     }
 
@@ -604,7 +619,7 @@ function FitProperContent() {
     }
 
     return list;
-  }, [repeatInfo?.history, candidate?.status, candidate?.stage, candidate?.rejection_reason, candidate?.id, candidate?.email, candidate?.full_name, candidateRole, candidateName]);
+  }, [repeatInfo?.history, candidate?.status, candidate?.stage, candidate?.rejection_reason, candidate?.rejected_at_stage, candidate?.updated_at, candidate?.created_at, candidate?.id, candidate?.email, candidate?.full_name, candidateRole, candidateName]);
 
   // Decision Making Handler (FR-03.3 & FR-03.4)
   const handleExecuteDecision = async (decision: 'Lolos Fit & Proper' | 'Tolak', reason?: string) => {
@@ -1024,6 +1039,68 @@ function FitProperContent() {
         {/* BIG CARD CONTAINER (Light Blue/Lavender Background matching Image 2)      */}
         {/* ========================================================================= */}
         <div className="flex-1 bg-[#eef4fe] rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 md:p-9 border border-blue-100/70 shadow-sm flex flex-col">
+          {isLoadingCandidate || isLoadingReqs ? (
+            <div className="animate-pulse flex flex-col w-full">
+              {/* 1. Candidate Info Banner Skeleton */}
+              <div className="mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                <div className="flex items-center gap-3 sm:gap-4">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-blue-200/70 shrink-0" />
+                  <div className="space-y-2">
+                    <div className="h-6 w-44 sm:w-60 bg-blue-200/80 rounded-lg" />
+                    <div className="h-4 w-28 sm:w-36 bg-blue-200/60 rounded-md" />
+                  </div>
+                </div>
+                <div className="h-8 w-28 bg-blue-200/60 rounded-full self-start sm:self-center" />
+              </div>
+
+              {/* 2. Capsule Navigation Tabs Skeleton */}
+              <div className="flex justify-center mb-6 sm:mb-8 w-full">
+                <div className="h-11 max-w-3xl w-full rounded-full bg-blue-200/50" />
+              </div>
+
+              {/* 3. Main Content Skeleton Card Box */}
+              <div className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 border border-slate-200/90 shadow-sm space-y-6">
+                {/* Search & Actions Bar Skeleton */}
+                <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4">
+                  <div className="h-10 w-full sm:w-72 bg-slate-100 rounded-xl" />
+                  <div className="flex gap-2">
+                    <div className="h-10 w-28 bg-slate-100 rounded-xl" />
+                    <div className="h-10 w-28 bg-slate-100 rounded-xl" />
+                  </div>
+                </div>
+
+                {/* Metrics Cards Skeleton */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="h-28 bg-[#f8fafd] rounded-2xl border border-slate-200/80 p-4 space-y-2">
+                    <div className="h-4 w-24 bg-slate-200 rounded" />
+                    <div className="h-8 w-16 bg-slate-300/70 rounded-lg" />
+                  </div>
+                  <div className="h-28 bg-[#f8fafd] rounded-2xl border border-slate-200/80 p-4 space-y-2">
+                    <div className="h-4 w-24 bg-slate-200 rounded" />
+                    <div className="h-8 w-16 bg-slate-300/70 rounded-lg" />
+                  </div>
+                  <div className="h-28 bg-[#f8fafd] rounded-2xl border border-slate-200/80 p-4 space-y-2">
+                    <div className="h-4 w-24 bg-slate-200 rounded" />
+                    <div className="h-8 w-24 bg-slate-300/70 rounded-lg" />
+                  </div>
+                </div>
+
+                {/* Requirements Table Skeleton */}
+                <div className="space-y-3 pt-2">
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                    <div key={i} className="flex items-center justify-between p-4 bg-[#f8fafd] rounded-xl border border-slate-200/70">
+                      <div className="space-y-2 flex-1 max-w-md">
+                        <div className="h-4 bg-slate-200 rounded w-3/4" />
+                        <div className="h-3 bg-slate-100 rounded w-1/2" />
+                      </div>
+                      <div className="h-6 w-20 bg-slate-200 rounded-full" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
           {/* 1. Candidate Info Banner Card matching Image 2 */}
           <div className="bg-transparent mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-3 sm:gap-4">
@@ -1067,7 +1144,7 @@ function FitProperContent() {
           </div>
 
           {/* Role Access & Authority Banner */}
-          {currentUser && (
+          {/* {currentUser && (
             <div
               className={`mb-5 sm:mb-6 p-3.5 sm:p-4 rounded-2xl border text-xs sm:text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs ${
                 isManager
@@ -1104,7 +1181,7 @@ function FitProperContent() {
                 {isManager ? t('fitProper.authority.managerBadge', 'HR Manager Authority') : t('fitProper.authority.recruiterBadge', 'Recruiter Preview')}
               </span>
             </div>
-          )}
+          )} */}
 
           {/* 2. Navigation Tabs Container: Capsule Pill matching UI/UX design */}
           <div className="flex justify-center mb-6 sm:mb-8 w-full">
@@ -1297,7 +1374,7 @@ function FitProperContent() {
                       setIsSettingModalOpen(true);
                     }}
                     className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/50 transition-colors cursor-pointer shrink-0"
-                    title={canManageCriteria ? t('fitProper.calculation.settingTooltipManager', 'Capability Fit Setting (Kelola Kriteria & Ambang Batas)') : t('fitProper.calculation.settingTooltipViewer', 'Lihat Pengaturan Capability Fit')}
+                    title={isManager ? t('fitProper.calculation.settingTooltipManager', 'Capability Fit Setting (Kelola Kriteria & Ambang Batas)') : t('fitProper.calculation.settingTooltipViewer', 'Lihat Pengaturan Capability Fit')}
                     aria-label="Capability Fit Setting"
                   >
                     <MoreVertical className="w-4 h-4" />
@@ -1714,6 +1791,8 @@ function FitProperContent() {
               </div>
             </div>
           )}
+          </>
+          )}
         </div>
       </main>
 
@@ -1814,14 +1893,14 @@ function FitProperContent() {
                       {t('fitProper.settingModal.requirementListTitle', 'Requirement List')}
                     </h4>
                     <p className="text-xs text-slate-500">
-                      {canManageCriteria
+                      {isManager
                         ? t('fitProper.settingModal.requirementListSubtitle', 'Kelola daftar seluruh requirements (kriteria) untuk kandidat')
                         : (language === 'en' ? 'Standard requirements list for this position (Preview)' : 'Daftar seluruh requirement standar untuk posisi ini (Pratinjau)')}
                     </p>
                   </div>
 
                   {/* Add Requirement (Create) Button - Only for HR Manager */}
-                  {canManageCriteria && (
+                  {isManager && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1837,7 +1916,7 @@ function FitProperContent() {
                 </div>
 
                 {/* Inline Add Requirement Form */}
-                {isAddingReqInModal && canManageCriteria && (
+                {isAddingReqInModal && isManager && (
                   <form
                     onSubmit={handleAddNewRequirementInModal}
                     className="p-3.5 bg-blue-50/70 rounded-2xl border border-blue-200/80 animate-in fade-in duration-100 flex flex-col sm:flex-row items-center gap-2.5"
@@ -1888,7 +1967,7 @@ function FitProperContent() {
                           className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
                         >
                           {/* If editing inline */}
-                          {isEditing && canManageCriteria ? (
+                          {isEditing && isManager ? (
                             <div className="flex-1 flex items-center gap-2">
                               <input
                                 type="text"
@@ -1933,7 +2012,7 @@ function FitProperContent() {
                               </div>
 
                               {/* Separate Edit & Delete Icon Buttons - Enabled only for HR Manager */}
-                              {canManageCriteria ? (
+                              {isManager ? (
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   <button
                                     type="button"
@@ -2001,7 +2080,7 @@ function FitProperContent() {
 
             {/* Modal Footer */}
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3 shrink-0">
-              {!canManageCriteria ? (
+              {!isManager ? (
                 <>
                   <div className="flex items-center gap-1.5 text-xs text-amber-800 font-medium">
                     <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />

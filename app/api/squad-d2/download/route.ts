@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseUrl, getSupabaseKey } from '@/app/squad-d2/src/lib/supabaseServer';
+import { 
+  getNeonSql,
+  getNeonS3Client, 
+  getNeonStorageBucket,
+  getNeonCertificateBucket 
+} from '@/app/squad-d2/src/lib/supabaseServer';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,8 +57,6 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const type = searchParams.get('type') || 'cv';
   const candidateId = searchParams.get('candidateId');
-  const baseUrl = getSupabaseUrl().replace(/\/$/, '');
-  const supabaseKey = getSupabaseKey();
 
   let candidate: any = null;
   let candidateName = 'Rusdi';
@@ -60,44 +64,26 @@ export async function GET(request: NextRequest) {
 
   if (candidateId && candidateId !== 'c-rusdi-default') {
     try {
-      const res = await fetch(
-        `${baseUrl}/rest/v1/d2_candidates?id=eq.${encodeURIComponent(candidateId)}&select=*`,
-        {
-          headers: {
-            'Authorization': `Bearer ${supabaseKey}`,
-            'apikey': supabaseKey,
-          },
-          cache: 'no-store',
-        }
-      );
-      if (res.ok) {
-        const rows = await res.json();
-        if (rows && rows.length > 0) {
-          candidate = rows[0];
-          candidateName = candidate.full_name || candidateName;
-          if (candidate.job_id) {
-            const posRes = await fetch(
-              `${baseUrl}/rest/v1/d1_job_positions?id=eq.${encodeURIComponent(candidate.job_id)}&select=nama_posisi`,
-              {
-                headers: {
-                  'Authorization': `Bearer ${supabaseKey}`,
-                  'apikey': supabaseKey,
-                },
-                cache: 'no-store',
-              }
-            );
-            if (posRes.ok) {
-              const posRows = await posRes.json();
-              if (posRows && posRows[0]?.nama_posisi) {
-                positionTitle = posRows[0].nama_posisi;
-              }
-            }
+      const sql = getNeonSql();
+      const rows = await sql`
+        SELECT * FROM d2_candidates WHERE id::text = ${candidateId} LIMIT 1
+      `;
+      if (rows && rows.length > 0) {
+        candidate = rows[0];
+        candidateName = candidate.full_name || candidateName;
+        if (candidate.job_id) {
+          const posRows = await sql`
+            SELECT nama_posisi FROM d1_job_positions WHERE id::text = ${String(candidate.job_id)} LIMIT 1
+          `.catch(() => []);
+          if (posRows && posRows[0]?.nama_posisi) {
+            positionTitle = posRows[0].nama_posisi;
           }
         }
       }
     } catch {
       // Fallback
     }
+
   }
 
   const cleanName = candidateName.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -105,51 +91,73 @@ export async function GET(request: NextRequest) {
   const docTitle = isCertificate ? 'Sertifikat Kompetensi' : 'Curriculum Vitae';
   const filename = isCertificate ? `${cleanName}_Certificate.pdf` : `${cleanName}_CV.pdf`;
 
-  // Try to stream actual file from Supabase Storage if available
+  // Try to stream actual file from Neon Object Storage or Supabase Storage if available
   const bucketName = isCertificate ? 'd2_certificates' : 'd2-applicant-resumes';
   let rawFilePath = isCertificate
     ? candidate?.certificate_file_path
     : candidate?.cv_file_path;
 
   if (rawFilePath) {
-    let cleanPath = rawFilePath;
-    if (cleanPath.startsWith(`${bucketName}/`)) {
-      cleanPath = cleanPath.slice(bucketName.length + 1);
-    }
-
+    // 1. Neon Object Storage Stream via S3 GetObjectCommand
     try {
-      const signRes = await fetch(
-        `${baseUrl}/storage/v1/object/sign/${bucketName}/${cleanPath}`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${supabaseKey}`,
-            'apikey': supabaseKey,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ expiresIn: 3600 }),
-        }
-      );
+      const s3 = getNeonS3Client();
+      const cvBucket = getNeonStorageBucket();
+      const certBucket = getNeonCertificateBucket();
+      const defaultBucket = isCertificate ? certBucket : cvBucket;
+      let s3Bucket = defaultBucket;
+      let s3Key = rawFilePath;
 
-      if (signRes.ok) {
-        const signData = await signRes.json();
-        if (signData?.signedURL) {
-          const fileFetchRes = await fetch(`${baseUrl}/storage/v1${signData.signedURL}`);
-          if (fileFetchRes.ok) {
-            const fileBuffer = await fileFetchRes.arrayBuffer();
-            return new NextResponse(fileBuffer, {
-              status: 200,
-              headers: {
-                'Content-Type': 'application/pdf',
-                'Content-Disposition': `attachment; filename="${filename}"`,
-              },
-            });
+      if (rawFilePath.startsWith('http://') || rawFilePath.startsWith('https://')) {
+        // If stored as a presigned or public URL
+        const urlRes = await fetch(rawFilePath);
+        if (urlRes.ok) {
+          const fileBuffer = await urlRes.arrayBuffer();
+          return new NextResponse(fileBuffer, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/pdf',
+              'Content-Disposition': `attachment; filename="${filename}"`,
+            },
+          });
+        }
+      } else {
+        // Handle path format like "d2-applicant-resumes/resumes/..." or "d2-certificates/certificates/..."
+        if (s3Key.includes('/')) {
+          const parts = s3Key.split('/');
+          if (
+            parts[0] === cvBucket ||
+            parts[0] === certBucket ||
+            parts[0] === 'd2-applicant-resumes' ||
+            parts[0] === 'd2-certificates' ||
+            parts[0] === 'd2_certificates'
+          ) {
+            s3Bucket = parts[0];
+            s3Key = parts.slice(1).join('/');
           }
         }
+
+        const getObjRes = await s3.send(
+          new GetObjectCommand({
+            Bucket: s3Bucket,
+            Key: s3Key,
+          })
+        );
+
+        if (getObjRes.Body) {
+          const byteArray = await getObjRes.Body.transformToByteArray();
+          return new NextResponse(Buffer.from(byteArray), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/pdf',
+              'Content-Disposition': `attachment; filename="${filename}"`,
+            },
+          });
+        }
       }
-    } catch (storageErr) {
-      console.warn('[Download API] Storage fetch warning, falling back to generated PDF:', storageErr);
+    } catch (neonStorageErr) {
+      console.warn('[Download API] Neon Object Storage fetch warning, checking fallback:', neonStorageErr);
     }
+
   }
 
   // Fallback to generated valid PDF document so the download ALWAYS succeeds
