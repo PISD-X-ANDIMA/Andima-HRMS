@@ -157,6 +157,16 @@ export default async function EmployeeProfilePage({ params }: EmployeeProfilePag
   }
 
   const userRole = await getD3AppRole(supabase, user.id);
+  if (!userRole) notFound();
+  if (userRole === "EMPLOYEE") {
+    const { data: ownProfile, error: ownProfileError } = await supabase
+      .from("b2_register")
+      .select("employee_id")
+      .eq("auth_user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (ownProfileError || !ownProfile?.employee_id || ownProfile.employee_id !== employeeId) notFound();
+  }
   const canManageEmployees = canManageEmployeeProfiles(userRole);
 
   const { data: b2Employee, error: employeeError } = await supabase
@@ -363,8 +373,8 @@ export default async function EmployeeProfilePage({ params }: EmployeeProfilePag
       <section className="mx-auto max-w-[1240px] space-y-6 xl:space-y-7">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <BackLink href="/employees">{copy.directory}</BackLink>
-            <h1 className={`mt-2 ${pageTitleClass.title}`}>{copy.profile}</h1>
+            {userRole !== "EMPLOYEE" && <BackLink href="/employees">{copy.directory}</BackLink>}
+            <h1 className={`mt-2 ${pageTitleClass.title}`}>{userRole === "EMPLOYEE" ? <LocalizedText id="Profil Saya" en="My Profile" /> : copy.profile}</h1>
           </div>
           {canManageEmployees && (
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
@@ -410,7 +420,7 @@ export default async function EmployeeProfilePage({ params }: EmployeeProfilePag
           </ProfileSection>
 
           <ProfileSection title={copy.skills}>
-            {skills.length === 0 ? <EmptyState>{copy.noSkills}</EmptyState> : (
+            {skillsResult.error ? <EmptyState><LocalizedText id="Data keahlian belum dapat dimuat. Silakan coba lagi." en="Skills could not be loaded. Please try again." /></EmptyState> : skills.length === 0 ? <EmptyState>{copy.noSkills}</EmptyState> : (
               <div className="flex flex-wrap gap-2">
                 {skills.map((skill) => (
                   <span className="inline-flex max-w-full items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700" key={skill.competency_id} title={skill.evidence_notes || undefined}>
@@ -422,7 +432,7 @@ export default async function EmployeeProfilePage({ params }: EmployeeProfilePag
           </ProfileSection>
 
           <ProfileSection title={copy.certifications}>
-            {certifications.length === 0 ? <EmptyState>{copy.noCertifications}</EmptyState> : (
+            {certificationsResult.error ? <EmptyState><LocalizedText id="Data sertifikasi belum dapat dimuat. Silakan coba lagi." en="Certifications could not be loaded. Please try again." /></EmptyState> : certifications.length === 0 ? <EmptyState>{copy.noCertifications}</EmptyState> : (
               <div className="space-y-3">
                 {certifications.map((certification, index) => (
                   <article className="flex flex-col gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between" key={`${certification.credential_id ?? certification.title ?? "certification"}-${index}`}>
@@ -435,13 +445,13 @@ export default async function EmployeeProfilePage({ params }: EmployeeProfilePag
           </ProfileSection>
 
           <ProfileSection title={copy.attendance}>
-            {attendances.length === 0 ? <EmptyState>{copy.noAttendance}</EmptyState> : (
+            {attendancesResult.error ? <EmptyState><LocalizedText id="Data kehadiran belum dapat dimuat. Silakan coba lagi." en="Attendance could not be loaded. Please try again." /></EmptyState> : attendances.length === 0 ? <EmptyState>{copy.noAttendance}</EmptyState> : (
               <><div className="grid grid-cols-3 gap-3 text-center"><div className="rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-3"><p className="text-2xl font-bold text-emerald-700">{attendanceSummary.present}</p><p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">{copy.present}</p></div><div className="rounded-xl border border-amber-200 bg-amber-50 px-2 py-3"><p className="text-2xl font-bold text-amber-700">{attendanceSummary.late}</p><p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-amber-700">{copy.late}</p></div><div className="rounded-xl border border-red-200 bg-red-50 px-2 py-3"><p className="text-2xl font-bold text-red-700">{attendanceSummary.absent}</p><p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-red-700">{copy.absent}</p></div></div><div className="mt-5 space-y-2 border-t border-slate-100 pt-4">{attendances.map((attendance, index) => (<article className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/60 bg-slate-50 px-3 py-2.5" key={`${attendance.date ?? "attendance"}-${index}`}><div><p className="text-xs font-bold text-slate-900">{bilingual((lang) => formatDate(attendance.date, lang))}</p><p className="mt-0.5 text-[11px] text-slate-500">{bilingual((lang) => formatTime(attendance.clock_in, lang))} – {bilingual((lang) => formatTime(attendance.clock_out, lang))}{attendance.notes ? ` · ${attendance.notes}` : ""}</p></div><HrmsStatusPill value={attendance.status} /></article>))}</div></>
             )}
           </ProfileSection>
 
           <ProfileSection title={copy.feedback} className="lg:col-span-2">
-            {feedbackRewards.length === 0 ? <EmptyState>{copy.noFeedback}</EmptyState> : (
+            {feedbackResult.error || rewardsResult.error ? <EmptyState><LocalizedText id="Data umpan balik dan reward belum dapat dimuat. Silakan coba lagi." en="Feedback and reward data could not be loaded. Please try again." /></EmptyState> : feedbackRewards.length === 0 ? <EmptyState>{copy.noFeedback}</EmptyState> : (
               <div className="grid gap-3 sm:grid-cols-2">
                 {feedbackRewards.map((feedbackReward) => (
                   <article className="min-w-0 rounded-lg border border-slate-200/60 bg-slate-50 p-4" key={feedbackReward.id}>
