@@ -17,7 +17,7 @@ import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { bilingual, localizedCopy } from "@/lib/i18n-copy";
 import { pageMetadata } from "@/lib/page-metadata";
 import BackLink from "@/components/ui/BackLink";
-import { buttonClass, cardClass, pageTitleClass } from "@/components/ui/styles";
+import { buttonClass, cardClass, pageTitleClass, shellContentClass } from "@/components/ui/styles";
 
 export const generateMetadata = () => pageMetadata("employeeProfile");
 
@@ -117,7 +117,7 @@ function initials(fullName: string) {
 
 function ProfileSection({ title, children, className = "" }: { title: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`p-5 sm:p-6 ${cardClass} ${className}`}>
+    <section className={`min-w-0 p-5 sm:p-6 ${cardClass} ${className}`}>
       <h2 className="text-base font-bold text-slate-900">{title}</h2>
       <div className="mt-5">{children}</div>
     </section>
@@ -370,7 +370,7 @@ export default async function EmployeeProfilePage({ params }: EmployeeProfilePag
 
   return (
     <HrmsShell userEmail={user.email} userRole={userRole}>
-      <section className="mx-auto max-w-[1240px] space-y-6 xl:space-y-7">
+      <section className={`${shellContentClass} space-y-6 xl:space-y-7`}>
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             {userRole !== "EMPLOYEE" && <BackLink href="/employees">{copy.directory}</BackLink>}
@@ -395,10 +395,10 @@ export default async function EmployeeProfilePage({ params }: EmployeeProfilePag
               <span className="flex size-[90px] shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-100 text-2xl font-bold tracking-tight text-blue-700 ring-8 ring-blue-50">{initials(employee.full_name)}</span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-3">
-                  <h2 className="text-xl font-bold tracking-tight text-slate-900">{employee.full_name}</h2>
+                  <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-xl font-bold tracking-tight text-slate-900">{employee.full_name}</h2>
                   <HrmsStatusPill value={employee.employment_status} />
                 </div>
-                <p className="mt-2 text-base font-medium text-slate-700">{[employee.position_title, employee.department_name, employee.work_location].filter(Boolean).join(" · ") || copy.unavailable}</p>
+                <p className="mt-2 break-words [overflow-wrap:anywhere] text-base font-medium text-slate-700">{[employee.position_title, employee.department_name, employee.work_location].filter(Boolean).join(" · ") || copy.unavailable}</p>
                 <p className="mt-3 text-sm font-semibold text-slate-800">ID {employee.employee_id} <span className="px-1.5 text-slate-300">·</span> {copy.joined} {bilingual((lang) => formatDate(employee.join_date, lang))} <span className="px-1.5 text-slate-300">·</span> {copy.tenure} {tenure}</p>
                 <p className="mt-4 flex max-w-2xl items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
                   <Link2 className="mt-0.5 size-4 shrink-0 text-blue-600" aria-hidden="true" />
@@ -411,8 +411,10 @@ export default async function EmployeeProfilePage({ params }: EmployeeProfilePag
 
         <div className="grid gap-5 lg:grid-cols-2 xl:gap-6">
           <ProfileSection title={copy.contact}>
-            <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-              <div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Mail className="size-4" aria-hidden="true" /></span><div className="min-w-0"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Email</dt><dd className="mt-0.5 break-all text-sm font-semibold text-slate-900">{bilingual((lang) => displayValue(employee.email, lang))}</dd></div></div>
+            {/* BUG-D3-034: email gets the full row, so a normal address stays on one line;
+                only an address longer than the card wraps. */}
+            <dl className="grid min-w-0 gap-x-6 gap-y-4 [overflow-wrap:anywhere] sm:grid-cols-2">
+              <div className="flex items-center gap-3 sm:col-span-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Mail className="size-4" aria-hidden="true" /></span><div className="min-w-0"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Email</dt><dd className="mt-0.5 text-sm font-semibold text-slate-900">{bilingual((lang) => displayValue(employee.email, lang))}</dd></div></div>
               <div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Phone className="size-4" aria-hidden="true" /></span><div className="min-w-0"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{copy.phone}</dt><dd className="mt-0.5 text-sm font-semibold text-slate-900">{bilingual((lang) => displayValue(employee.phone, lang))}</dd></div></div>
               <div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><MapPin className="size-4" aria-hidden="true" /></span><div className="min-w-0"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{copy.location}</dt><dd className="mt-0.5 text-sm font-semibold text-slate-900">{bilingual((lang) => displayValue(employee.work_location, lang))}</dd></div></div>
               <div><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{copy.identity}</dt><dd className="mt-0.5 text-sm font-semibold text-slate-900">{[employee.identity_type, employee.identity_number].filter(Boolean).join(" · ") || copy.unavailable}</dd></div>
