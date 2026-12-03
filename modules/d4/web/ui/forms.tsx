@@ -1,7 +1,7 @@
 "use client";
 
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
-import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { ArrowDownUp, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
+import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { localToday } from "../../shared/rules";
 import type { Language } from "../../shared/text";
@@ -101,10 +101,12 @@ const SEARCH_FROM = 8;
 /**
  * Dropdown shared by list filters and form fields. Long lists get a search box on top (reviewer feedback): opening
  * it lists the options, typing narrows them. Only FILTER_VISIBLE options are rendered at once (load test:
- * 1000 departments/employees); the rest are reached by typing. `emptyLabel` adds a "no value" choice.
+ * 1000 departments/employees); the rest are reached by typing. `emptyLabel` adds a "no value" choice (filters: "All");
+ * `placeholder` only names the empty trigger, for required form fields where "no value" is not an answer. `emptyText`
+ * replaces "Tidak ada yang cocok" while nothing is typed, for a list that is empty for a reason the user should read.
  */
-function SearchableSelect({ label, value, onChange, options, emptyLabel, testId, triggerId, invalid, describedBy, className, wrapperClassName, highlightActive, disabled, icon }: {
-  label: string; value: string; onChange: (value: string) => void; options: readonly Option[]; emptyLabel?: string; testId: string;
+function SearchableSelect({ label, value, onChange, options, emptyLabel, placeholder, emptyText, testId, triggerId, invalid, describedBy, className, wrapperClassName, highlightActive, disabled, icon }: {
+  label: string; value: string; onChange: (value: string) => void; options: readonly Option[]; emptyLabel?: string; placeholder?: string; emptyText?: string; testId: string;
   triggerId?: string; invalid?: boolean; describedBy?: string; className?: string; wrapperClassName?: string; highlightActive?: boolean; disabled?: boolean; icon?: ReactNode;
 }) {
   const { t } = useLanguage();
@@ -156,8 +158,8 @@ function SearchableSelect({ label, value, onChange, options, emptyLabel, testId,
       onMouseDown={(event) => { if (open) event.preventDefault(); }}
       onClick={() => open ? closeToTrigger() : setOpen(true)} className={cx(control, "flex items-center justify-between gap-2 text-left", !selected && "text-ink-2",
         active && "border-primary-500 bg-primary-50 font-semibold text-primary-700", invalid && "border-danger", className)}>
-      {icon ? <span className="flex min-w-0 items-center gap-2">{icon}<span className="truncate">{selected?.label ?? emptyLabel ?? label}</span></span>
-        : <span className="truncate">{selected?.label ?? emptyLabel ?? label}</span>}
+      {icon ? <span className="flex min-w-0 items-center gap-2">{icon}<span className="truncate">{selected?.label ?? emptyLabel ?? placeholder ?? label}</span></span>
+        : <span className="truncate">{selected?.label ?? emptyLabel ?? placeholder ?? label}</span>}
       <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 transition-transform", active ? "text-primary-600" : "text-ink-3", open && "rotate-180")} />
     </button>
     {open && <div ref={panel} className="fixed z-30 flex flex-col rounded-2xl border border-line bg-surface p-1.5 shadow-card">
@@ -174,7 +176,7 @@ function SearchableSelect({ label, value, onChange, options, emptyLabel, testId,
           <button type="button" disabled={option.disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(option.value)} className={cx("flex w-full items-center rounded-xl px-3 py-2 text-left text-ink hover:bg-muted focus:bg-muted focus:outline-none disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:bg-transparent", focusRing, option.value === value && "bg-selected font-semibold hover:bg-selected focus:bg-selected")}>
             {option.label}
           </button>
-        </li>) : <li className="px-2.5 py-2 text-ink-3">{t("Tidak ada yang cocok")}</li>}
+        </li>) : <li className="px-2.5 py-2 text-ink-3">{!term && emptyText ? emptyText : t("Tidak ada yang cocok")}</li>}
         {hidden > 0 && <li data-testid={testId.replace(/^(filter|input)-/, "more-")} className="px-2.5 py-2 text-xs text-ink-3">{t("+{hidden} lainnya, ketik untuk mempersempit", { hidden })}</li>}
       </ul>
     </div>}
@@ -198,13 +200,38 @@ export function SelectFilter({ label, testId, value, onChange, options, emptyOpt
   return inPanel ? <div className={width}><label htmlFor={id} className="mb-1.5 block text-xs font-semibold text-ink-2">{label}</label>{select}</div> : select;
 }
 
+/**
+ * Order of a list, last in the Filter panel (team feedback, 30 Nov 2026): the list's own order of what needs action
+ * first, or the latest change first. "" is the default order, so it stays out of the URL and Reset clears it.
+ */
+export function SortFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { t } = useLanguage();
+  return <SelectFilter label={t("Sort by")} testId="sort" value={value || "progress"} onChange={(next) => onChange(next === "progress" ? "" : next)} emptyOption={false}
+    icon={<ArrowDownUp aria-hidden="true" className="size-4 shrink-0 text-ink-3" />} options={[{ value: "progress", label: t("Progress") }, { value: "updated", label: t("Last updated") }]} />;
+}
+
 /* ---------- Form fields ---------- */
 
-function FieldShell({ label, required, error, helper, children, id, className }: { label: string; required?: boolean; error?: string; helper?: string; children: ReactNode; id: string; className?: string }) {
+/** length/max of a limited text field; the same element in forms and in table rows (lecturer, 1 Dec 2026). */
+export function CharCount({ id, value, max, testId = "char-count", className }: { id: string; value: string; max: number; testId?: string; className?: string }) {
+  return <span id={id} data-testid={testId} className={cx("shrink-0 text-xs font-normal tabular-nums text-ink-3", className)}>{value.length}/{max}</span>;
+}
+
+/** The counter is part of the field's description, so screen readers read it even when there is no helper. */
+const describedBy = (id: string, message: unknown, count: unknown) => [message ? `${id}-message` : "", count ? `${id}-count` : ""].filter(Boolean).join(" ") || undefined;
+
+// testId follows the field ("input-notes-count"), so two limited fields in one form never share one.
+type Count = { value: string; max: number; testId: string };
+const countOf = (value: unknown, max: number | undefined, field: string): Count | undefined => typeof value === "string" && max ? { value, max, testId: `${field}-count` } : undefined;
+
+function FieldShell({ label, required, error, helper, children, id, className, count }: { label: string; required?: boolean; error?: string; helper?: string; children: ReactNode; id: string; className?: string; count?: Count }) {
+  const message = error ? <p id={`${id}-message`} className="text-xs text-danger">{error}</p> : helper ? <p id={`${id}-message`} className="text-xs text-ink-3">{helper}</p> : null;
   return <div className={cx("min-w-0", className)}>
     <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-ink-2">{label}{required && <span className="text-danger"> *</span>}</label>
     {children}
-    {error ? <p id={`${id}-message`} className="mt-1.5 text-xs text-danger">{error}</p> : helper ? <p id={`${id}-message`} className="mt-1.5 text-xs text-ink-3">{helper}</p> : null}
+    {/* The counter sits apart from the message so it stays visible while an error replaces the helper. */}
+    {count ? <div className="mt-1.5 flex items-start justify-between gap-3">{message ?? <span />}<CharCount id={`${id}-count`} {...count} /></div>
+      : message && <div className="mt-1.5">{message}</div>}
   </div>;
 }
 
@@ -213,14 +240,17 @@ type Common = { label: string; testId?: string; required?: boolean; error?: stri
 
 export function TextField({ label, testId, required, error, helper, className, ...props }: Common & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
-  return <FieldShell {...{ label, required, error, helper, id, className }}>
-    <input id={id} data-testid={`input-${testId ?? slug(sourceText(label))}`} aria-invalid={Boolean(error)} aria-describedby={error || helper ? `${id}-message` : undefined} required={required} {...props} className={control} />
+  // A field with a limit shows the same counter as a textarea; one without (search, PIC) shows none.
+  const count = countOf(props.value, props.maxLength, `input-${testId ?? slug(sourceText(label))}`);
+  return <FieldShell {...{ label, required, error, helper, id, className, count }}>
+    <input id={id} data-testid={`input-${testId ?? slug(sourceText(label))}`} aria-invalid={Boolean(error)} aria-describedby={describedBy(id, error || helper, count)} required={required} {...props} className={control} />
   </FieldShell>;
 }
 
 /**
  * Form dropdown written with <option> children, rendered with the same PISD-styled list as the filters: the browser's
- * own <select> popup cannot be styled. An option with value "" is the placeholder.
+ * own <select> popup cannot be styled. An option with value "" is the placeholder: shown on the trigger, not offered as a
+ * choice, because every such field is required (team feedback, 30 Nov 2026: "Select result" could be clicked).
  */
 export function SelectField({ label, testId, required, error, helper, className, value, onChange, disabled, children }: Common & {
   value: string; onChange: (event: { target: { value: string } }) => void; disabled?: boolean; children: ReactNode;
@@ -228,9 +258,11 @@ export function SelectField({ label, testId, required, error, helper, className,
   const id = useId();
   const all = Children.toArray(children).flatMap((child) => isValidElement<{ value?: string; disabled?: boolean; children?: ReactNode }>(child)
     ? [{ value: String(child.props.value ?? ""), label: Children.toArray(child.props.children).join(""), disabled: child.props.disabled }] : []);
+  // The placeholder of an empty list says why it is empty ("Pilih pegawai terlebih dahulu"), so the open list repeats it.
+  const placeholder = all.find((option) => option.value === "")?.label;
   return <FieldShell {...{ label, required, error, helper, id, className }}>
     <SearchableSelect label={label} value={value} onChange={(next) => onChange({ target: { value: next } })} options={all.filter((option) => option.value !== "")}
-      emptyLabel={all.find((option) => option.value === "")?.label} testId={`input-${testId ?? slug(sourceText(label))}`} triggerId={id} invalid={Boolean(error)}
+      placeholder={placeholder} emptyText={placeholder} testId={`input-${testId ?? slug(sourceText(label))}`} triggerId={id} invalid={Boolean(error)}
       describedBy={error || helper ? `${id}-message` : undefined} disabled={disabled} />
   </FieldShell>;
 }
@@ -253,8 +285,10 @@ const readable = (value: string, language: Language) => value.length === 7 ? `${
  * "10 Nov 2026" like the rest of the app. Days or months outside `min`/`max` cannot be picked. Same onChange shape as
  * an input, so a form only swaps the component.
  */
-export function DateField({ label, testId, required, error, helper, className, value, onChange, min, max, month }: Common & {
+export function DateField({ label, testId, required, error, helper, className, value, onChange, min, max, month, filled }: Common & {
   value: string; onChange: (event: { target: { value: string } }) => void; min?: string; max?: string; month?: boolean;
+  /** Days that already have an entry (Daily KPI): shown with a check and not pickable, since a saved day is final. */
+  filled?: ReadonlySet<string>;
 }) {
   const { t, language } = useLanguage();
   const id = useId();
@@ -267,7 +301,7 @@ export function DateField({ label, testId, required, error, helper, className, v
   // The cursor is the day (or month) keyboard focus sits on; the view shows its month (or year).
   const [cursor, setCursor] = useState(value || unit(today));
   const lo = min && unit(min), hi = max && unit(max);
-  const outside = (item: string) => Boolean((lo && item < lo) || (hi && item > hi));
+  const outside = (item: string) => Boolean((lo && item < lo) || (hi && item > hi) || filled?.has(item));
   const view = month ? cursor.slice(0, 4) : cursor.slice(0, 7);
   const cells = month
     ? MONTHS[language].map((_, index) => `${view}-${pad(index + 1)}`)
@@ -320,10 +354,10 @@ export function DateField({ label, testId, required, error, helper, className, v
         {!month && <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-ink-3">{WEEKDAYS[language].map((day) => <span key={day} className="py-1">{day}</span>)}</div>}
         <div className={cx("grid gap-0.5 text-sm", month ? "grid-cols-3" : "grid-cols-7")}>
           {cells.map((cell, index) => cell ? <button key={cell} type="button" data-cell={cell} data-testid={`${month ? "month" : "day"}-${cell}`} tabIndex={cell === cursor ? 0 : -1}
-            disabled={outside(cell)} aria-pressed={cell === value} aria-label={readable(cell, language)} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(cell)}
+            disabled={outside(cell)} aria-pressed={cell === value} aria-label={filled?.has(cell) ? `${readable(cell, language)}, ${t("Filled")}` : readable(cell, language)} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(cell)}
             className={cx("rounded-xl text-ink hover:bg-muted focus:bg-muted focus:outline-none disabled:cursor-not-allowed disabled:text-line-strong disabled:hover:bg-transparent", focusRing, month ? "h-10" : "h-9",
               cell === unit(today) && "ring-1 ring-inset ring-primary-500", cell === value && "bg-selected font-semibold hover:bg-selected focus:bg-selected")}>
-            {month ? MONTHS[language][Number(cell.slice(5)) - 1] : Number(cell.slice(8))}
+            {month ? MONTHS[language][Number(cell.slice(5)) - 1] : filled?.has(cell) ? <span className="inline-flex items-center gap-0.5"><Check aria-hidden="true" className="size-3" />{Number(cell.slice(8))}</span> : Number(cell.slice(8))}
           </button> : <span key={`lead-${index}`} />)}
         </div>
         {!outside(unit(today)) && <button type="button" data-testid="calendar-today" onMouseDown={(event) => event.preventDefault()} onClick={() => pick(unit(today))}
@@ -356,10 +390,11 @@ export function SuggestField({ label, testId, required, error, helper, className
     window.addEventListener("resize", place);
     return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
   }, [shown]);
-  return <FieldShell {...{ label, required, error, helper, id, className }}>
+  const count = countOf(value, maxLength, `input-${testId ?? slug(sourceText(label))}`);
+  return <FieldShell {...{ label, required, error, helper, id, className, count }}>
     <div ref={wrapper} className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
       <input id={id} data-testid={`input-${testId ?? slug(sourceText(label))}`} role="combobox" aria-expanded={shown} aria-controls={listId} aria-autocomplete="list"
-        aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined} aria-invalid={Boolean(error)} aria-describedby={error || helper ? `${id}-message` : undefined}
+        aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined} aria-invalid={Boolean(error)} aria-describedby={describedBy(id, error || helper, count)}
         autoComplete="off" required={required} maxLength={maxLength} value={value} placeholder={placeholder} className={cx(control, "pr-9")}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setOpen(true); setActive(-1); }}
         onKeyDown={(event) => {
@@ -388,16 +423,18 @@ export function SuggestField({ label, testId, required, error, helper, className
 export function SearchSelectField({ label, testId, required, error, helper, className, value, onChange, options, placeholder }: Common & { value: string; onChange: (value: string) => void; options: readonly Option[]; placeholder: string }) {
   const id = useId();
   return <FieldShell {...{ label, required, error, helper, id, className }}>
-    <SearchableSelect label={label} value={value} onChange={onChange} options={[...options].sort((a, b) => a.label.localeCompare(b.label))} emptyLabel={placeholder} testId={`input-${testId ?? slug(sourceText(label))}`}
+    <SearchableSelect label={label} value={value} onChange={onChange} options={[...options].sort((a, b) => a.label.localeCompare(b.label))} placeholder={placeholder} testId={`input-${testId ?? slug(sourceText(label))}`}
       triggerId={id} invalid={Boolean(error)} describedBy={error || helper ? `${id}-message` : undefined} />
   </FieldShell>;
 }
 
 export function TextAreaField({ label, testId, required, error, helper, className, ...props }: Common & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const id = useId();
-  return <FieldShell {...{ label, required, error, helper, id, className }}>
-    {/* 2000 is the server limit of notes; a field with a larger one (general notes, 4000) passes its own. */}
-    <textarea id={id} data-testid={`input-${testId ?? slug(sourceText(label))}`} aria-invalid={Boolean(error)} aria-describedby={error || helper ? `${id}-message` : undefined} required={required} rows={3} maxLength={2000} {...props} className={cx(control, "h-auto py-2.5")} />
+  // 2000 is the server limit of notes; a field with a larger one (general notes, 4000) passes its own.
+  const max = props.maxLength ?? 2000;
+  const count = countOf(props.value, max, `input-${testId ?? slug(sourceText(label))}`);
+  return <FieldShell {...{ label, required, error, helper, id, className, count }}>
+    <textarea id={id} data-testid={`input-${testId ?? slug(sourceText(label))}`} aria-invalid={Boolean(error)} aria-describedby={describedBy(id, error || helper, count)} required={required} rows={3} maxLength={2000} {...props} className={cx(control, "h-auto py-2.5")} />
   </FieldShell>;
 }
 
@@ -418,30 +455,15 @@ export function RadioField({ label, testId, required, error, helper, className, 
 
 // Same border and corner as a disabled input: without them it read as a dropdown with its border missing (practice with
 // Mas Bram, 13 Nov 2026). The muted fill still says it cannot be changed.
-export function ReadOnlyField({ label, testId, value, className, helper }: { label: string; testId?: string; value: ReactNode; className?: string; helper?: string }) {
+/** `compact` puts the value right under its label (user request, 30 Nov 2026), for rows with no input beside them. */
+export function ReadOnlyField({ label, testId, value, className, helper, compact }: { label: string; testId?: string; value: ReactNode; className?: string; helper?: string; compact?: boolean }) {
   return <div className={cx("min-w-0", className)}>
-    <p className="mb-1.5 text-sm font-semibold text-ink-2">{label}</p>
-    <div data-testid={`readonly-${testId ?? slug(sourceText(label))}`} className="flex min-h-10 items-center rounded-2xl border border-ink-3 bg-muted px-3 text-sm text-ink">{value}</div>
+    <p className={cx("text-sm font-semibold text-ink-2", compact ? "mb-0.5" : "mb-1.5")}>{label}</p>
+    {/* Plain text, no field box: a greyed box read as a disabled input that could be re-enabled (Show and Tell, 27 Nov 2026).
+        min-h-10 keeps the value level with an input in the next column. Semibold so the position, department and date
+        stand out from the grey label above them (team feedback, 30 Nov 2026). */}
+    <div data-testid={`readonly-${testId ?? slug(sourceText(label))}`} className={cx("flex items-center text-sm font-semibold text-ink", !compact && "min-h-10")}>{value}</div>
     {helper && <p className="mt-1.5 text-xs text-ink-3">{helper}</p>}
-  </div>;
-}
-
-/**
- * One active record per employee and period: when one exists, saving is allowed only as an explicit
- * revision of it, so a second record never silently replaces the one shown on the page.
- */
-export function RevisionConfirm({ what, existing, checked, onChange, error }: { what: string; existing: string; checked: boolean; onChange: (checked: boolean) => void; error?: string }) {
-  const { t } = useLanguage();
-  const id = useId();
-  // {revision} is left unfilled by t, so the bold word can be set between the two halves.
-  const [before, after] = t("{what} untuk periode ini sudah ada ({existing}). Menyimpan akan membuat {revision}; versi sebelumnya tetap ada di riwayat.", { what, existing }).split("{revision}");
-  return <div className={cx("rounded-xl border px-4 py-3 text-xs leading-5", error ? "border-danger bg-danger-bg" : "border-warning/30 bg-warning-bg")}>
-    <p className="text-warning">{before}<strong>{t("revisi")}</strong>{after}</p>
-    <label htmlFor={id} className="mt-2 flex items-center gap-2 font-semibold text-ink">
-      <input id={id} type="checkbox" data-testid="checkbox-revision" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 accent-primary-600" />
-      {t("Save as revision")}
-    </label>
-    {error && <p className="mt-1 text-danger">{error}</p>}
   </div>;
 }
 
@@ -528,6 +550,36 @@ export function ModalActions({ onCancel, busy, submitLabel, secondary, disabled 
   </>;
 }
 
+/**
+ * Score fields refuse a digit that would go past the scale, so with "85" in the field typing 9 did nothing and 99 needed
+ * the old number cleared first (Show and Tell 27 Nov, item 9). Focusing selects the number, so typing replaces it.
+ */
+export function selectOnFocus(event: FocusEvent<HTMLInputElement>) {
+  const input = event.currentTarget;
+  // After the click's mouseup, which would otherwise drop the selection and leave only a caret.
+  setTimeout(() => input.select(), 0);
+}
+
+/**
+ * Save sits at the bottom of a long form while this message sits at the top, so on every failed save it scrolls into
+ * view and takes focus; otherwise the user presses Save, sees nothing change, and has to scroll up to find out why.
+ */
 export function FormError({ message }: { message: string }) {
-  return message ? <p role="alert" data-testid="form-error" className="mb-5 rounded-xl bg-danger-bg px-4 py-3 text-sm text-danger">{message}</p> : null;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A timeout, not requestAnimationFrame: frames pause in a background tab, a timeout runs after React has rendered.
+    const reveal = () => setTimeout(() => {
+      const alert = box.current?.firstElementChild as HTMLElement | null;
+      alert?.scrollIntoView({ block: "nearest" });
+      alert?.focus({ preventScroll: true });
+    }, 0);
+    if (message) reveal();
+    // The same message on a second failed save does not re-render, so the form's own submit also reveals it.
+    const form = box.current?.closest("form");
+    form?.addEventListener("submit", reveal);
+    return () => form?.removeEventListener("submit", reveal);
+  }, [message]);
+  return <div ref={box} hidden={!message}>
+    {message && <p role="alert" tabIndex={-1} data-testid="form-error" className="mb-5 rounded-xl bg-danger-bg px-4 py-3 text-sm text-danger outline-none">{message}</p>}
+  </div>;
 }

@@ -54,6 +54,29 @@ Dibaca read-only dari database bersama yang dipakai https://hrms-d4-sandbox.verc
 - Garis atasan (`d3_employee_reporting`) baru 3 baris. D4 tidak membatasi Manager ke timnya, jadi ini tidak memengaruhi skenario D4.
 - **Belum bisa direplikasi di production:** menutup requirement dengan "Gap closed: Meets requirement" sampai berhasil tersimpan. Tidak ada requirement Competency Gap yang masih terbuka untuk pegawai yang levelnya sudah memenuhi. Yang bisa diuji adalah penolakannya beserta alasannya.
 
+## 2b. Menyiapkan data alert Daily KPI di situs live (30 Nov 2026)
+
+Dua alert Daily KPI di People Dashboard hanya muncul bila ada entri yang memenuhi syaratnya pada bulan berjalan. Atas keputusan tim, data ini kami isi lewat akun uji dan tidak disisipkan langsung ke database, sehingga entrinya melewati aturan yang sama dengan pengguna asli.
+
+| Alert | Syarat di kode | Nilai yang diisi |
+|---|---|---|
+| Daily KPI Kinerja Rendah 3 hari (`alert-daily-under`) | Total Daily KPI di bawah 80 pada tiga entri terakhir pegawai itu di bulan berjalan, berturut-turut (`bandRun` di `modules/d4/kpi/daily.ts`, batas `UNDER_BELOW` di `modules/d4/kpi/scale.ts`) | Kelima KPI diisi 70 pada tiga hari kerja |
+| Daily KPI terisi 100 semua (`alert-daily-all-top`) | Satu entri di bulan berjalan yang semua KPI-nya bernilai 100 | Kelima KPI diisi 100 pada satu hari kerja |
+
+Langkah:
+
+1. Masuk dengan akun uji pegawai yang posisinya punya lima KPI dari D1, misalnya HR Manager atau manajer Finance pada tabel 2a. IT, Field Agent, dan Sales Executive tidak dipakai karena KPI-nya belum lengkap. Daily KPI hanya bisa diisi oleh pegawai itu sendiri, sehingga akun HR tidak bisa mengisikannya untuk orang lain.
+2. Buka Daily KPI. Di kalender kartu KPI Saya hari ini, pilih hari kerja yang belum diisi, isi skor kelima KPI, lalu Simpan dan konfirmasi.
+3. Untuk alert Kinerja Rendah, ulangi langkah 2 pada tiga hari kerja yang tanggalnya lebih baru dari semua entri pegawai itu yang sudah ada, karena alert hanya membaca tiga entri terakhir. Entri berikutnya yang bernilai 80 atau lebih menghapus pegawai itu dari alert.
+4. Untuk alert 100 semua, pakai akun pegawai lain supaya kedua alert tidak menunjuk orang yang sama.
+5. Masuk sebagai HR, buka People Dashboard, dan pastikan kedua alert tampil di kartu Alerts beserta nama pegawainya.
+
+Batasan yang perlu diketahui tim:
+
+- Alert hanya membaca entri bulan berjalan. Entri November berhenti dihitung pada 1 Desember, sehingga alert yang diisi pada 30 November hilang keesokan harinya. Untuk Desember, tiga entri Kinerja Rendah baru bisa lengkap pada 3 Desember, karena tanggal entri tidak boleh di masa depan.
+- Skor yang sudah disimpan tidak bisa diubah atau dihapus (keputusan 29 Nov 2026), jadi entri uji ini tetap tercatat sebagai Daily KPI pegawai itu.
+- D1 membaca skor ini lewat `d4_kpi_scores_for_d1`, sehingga skor uji yang rendah juga terbaca di modul D1. Oleh karena itu kami mengabari squad lain di grup WEB DEV sebelum mengisinya, sama seperti penulisan lain ke database bersama.
+
 ## 3. Hak akses per halaman (UI)
 
 Kelima menu tampil untuk semua peran (`modules/d4/web/ui/AppShell.tsx`). Tombol tulis hanya muncul jika `canWrite` bernilai benar, yaitu untuk HR atau MANAGER (`modules/d4/web/data/selectors.ts:12`).

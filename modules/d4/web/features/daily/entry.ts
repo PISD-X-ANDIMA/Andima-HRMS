@@ -18,27 +18,22 @@ export function scoreProblem(raw: string, max: number, t: Translate = plainText)
   return score < 1 || score > max ? t("Di luar rentang: isi 1 sampai {max}.", { max }) : "";
 }
 
-export type DailyForm = { date: string; correcting: boolean; lines: DailyLine[] };
+export type DailyForm = { date: string; lines: DailyLine[] };
 
 /**
- * What "My KPI today" shows for a date (BUG-FN-D4-002, QA 17 Nov 2026): empty Score and Comment when Daily KPI opens,
- * after a Save and on a date pick, also for a day that already has an entry. Only Correct loads that day's saved scores
- * and comments, so a correction still starts from what was saved.
+ * What "My KPI today" opens with for a date (BUG-FN-D4-002, QA 17 Nov 2026): empty Score and Comment when Daily KPI
+ * opens, after a Save and on a date pick. A day that already has an entry is shown read-only instead, since saved scores
+ * are never changed (29 Nov 2026).
  */
-export function openDailyForm(date: string, count: number, saved?: KpiDailyEntry, correct = false): DailyForm {
-  const from = correct ? saved : undefined;
-  return {
-    date,
-    correcting: Boolean(from),
-    lines: Array.from({ length: count }, (_, index) => ({ score: from?.lines[index]?.raw_score?.toString() ?? "", comment: from?.lines[index]?.comment ?? "" })),
-  };
+export function openDailyForm(date: string, count: number): DailyForm {
+  return { date, lines: Array.from({ length: count }, () => ({ score: "", comment: "" })) };
 }
 
 /** Typed values that differ from what the form opened with; the server trims comments, so trailing spaces do not count. */
 export const isDirty = (lines: readonly DailyLine[], saved: readonly DailyLine[]) =>
   lines.some((line, index) => line.score.trim() !== saved[index]?.score || line.comment.trim() !== saved[index]?.comment);
 
-/** Corrections per day of one employee and period: every row after the first for the same date. */
+/** Corrections per day made before 29 Nov 2026, when a saved day could still be corrected: every row after the first. */
 export function correctionsByDay(entries: readonly KpiDailyEntry[], employeeId: string, period: string): Map<string, number> {
   const rows = new Map<string, number>();
   for (const entry of entries) if (entry.employeeId === employeeId && entry.period === period) rows.set(entry.entryDate, (rows.get(entry.entryDate) ?? 0) + 1);

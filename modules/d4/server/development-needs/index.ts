@@ -1,7 +1,7 @@
 import { compareCompetencies } from "../../competency/service";
 import type { DevelopmentPriority, DevelopmentSourceType, DevelopmentStatus } from "../../development/types";
 import { latestDevelopment, latestTraining } from "../../supabase/types";
-import { assertGapAssessed, assertNoOpenNeed, assertNotSelf, assertPicFilled, closeGapBlockedReason, closeGapNotes, localToday, nextDevelopmentRevision, openTrainingCount, REASSESSMENTS } from "../../shared/rules";
+import { assertGapAssessed, assertNoOpenNeed, assertNotSelf, assertPicFilled, assertPicNotEmployee, closeGapBlockedReason, closeGapNotes, localToday, nextDevelopmentRevision, openTrainingCount, REASSESSMENTS } from "../../shared/rules";
 import { ApiError, employeeFilter, enforce, field, readJson } from "../_lib/http";
 import { d4Session, requireWriter } from "../_lib/session";
 
@@ -38,8 +38,10 @@ export async function createDevelopment(request: Request) {
   enforce(() => assertNotSelf(access.employeeId, input.employeeId));
   enforce(() => assertPicFilled(input.pic));
   const snapshot = await repository.loadSnapshot();
+  const employee = snapshot.reference.employees.find((item) => item.id === input.employeeId);
+  enforce(() => assertPicNotEmployee(input.pic, employee?.fullName));
   enforce(() => assertNoOpenNeed(latestDevelopment(snapshot), input.employeeId, input.sourceType, input.sourceRef));
-  enforce(() => assertGapAssessed(snapshot.competency, snapshot.reference.employees.find((item) => item.id === input.employeeId), input.sourceType));
+  enforce(() => assertGapAssessed(snapshot.competency, employee, input.sourceType));
   return { id: await repository.createDevelopment(input, snapshot) };
 }
 
@@ -68,6 +70,7 @@ export async function addDevelopmentVersion(request: Request, id: string) {
   const current = needs.find((item) => item.needId === id);
   if (!current) throw new ApiError("NOT_FOUND", "Development requirement tidak ditemukan.");
   enforce(() => assertNotSelf(access.employeeId, current.employeeId));
+  enforce(() => assertPicNotEmployee(change.pic, snapshot.reference.employees.find((item) => item.id === current.employeeId)?.fullName, current.pic));
   // Decision 13 Nov 2026: progress has one writer. The status moves with Training Tracking or closes with evidence (/close).
   if (change.status !== current.status || change.reassessment) {
     throw new ApiError("VALIDATION_FAILED", "Status requirement mengikuti Training Tracking. Ubah progres di training-nya, atau tutup dengan bukti level lewat Close as Met.");

@@ -6,7 +6,7 @@ import type { CompetencyFinding } from "../../../competency/types";
 import type { TrainingStatus } from "../../../training/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { developmentById, developmentNeeds, employeeById, reassessmentFor, sourceFinding, today, trainingById, trainingDecision, trainingHistory, visibleEmployees } from "../../data/selectors";
-import { completedAt, followUpOf, isTrainingRollback, lastAssessedAt, meetsBlockedReason, retrainingBlockedReason, TRAINING_RESULTS, type TrainingCompletion, type TrainingDecision } from "../../../shared/rules";
+import { completedAt, followUpOf, isTrainingRollback, lastAssessedAt, meetsBlockedReason, retrainingBlockedReason, TRAINING_NOT_HELD, TRAINING_RESULTS, type TrainingCompletion, type TrainingDecision } from "../../../shared/rules";
 import { msg, plainText, type Translate } from "../../../shared/text";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { DateField, FormError, FormModal, ModalActions, RadioField, ReadOnlyField, SearchSelectField, SelectField, TextAreaField, TextField } from "../../ui/forms";
@@ -84,21 +84,19 @@ export function TrainingFormModal({ employeeId, developmentNeedId, onClose, onSa
         <SelectField label={t("Status")} required value={status} onChange={(event) => setStatus(event.target.value as TrainingStatus)}>{STATUSES.map((item) => <option key={item} value={item}>{t(statusLabel(item))}</option>)}</SelectField>
         {status === "Completed" && <ResultField value={result} onChange={setResult} error={touched && !result ? t("Result wajib dipilih bila status Completed.") : undefined} />}
       </div>
-      <TextAreaField label={t("Notes")} testId="notes" value={notes} onChange={(event) => setNotes(event.target.value)} helper={`${notes.length}/${NOTES_MAX}`} />
+      <TextAreaField label={t("Notes")} testId="notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
     </form>
   </FormModal>;
 }
 
 const FOLLOW_UP_OPTIONS = [
-  { value: "Retraining", label: "Retraining", description: msg("Training ulang untuk requirement yang sama, dibuat dengan status Planned.") },
-  { value: "Other follow-up", label: "Other follow-up", description: msg("Coaching, rotasi, atau eskalasi ke atasan. Catatan wajib.") },
+  { value: "Retraining", label: msg("Retraining"), description: msg("Training ulang untuk requirement yang sama, dibuat dengan status Planned.") },
+  { value: "Other follow-up", label: msg("Other follow-up"), description: msg("Coaching, rotasi, atau eskalasi ke atasan. Catatan wajib.") },
 ];
 const LATER = "Decide later";
 /** Update Progress closes as soon as the training is saved; the list refreshes behind it (PST 2). */
 export const BACKGROUND = { refreshInBackground: true };
 export const PASSED_HELPER = msg("Passed berarti lulus training. Di sini dicatat apakah level kompetensinya sudah memenuhi requirement: lulus training belum tentu menutup gap.");
-// TextAreaField's default limit, the server limit of notes.
-const NOTES_MAX = 2000;
 
 /**
  * The line under a gap-based decision: the live level of the requirement the training was for. `employeeId` adds a
@@ -137,7 +135,9 @@ export function TrainingProgressModal({ trainingId, onClose, onSaved }: { traini
   const pending = trainingDecision(snapshot, record);
   // A recorded decision fixes the result; changing it starts with a status change (a rollback with a reason).
   const decided = record.status === "Completed" && (TRAINING_RESULTS as readonly string[]).includes(record.result) && !pending;
-  const deciding = status === "Completed" && !decided && Boolean(result);
+  // Same rule as the save (assertTrainingHeld): no result before the training took place, so none is asked for.
+  const notHeld = status === "Completed" && record.status !== "Completed" && record.date > today();
+  const deciding = status === "Completed" && !notHeld && !decided && Boolean(result);
   // Moving back (e.g. Completed → In Progress) or reopening a cancelled training needs a reason.
   const rollback = isTrainingRollback(record.status, status);
   const finding = need && sourceFinding(snapshot, need);
@@ -150,11 +150,11 @@ export function TrainingProgressModal({ trainingId, onClose, onSaved }: { traini
   const retrainingReason = need && reassessing ? retrainingBlockedReason(need, finding, completedAt(trainingHistory(snapshot, record.trainingId)),
     lastAssessedAt(snapshot.competency, record.employeeId, employeeById(snapshot, record.employeeId)?.positionId), t) : "";
   const options = result === "Passed" ? [
-    { value: "Meets requirement", label: "Gap closed: Meets requirement", description: blocked ? t("Belum bisa: level kompetensinya belum memenuhi. Perbarui dulu di data kompetensi pegawai (modul D3).") : t("Gap tertutup. Requirement ditutup (Completed)."), testId: "meets-requirement", disabled: Boolean(blocked) },
+    { value: "Meets requirement", label: t("Gap closed: Meets requirement"), description: blocked ? t("Belum bisa: level kompetensinya belum memenuhi. Perbarui dulu di data kompetensi pegawai (modul D3).") : t("Gap tertutup. Requirement ditutup (Completed)."), testId: "meets-requirement", disabled: Boolean(blocked) },
     ...(reassessing
-      ? [{ value: "Retraining", label: "Gap still open: Retraining", description: retrainingReason || t("Penilaian ulang sesudah training masih menunjukkan level di bawah requirement. Requirement dibuka lagi dan training ulang dibuat (Planned)."), testId: "retraining", disabled: Boolean(retrainingReason) }]
-      : [{ value: LATER, label: LATER, description: t("Hasil Passed disimpan sekarang. Setelah kompetensinya dinilai ulang di Competency Gap, pilih Meets requirement atau Retraining dari Next step."), testId: "decide-later" }]),
-  ] : FOLLOW_UP_OPTIONS.map((item) => ({ ...item, description: t(item.description) }));
+      ? [{ value: "Retraining", label: t("Gap still open: Retraining"), description: retrainingReason || t("Penilaian ulang sesudah training masih menunjukkan level di bawah requirement. Requirement dibuka lagi dan training ulang dibuat (Planned)."), testId: "retraining", disabled: Boolean(retrainingReason) }]
+      : [{ value: LATER, label: t(LATER), description: t("Hasil Passed disimpan sekarang. Setelah kompetensinya dinilai ulang di Competency Gap, pilih Meets requirement atau Retraining dari Next step."), testId: "decide-later" }]),
+  ] : FOLLOW_UP_OPTIONS.map((item) => ({ ...item, label: t(item.label), description: t(item.description) }));
   const saveResult = status === "Completed" ? result : "";
   const sameResult = status === record.status && saveResult === record.result;
   const unchanged = sameResult && !notes.trim() && (!deciding || !decision || later);
@@ -162,6 +162,7 @@ export function TrainingProgressModal({ trainingId, onClose, onSaved }: { traini
   async function submit(event: FormEvent) {
     event.preventDefault();
     setTouched(true);
+    if (notHeld) { setError(t(TRAINING_NOT_HELD)); return; }
     if (status === "Completed" && !result) { setError(t("Result wajib dipilih bila status Completed: Passed atau Not Passed.")); return; }
     if (rollback && !notes.trim()) { setError(t("Alasan wajib diisi saat status mundur dari {from} ke {to}.", { from: t(statusLabel(record!.status)), to: t(statusLabel(status)) })); return; }
     // R3: only the choices that can be picked are named.
@@ -179,14 +180,14 @@ export function TrainingProgressModal({ trainingId, onClose, onSaved }: { traini
     if (saved.ok) { onSaved?.(); onClose(); } else setError(saved.error);
   }
 
-  return <FormModal title={t("Update Progress")} description={record.activity} onClose={onClose} footer={<ModalActions onCancel={onClose} busy={busy} submitLabel={t("Save Progress")} disabled={unchanged} />}>
+  return <FormModal title={t("Update Progress")} description={record.activity} onClose={onClose} footer={<ModalActions onCancel={onClose} busy={busy} submitLabel={t("Save Progress")} disabled={unchanged || notHeld} />}>
     <form id="d4-modal-form" onSubmit={submit} noValidate className="space-y-5">
       <FormError message={error} />
-      <SelectField label={t("Status")} required value={status} onChange={(event) => setStatus(event.target.value as TrainingStatus)}>{STATUSES.map((item) => <option key={item} value={item}>{t(statusLabel(item))}</option>)}</SelectField>
-      {status === "Completed" && (decided
+      <SelectField label={t("Status")} required value={status} onChange={(event) => setStatus(event.target.value as TrainingStatus)} error={notHeld ? t(TRAINING_NOT_HELD) : undefined}>{STATUSES.map((item) => <option key={item} value={item}>{t(statusLabel(item))}</option>)}</SelectField>
+      {status === "Completed" && !notHeld && (decided
         ? <div className="grid gap-4 sm:grid-cols-2">
             <ReadOnlyField label={t("Result")} testId="result" value={t(record.result)} />
-            <ReadOnlyField label={t("Decision")} testId="decision" value={followUpOf(trainingHistory(snapshot, record.trainingId)) ?? reassessmentFor(snapshot, record.developmentNeedId) ?? "—"} />
+            <ReadOnlyField label={t("Decision")} testId="decision" value={t(followUpOf(trainingHistory(snapshot, record.trainingId)) ?? reassessmentFor(snapshot, record.developmentNeedId) ?? "—")} />
           </div>
         : <ResultField value={result} onChange={(value) => { setResult(value); setDecision(""); setError(""); }} error={touched && !result ? t("Result wajib dipilih.") : undefined} hint={false} />)}
       {deciding && <>
@@ -205,7 +206,7 @@ export function TrainingProgressModal({ trainingId, onClose, onSaved }: { traini
       </>}
       <TextAreaField label={rollback ? t("Reason for change") : t("Update notes")} testId={rollback ? "alasan-perubahan" : "update-notes"} required={rollback || other} value={notes} onChange={(event) => setNotes(event.target.value)}
         error={touched && (rollback || other) && !notes.trim() ? t("Catatan wajib diisi.") : undefined}
-        helper={`${rollback ? `${t("Status mundur dari {from}; alasannya disimpan di riwayat versi.", { from: t(statusLabel(record.status)) })} ` : other ? `${t("Tulis langkahnya (coaching, rotasi, atau eskalasi ke atasan), siapa, dan kapan.")} ` : retraining ? `${t("Disalin juga ke catatan training ulang.")} ` : ""}${notes.length}/${NOTES_MAX}`} />
+        helper={rollback ? t("Status mundur dari {from}; alasannya disimpan di riwayat versi.", { from: t(statusLabel(record.status)) }) : other ? t("Tulis langkahnya (coaching, rotasi, atau eskalasi ke atasan), siapa, dan kapan.") : retraining ? t("Disalin juga ke catatan training ulang.") : undefined} />
     </form>
   </FormModal>;
 }

@@ -40,13 +40,15 @@ People Dashboard: ringkasan semua langkah di atas, tanpa data sendiri.
 - **Koreksi:** tombol **Correct** di tabel entri membuka hari itu di form dengan skor dan komentar tersimpan, skor tersimpan di bawah tiap field, dan total tersimpan dibanding total baru. Semua entri dan koreksi terlihat di halaman **History** (KPI n: lama → baru).
 - **Otomatis:** rata-rata periode (Compiled) dihitung dari entri harian. Alert X-24 muncul di dashboard bila Under atau High tiga entri berturut-turut, atau kelima KPI diisi 100.
 
-### 2.2 Performance Review: HR/Manager memfinalkan periode
+### 2.2 Performance Review: HR memfinalisasi Daily KPI
 
-- **Siapa:** HR atau Manager, untuk pegawai lain.
-- **Di mana:** menu **Performance Review** → **Finalize from Daily KPI** (bila sudah ada skor Compiled) atau **Add Performance Review**.
-- **Isinya:** Actual per KPI sudah terisi dari Daily KPI; HR meninjau, mengisi Notes dan Reference (wajib), lalu menyimpan. Penilaian kedua untuk periode yang sama disimpan sebagai revisi, dan revisinya hanya sekali per periode (wawancara 13 Nov 2026). Setelah itu form menampilkan peringatan dan Save tidak aktif.
-- **Tidak diisi dua kali:** skor harian tidak diketik ulang. Performance Review hanya memvalidasi hasil kompilasi.
-- **Revisi:** bila periode itu sudah punya Performance Review, form dibuka dengan nilai tersimpan. Di bawah tiap Actual tampil "Saved: N" atau "lama → baru", dan di bawah total tampil apakah total baru lebih rendah atau lebih tinggi. Centang **Save as revision** ada di akhir form, tepat di atas Save.
+- **Dasar:** wawancara Mas Bram 1 Des 2026: tidak ada penilaian per periode yang diisi terpisah; Performance Review adalah finalisasi Daily KPI oleh HR.
+- **Siapa:** HR saja, untuk pegawai lain. Pegawai HR difinalisasi oleh HR lain. Manager dan direktur hanya membaca.
+- **Di mana:** menu **Performance Review**, **Daily KPI** (tim), atau People Dashboard → **Finalisasi dari Daily KPI**. Tidak ada lagi tombol **Tambah Performance Review** untuk mengisi skor sendiri.
+- **Isinya:** skor per KPI diambil dari rata-rata Daily KPI pegawai pada periode itu dan tidak bisa diubah. HR mengisi Realisasi per KPI (opsional), Evaluasi & Rekomendasi, dan Referensi (wajib), lalu menyimpan. Server menyusun skornya sendiri dari Daily KPI yang tersimpan, jadi skor yang dikirim browser diabaikan.
+- **Tanpa Daily KPI:** periode tanpa satu pun entri harian tidak bisa difinalisasi.
+- **Revisi:** dari halaman detail, tombol **Revisi dari Daily KPI** menyimpan finalisasi kedua untuk periode yang sama, dengan isian versi pertama sudah terisi. Batasnya tetap satu revisi per periode (wawancara 13 Nov 2026), hanya pada versi terbaru dan selama periodenya terbuka.
+- **Kalender Daily KPI:** hari yang sudah masuk ke finalisasi diberi tanda centang ganda hijau "Difinalisasi HR".
 
 ### 2.3 Competency Gap: dihitung, bukan diketik
 

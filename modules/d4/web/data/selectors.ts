@@ -22,6 +22,8 @@ export function visibleEmployees(snapshot: Snapshot): readonly EmployeeReference
 /** Employees the signed-in evaluator may assess: never themselves. */
 /** Writer acting on someone else's record: nobody adds a scorecard or evaluation for themselves. */
 export const canAssess = (snapshot: Snapshot, employeeId: string) => canWrite(snapshot) && employeeId !== snapshot.actorEmployeeId;
+/** Mas Bram (1 Dec 2026): a Performance Review is only HR finalizing Daily KPI, and never an HR's own. */
+export const canFinalize = (snapshot: Snapshot, employeeId: string) => snapshot.role === "HR" && employeeId !== snapshot.actorEmployeeId;
 export const assessableEmployees = (snapshot: Snapshot) => visibleEmployees(snapshot).filter((item) => item.id !== snapshot.actorEmployeeId);
 
 const newestFirst = <T extends { createdAt: string }>(items: readonly T[]) => [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -89,6 +91,16 @@ export const positionById = (snapshot: Snapshot, id?: string | null) => id ? ind
 export const positionTitle = (snapshot: Snapshot, id?: string | null, saved?: string | null, t: Translate = plainText) =>
   positionById(snapshot, id)?.title ?? (saved?.trim() || t("posisi tidak ada di master"));
 export const departmentOf = (snapshot: Snapshot, employee?: EmployeeReference) => employee?.departmentId ? indexOf(snapshot).departments.get(employee.departmentId) : undefined;
+/**
+ * Choices of a Position filter: every position, or with a department chosen the positions its listed employees hold
+ * (team feedback, 30 Nov 2026: Finance showed IT and field positions too). Read from the employees, the same fields the
+ * lists filter on, so every choice finds someone; a position's own department may be empty in the master data.
+ */
+export function positionsIn(snapshot: Snapshot, departmentId: string) {
+  if (!departmentId) return snapshot.reference.positions;
+  const held = new Set(visibleEmployees(snapshot).filter((item) => item.departmentId === departmentId).map((item) => item.positionId));
+  return snapshot.reference.positions.filter((item) => held.has(item.id));
+}
 /** Header line shared by every detail/history page: position · employee ID · department. */
 export const employeeMeta = (snapshot: Snapshot, employee: EmployeeReference, t: Translate = plainText) => [positionOf(snapshot, employee)?.title ?? t("No position yet"), employee.employeeId, departmentOf(snapshot, employee)?.name ?? ""];
 
@@ -113,6 +125,15 @@ export const latestScorecard = (snapshot: Snapshot, employeeId: string) => score
  * the first page. `rank` is 0 for the most urgent; rows of the same rank stay in name order.
  */
 export const byProgress = <T,>(rank: (row: T) => number, name: (row: T) => string) => (a: T, b: T) => rank(a) - rank(b) || name(a).localeCompare(name(b));
+/** "Last updated" order of the Sort filter: the latest saved change first, rows without one last, then by name. */
+export const byRecent = <T,>(changedAt: (row: T) => string | undefined, name: (row: T) => string) => (a: T, b: T) =>
+  (changedAt(b) ?? "").localeCompare(changedAt(a) ?? "") || name(a).localeCompare(name(b));
+/** When each employee last had one of these records saved, for lists with one row per employee. */
+export function lastSavedBy(...records: readonly (readonly { employeeId: string; createdAt: string }[])[]): Map<string, string> {
+  const latest = new Map<string, string>();
+  for (const list of records) for (const item of list) if ((latest.get(item.employeeId) ?? "") < item.createdAt) latest.set(item.employeeId, item.createdAt);
+  return latest;
+}
 /**
  * Just saved (13 Nov 2026, one rule for every list since 17 Nov): the row a page just saved comes first until the page
  * is left, also when the search, a filter or the history rule would leave it out, so a save never seems to vanish.
@@ -352,9 +373,6 @@ export function formatGap(score: number | null | undefined, definitionVersion?: 
 /** "4.10 / 5" for a V5.1 scorecard, "82.50 / 100" for V6: every scorecard shows the scale it was saved under. */
 export const formatScorecard = (scorecard: { overallScore: number | null; definitionVersion?: string | null }): string => formatScore(scorecard.overallScore, scaleMaxOf(scorecard.definitionVersion));
 
-/** Raw-score criteria from KPI Scorecard V3.1/V5.1 sheet "KPI Scoring Card"; shared by KPI and evaluation results. */
-export const SCORE_LABELS: Record<number, string> = { 1: msg("Very Poor"), 2: msg("Poor"), 3: msg("Fair"), 4: msg("Good"), 5: msg("Very Good") };
-
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
 
 // Dates follow WIB, not UTC: a form opened before 07:00 WIB must not default to yesterday.
@@ -368,3 +386,10 @@ export function includesText(haystack: string, needle: string) {
 /** What list search matches for an employee: name, Employee ID and position title (interview D4: find a user by name or position). */
 export const employeeSearchText = (snapshot: Snapshot, employee?: EmployeeReference) =>
   `${employee?.fullName ?? ""} ${employee?.employeeId ?? ""} ${positionOf(snapshot, employee)?.title ?? ""}`;
+
+/** The destination list narrowed to the rows a dashboard alert or reminder is about: `?alert=<key>&ids=<id,...>`, keeping the period it names. */
+export function alertHref(path: string, key: string, ids: readonly string[], period?: string) {
+  const query = new URLSearchParams({ alert: key, ids: ids.join(",") });
+  if (period) query.set("period", period);
+  return `${path}?${query}`;
+}

@@ -10,7 +10,8 @@ import { catalogFor, roleForPosition, type KpiCatalogSet } from "../../kpi/catal
 import { canFillDaily } from "../../shared/rules";
 import { msg, type Translate } from "../../shared/text";
 import { useD4 } from "../data/D4DataProvider";
-import { canWrite, developmentNeeds, needsTraining, thisMonth, today, visibleEmployees, type Snapshot } from "../data/selectors";
+import { alertHref, canWrite, developmentNeeds, needsTraining, thisMonth, today, visibleEmployees, type Snapshot } from "../data/selectors";
+import { useVisitedPages } from "./layout";
 import { translator, useLanguage } from "../i18n/LanguageProvider";
 
 // Web gabungan: sidebar & navbar D4 diganti shell bersama (components/AppShell.tsx + components/AppNavbar.tsx,
@@ -101,11 +102,12 @@ function trainingReminder(snapshot: Snapshot, t: Translate): Notification | null
   if (!waiting.length) return null;
   const people = new Set(waiting.map((need) => need.employeeId)).size;
   return { id: `need-training-${waiting.map((need) => need.needId).join(",")}`, title: t("{people} pegawai belum punya training", { people }),
-    text: t("{count} development requirement terbuka menunggu training.", { count: waiting.length }), href: "/development", action: t("Buat training") };
+    text: t("{count} development requirement terbuka menunggu training.", { count: waiting.length }), href: alertHref("/development", "requirement-no-training", waiting.map((need) => need.needId)), action: t("Buat training") };
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  useVisitedPages();
   const { snapshot, mode } = useD4();
   const { t } = useLanguage();
   useD4Notifications();

@@ -50,6 +50,7 @@ export const performance = {
   "Total = Σ (bobot × skor).": { en: "Total = Σ (weight × score)." },
   "Di bawah {under} Under Performance, {under}–{high} Average Performance, di atas {high} High Performance.": {
     en: "Below {under} Under Performance, {under}–{high} Average Performance, above {high} High Performance.",
+    id: "Di bawah {under} Kinerja Rendah, {under}–{high} Kinerja Rata-rata, di atas {high} Kinerja Tinggi.",
   },
   "Skala 1–5 (V3.1/V5.1) tidak punya kategori performa; kategori berlaku untuk scorecard 1–100 mulai V6.": {
     en: "The 1–5 scale (V3.1/V5.1) has no performance category; categories apply to 1–100 scorecards from V6.",
@@ -59,11 +60,10 @@ export const performance = {
     en: "Realisation text from the old Actual column, before Actual became the score.",
     id: "Teks realisasi dari kolom Aktual lama, sebelum Aktual menjadi skor.",
   },
-  "Realisation: {text}": { id: "Realisasi: {text}" },
   // Add Performance Review modal
-  "Core KPI posisi pegawai dari katalog {version} (nama bisa diubah, bobot dan target tetap), lalu Notes dan Reference, disimpan sekaligus dengan Save.": {
-    en: "The Core KPI of the employee's position from catalog {version} (names can be changed, weights and targets are fixed), then Notes and Reference, all saved at once with Save.",
-    id: "Core KPI posisi pegawai dari katalog {version} (nama bisa diubah, bobot dan target tetap), lalu Catatan dan Referensi, disimpan sekaligus dengan Simpan.",
+  "Core KPI posisi pegawai dari katalog {version} (nama bisa diubah, bobot dan target tetap), lalu Realisation, Evaluation & Recommendation, dan Reference, disimpan sekaligus dengan Save.": {
+    en: "The Core KPI of the employee's position from catalog {version} (names can be changed, weights and targets are fixed), then Realisation, Evaluation & Recommendation and Reference, all saved at once with Save.",
+    id: "Core KPI posisi pegawai dari katalog {version} (nama bisa diubah, bobot dan target tetap), lalu Realisasi, Evaluasi & Rekomendasi, dan Referensi, disimpan sekaligus dengan Simpan.",
   },
   "Posisi ini belum memiliki KPI di katalog {version}. Hubungi HR.": { en: "This position has no KPI in catalog {version} yet. Contact HR." },
   "Belum ada katalog KPI yang berlaku untuk periode ini. Hubungi HR.": { en: "No KPI catalog applies to this period yet. Contact HR." },
@@ -74,6 +74,10 @@ export const performance = {
     en: "Set to the account that saves, so the review is not recorded under someone else's name.",
   },
   "No KPI catalog for this period": { id: "Belum ada katalog KPI untuk periode ini" },
+  "Penilaian ulang tidak menimpa penilaian lama: setiap simpan menambah versi baru di periode yang sama, dan nilai yang dipakai adalah versi terbaru. Satu periode hanya bisa direvisi satu kali.": { en: "A reassessment does not overwrite the old one: each save adds a new version in the same period, and the latest version is the one used. A period can be revised once." },
+  "{count} versi, yang dipakai versi terbaru": { en: "{count} versions, the latest one is used" },
+  "1 versi": { en: "1 version" },
+  "Lihat entri hariannya di tab baru": { en: "See the daily entries in a new tab" },
   "Actual diisi dari rata-rata {count} entri Daily KPI pegawai ini ({period}), dibulatkan. Periksa dan ubah bila perlu sebelum menyimpan.": {
     en: "Actual is filled from the average of this employee's {count} Daily KPI entries ({period}), rounded. Check and change it if needed before saving.",
     id: "Aktual diisi dari rata-rata {count} entri Daily KPI pegawai ini ({period}), dibulatkan. Periksa dan ubah bila perlu sebelum menyimpan.",
@@ -84,8 +88,16 @@ export const performance = {
   },
   "Actual 1–{max}": { id: "Aktual 1–{max}" },
   "Actual {kpi}": { id: "Aktual {kpi}" },
-  "Comment {kpi}": { id: "Komentar {kpi}" },
-  "Comment: catatan realisasi": { en: "Comment: realisation notes", id: "Komentar: catatan realisasi" },
+  "Realisation": { id: "Realisasi" },
+  "Revise from Daily KPI": { id: "Revisi dari Daily KPI" },
+  "Difinalisasi HR": { en: "Finalized by HR" },
+  "Save revision": { id: "Simpan revisi" },
+  "Belum ada Daily KPI": { en: "No Daily KPI yet" },
+  "Revisi Performance Review disimpan dari Daily KPI.": { en: "Performance Review revision saved from Daily KPI." },
+  "Daily KPI periode ini memakai set KPI yang berbeda dari katalog periode ini, jadi tidak bisa difinalisasi.": { en: "This period's Daily KPI uses a different KPI set from the period's catalog, so it cannot be finalized." },
+  "Realisation {kpi}": { id: "Realisasi {kpi}" },
+  "Realisation: contoh Tercapai, invoice terbit < 24 jam": { en: "Realisation: e.g. Achieved, invoice issued < 24 hours", id: "Realisasi: contoh Tercapai, invoice terbit < 24 jam" },
+  "Evaluation & Recommendation": { id: "Evaluasi & Rekomendasi" },
   "Saved: {score}": { id: "Tersimpan: {score}" },
   "Total bobot 100%": { en: "Total weight 100%" },
   "Total bobot harus 100%": { en: "Total weight must be 100%" },
@@ -98,18 +110,18 @@ export const performance = {
   "Isi semua Actual untuk melihat total baru.": { en: "Fill in every Actual score to see the new total.", id: "Isi semua Aktual untuk melihat total baru." },
   "Definisi KPI D1 {code} · skala 1–{max}": { en: "D1 KPI definition {code} · scale 1–{max}" },
   "Katalog D4 {version}, posisi belum dipetakan D1 · skala 1–{max}": { en: "D4 catalog {version}, position not mapped by D1 yet · scale 1–{max}" },
-  "Actual diisi skor 1–5: {scale}. Skor terbobot = bobot × Actual; total = jumlah skor terbobot. Catatan realisasi ditulis di Comment. Tidak ada label tercapai/tidak tercapai.": {
-    en: "Actual takes a score of 1–5: {scale}. Weighted score = weight × Actual; total = sum of the weighted scores. Realisation notes go in Comment. There is no achieved/not achieved label.",
-    id: "Aktual diisi skor 1–5: {scale}. Skor terbobot = bobot × Aktual; total = jumlah skor terbobot. Catatan realisasi ditulis di Komentar. Tidak ada label tercapai/tidak tercapai.",
+  "Actual diisi skor 1–5: {scale}. Skor terbobot = bobot × Actual; total = jumlah skor terbobot. Realisasi tiap KPI ditulis di kolom Realisation. Tidak ada label tercapai/tidak tercapai.": {
+    en: "Actual takes a score of 1–5: {scale}. Weighted score = weight × Actual; total = sum of the weighted scores. Write the realisation of each KPI in Realisation. There is no achieved/not achieved label.",
+    id: "Aktual diisi skor 1–5: {scale}. Skor terbobot = bobot × Aktual; total = jumlah skor terbobot. Realisasi tiap KPI ditulis di kolom Realisasi. Tidak ada label tercapai/tidak tercapai.",
   },
-  "Actual diisi skor 1–100 dengan target {target}. Di bawah {under} = Under Performance, {under}–{high} = Average Performance, di atas {high} = High Performance. Skor terbobot = bobot × Actual; total = jumlah skor terbobot. Catatan realisasi ditulis di Comment.": {
-    en: "Actual takes a score of 1–100 with target {target}. Below {under} = Under Performance, {under}–{high} = Average Performance, above {high} = High Performance. Weighted score = weight × Actual; total = sum of the weighted scores. Realisation notes go in Comment.",
-    id: "Aktual diisi skor 1–100 dengan target {target}. Di bawah {under} = Under Performance, {under}–{high} = Average Performance, di atas {high} = High Performance. Skor terbobot = bobot × Aktual; total = jumlah skor terbobot. Catatan realisasi ditulis di Komentar.",
+  "Actual diisi skor 1–100 dengan target {target}. Di bawah {under} = Under Performance, {under}–{high} = Average Performance, di atas {high} = High Performance. Skor terbobot = bobot × Actual; total = jumlah skor terbobot. Realisasi tiap KPI ditulis di kolom Realisation.": {
+    en: "Actual takes a score of 1–100 with target {target}. Below {under} = Under Performance, {under}–{high} = Average Performance, above {high} = High Performance. Weighted score = weight × Actual; total = sum of the weighted scores. Write the realisation of each KPI in Realisation.",
+    id: "Aktual diisi skor 1–100 dengan target {target}. Di bawah {under} = Kinerja Rendah, {under}–{high} = Kinerja Rata-rata, di atas {high} = Kinerja Tinggi. Skor terbobot = bobot × Aktual; total = jumlah skor terbobot. Realisasi tiap KPI ditulis di kolom Realisasi.",
   },
-  "Kekuatan, hal yang perlu diperbaiki, dan rekomendasi pelatihan. Bisa menjadi dasar Development Requirement.": {
-    en: "Strengths, points to improve and training recommendations. Can be the basis of a Development Requirement.",
+  "Hasil evaluasi, area perbaikan, dan rencana pelatihan. Bisa menjadi dasar Development Requirement.": {
+    en: "Evaluation result, areas to improve and the training plan. Can be the basis of a Development Requirement.",
   },
-  "Kekuatan, hal yang perlu diperbaiki, dan rekomendasi pelatihan.": { en: "Strengths, points to improve and training recommendations." },
+  "Hasil evaluasi, area perbaikan, dan rencana pelatihan.": { en: "Evaluation result, areas to improve and the training plan." },
   "Nomor dokumen, tautan laporan, atau lokasi dokumen pencapaian KPI.": { en: "Document number, report link, or where the KPI achievement document is kept." },
   // Validation built in the client
   "Lengkapi employee sebelum menyimpan.": { en: "Choose an employee before saving.", id: "Lengkapi pegawai sebelum menyimpan." },
@@ -140,10 +152,10 @@ export const performance = {
   "Centang untuk menyimpan sebagai revisi, atau pilih periode lain.": { en: "Tick to save it as a revision, or choose another period." },
   "Performance Review tersimpan.": { en: "Performance Review saved." },
   // Finalize from Daily KPI
-  "Skor {period} dikompilasi dari {count} entri Daily KPI {name}. Skor tidak diubah di sini; tambahkan Notes dan Reference lalu simpan.": {
-    en: "The {period} scores are compiled from {count} Daily KPI entries of {name}. Scores are not changed here; add Notes and Reference, then save.",
-    id: "Skor {period} dikompilasi dari {count} entri Daily KPI {name}. Skor tidak diubah di sini; tambahkan Catatan dan Referensi lalu simpan.",
-    enOne: "The {period} scores are compiled from {count} Daily KPI entry of {name}. Scores are not changed here; add Notes and Reference, then save.",
+  "Skor {period} dikompilasi dari {count} entri Daily KPI {name}. Skor tidak diubah di sini; isi Realisation per KPI, Evaluation & Recommendation, dan Reference lalu simpan.": {
+    en: "The {period} scores are compiled from {count} Daily KPI entries of {name}. Scores are not changed here; fill in the Realisation per KPI, Evaluation & Recommendation and Reference, then save.",
+    id: "Skor {period} dikompilasi dari {count} entri Daily KPI {name}. Skor tidak diubah di sini; isi Realisasi per KPI, Evaluasi & Rekomendasi, dan Referensi lalu simpan.",
+    enOne: "The {period} scores are compiled from {count} Daily KPI entry of {name}. Scores are not changed here; fill in the Realisation per KPI, Evaluation & Recommendation and Reference, then save.",
   },
   "Finalize": { id: "Finalisasi" },
   "Days compiled": { id: "Hari dikompilasi" },

@@ -4,26 +4,30 @@ import Link from "next/link";
 import { AlertTriangle, ArrowUpRight, Eye, Target } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { followUpOf } from "../../../shared/rules";
-import type { D4LiveSnapshot, KpiAssessment } from "../../../supabase/types";
+import type { D4LiveSnapshot, KpiAssessment, KpiDailyEntry } from "../../../supabase/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { catalogFor, KPI_TARGET, type KpiCatalog } from "../../../kpi/catalog";
-import { byProgress, canAssess, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScore, formatScorecard, includesText, listScore, pendingCompilation, positionOf, scorecardsOf, thisMonth, trainingHistory, trainings, trainingsOf, visibleEmployees } from "../../data/selectors";
+import { byProgress, byRecent, canAssess, canFinalize, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScore, formatScorecard, includesText, lastSavedBy, listScore, pendingCompilation, positionOf, positionsIn, scorecardsOf, trainingHistory, trainings, trainingsOf, visibleEmployees } from "../../data/selectors";
 import { DataTable, PersonCell } from "../../ui/DataTable";
-import { FilterBar, FormModal, PeriodFilter, SearchInput, SelectFilter } from "../../ui/forms";
+import { FilterBar, FormModal, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
-import { Button, Card, Notice, SavedNotice, slug, statusLabel, StatusBadge } from "../../ui/primitives";
+import { Button, Card, ClampedText, Notice, SavedNotice, slug, statusLabel, StatusBadge } from "../../ui/primitives";
 import { LineComment, targetLabel, weighted } from "../kpi/KpiFormModal";
-import type { DailyCompilation } from "../../../kpi/daily";
+import { dailyEntriesOf, type DailyCompilation } from "../../../kpi/daily";
 import { HIGH_ABOVE, performanceBand, scaleMaxOf, scoreText, UNDER_BELOW } from "../../../kpi/scale";
-import { averageScores, BANDS, COMPETENCY_ORDER, competencySlices, dashboardAlerts, defaultPeriod, employeeHistory, gapRanking, matchesDashboardFilters, openNeedCount, performanceSlices, profilePeriod, reviewCounts, trainingsInProgress, validScorecard, withoutKpiRole, type AssignTarget, type DashboardAlert, type Slice } from "./summary";
-import { DASHBOARD_TABLE_ID, SummaryTiles, type SummaryRow } from "./SummaryTiles";
+import { averageScores, BANDS, COMPETENCY_ORDER, competencySlices, dashboardAlerts, defaultPeriod, employeeHistory, gapRanking, matchesDashboardFilters, needsWithoutTrainingOf, openNeedCount, performanceSlices, profilePeriod, reviewCounts, trainingsInProgress, validScorecard, withoutKpiRole, type AlertTarget, type DashboardAlert, type Slice } from "./summary";
+import { SummaryTiles, type SummaryRow } from "./SummaryTiles";
 import { DevelopmentFormModal } from "../development/DevelopmentModals";
+import { FinalizeDailyModal } from "../kpi/FinalizeDailyModal";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { useUrlFilters } from "./url-filters";
 
 /** `notPassed`: the latest training is Completed but Not Passed, "awaiting" until HR records a follow-up (K2). */
-type Row = SummaryRow & { training?: string; notPassed?: "awaiting" | "followed" };
+type Row = SummaryRow & { openNeeds: number; training?: string; notPassed?: "awaiting" | "followed"; base?: Row };
+
+/** A Daily KPI entry read as a scorecard, so the per-day view reuses the category, average and filter rules. */
+const dayRecord = (entry: KpiDailyEntry): KpiAssessment => ({ ...entry, status: "completed", evaluationDate: entry.entryDate, evaluatorName: "", generalNotes: "", evidenceReference: null, actor: "" });
 
 /** One period per employee: the selected period, else the latest started scorecard, else the latest started evaluation (FR-06.1). */
 function periodData(snapshot: D4LiveSnapshot, employeeId: string, period: string) {
@@ -49,11 +53,19 @@ function PeopleDashboard() {
   const snapshot = useSnapshot();
   const { catalog: catalogSet } = useD4();
   const { t, language } = useLanguage();
-  const { values: { q: search, position, department, period, band, competency, training }, set, reset } = useUrlFilters(["q", "position", "department", "period", "band", "competency", "training"]);
+  // `tile` is the open summary dialog: in the URL, so Back from a page opened in it shows the dialog again (30 Nov 2026).
+  const { values: { q: search, position, department, period, band, competency, training, tile, sort, view, day: dayParam }, set, reset } = useUrlFilters(["q", "position", "department", "period", "band", "competency", "training", "tile", "sort", "view", "day"]);
+  // "Last updated" on this page: the latest record of any kind saved for the employee, as every column reads one.
+  const changed = useMemo(() => lastSavedBy(snapshot.kpiAssessments ?? [], snapshot.performance, snapshot.kpiDaily ?? [], snapshot.trainingVersions, snapshot.developmentVersions, snapshot.competency), [snapshot]);
   const periods = useMemo(() => [...new Set([...(snapshot.kpiAssessments ?? []), ...snapshot.performance, ...(snapshot.kpiDaily ?? [])].map((item) => item.period))].sort().reverse(), [snapshot]);
   const shown = period || defaultPeriod(periods);
   const catalog = useMemo(() => catalogSet && shown ? catalogFor(catalogSet, shown) : null, [catalogSet, shown]);
   const listScale = scaleMaxOf(catalog?.version);
+  // Mas Bram (1 Dec 2026): Performance Review figures per period (finalized) or per day (that day's Daily KPI). The day
+  // list holds only dates with entries in the period, newest first, so a chosen day is never empty by construction.
+  const daily = view === "daily";
+  const dayOptions = useMemo(() => [...new Set((snapshot.kpiDaily ?? []).filter((entry) => entry.period === shown).map((entry) => entry.entryDate))].sort().reverse(), [snapshot, shown]);
+  const day = daily ? (dayOptions.includes(dayParam) ? dayParam : dayOptions[0] ?? "") : "";
 
   const rows = useMemo<Row[]>(() => visibleEmployees(snapshot).map((employee) => {
     // Every row shows the same period: the chosen one, else the latest period that has started (bug 20).
@@ -66,42 +78,53 @@ function PeopleDashboard() {
       compiled: data.period ? pendingCompilation(snapshot, employee.id, data.period) : null,
       gap: currentCompetencyStatus(snapshot, employee),
       openNeeds: openNeedCount(snapshot, employee.id),
+      needTraining: needsWithoutTrainingOf(snapshot, employee.id).length,
       training: latest?.status,
       notPassed: latest?.status === "Completed" && latest.result === "Not Passed" ? (followUpOf(trainingHistory(snapshot, latest.trainingId)) ? "followed" as const : "awaiting" as const) : undefined,
       trainingInProgress: trainingsInProgress(snapshot, employee.id).length > 0,
     };
+  }).map((row): Row => {
+    if (!daily) return row;
+    const entry = day ? dailyEntriesOf(snapshot.kpiDaily ?? [], row.employee.id, shown).find((item) => item.entryDate === day) : undefined;
+    return { ...row, base: row, scorecard: entry && dayRecord(entry), compiled: null };
   }).filter((row) => includesText(employeeSearchText(snapshot, row.employee), search) && (!position || row.employee.positionId === position) && (!department || row.employee.departmentId === department)
     && matchesDashboardFilters(row, { band, competency, training }))
     // Compiled (waiting for HR) first, then without a Performance Review for the period, then reviewed.
-    .sort(byProgress((row) => row.compiled ? 0 : row.scorecard ? 2 : 1, (row) => row.employee.fullName)), [snapshot, search, position, department, shown, band, competency, training]);
+    .sort(sort === "updated" ? byRecent((row) => changed.get(row.employee.id), (row) => row.employee.fullName) : byProgress((row) => row.compiled ? 0 : row.scorecard ? 2 : 1, (row) => row.employee.fullName)), [snapshot, search, position, department, shown, band, competency, training, sort, changed, daily, day]);
 
   const noKpi = withoutKpiRole(snapshot, rows, catalog);
+  // A position outside the newly chosen department would leave the list empty with nothing in the Position box to say why.
+  const pickDepartment = (value: string) => { set("department")(value); if (position && !positionsIn(snapshot, value).some((item) => item.id === position)) set("position")(""); };
   const profileHref = (row: Row) => `/dashboard/employee/${row.employee.id}${row.period ? `?period=${row.period}` : ""}`;
 
   return <>
     <PageHeader title="People Dashboard" subtitle={t("KPI, performance, gap kompetensi, development, dan training per pegawai untuk periode yang sama.")} />
     {/* The dashboard always shows one period, so there is no "All" choice (decision 13 Nov 2026); it starts on the latest one that has started. */}
-    <FilterBar canReset={Boolean(search || position || department || period || band || competency || training)} onReset={reset}
+    <FilterBar canReset={Boolean(search || position || department || period || band || competency || training || sort || view || dayParam)} onReset={reset}
       search={<SearchInput value={search} onChange={set("q")} placeholder={t("Search name or position")} />}
       period={<PeriodFilter label={t("Period")} testId="latest-period" emptyOption={false} value={shown} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={set("department")} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={pickDepartment} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Performance view")} testId="performance-view" emptyOption={false} value={daily ? "daily" : "period"} onChange={(value) => set("view")(value === "daily" ? value : "")}
+        options={[{ value: "period", label: t("Per period") }, { value: "daily", label: t("Per day (Daily KPI)") }]} />}
+      {daily && <SelectFilter label={t("Date")} testId="performance-day" emptyOption={false} value={day} onChange={set("day")} options={dayOptions.map((item) => ({ value: item, label: formatDate(item, language) }))} />}
       {/* FR-D4-004 B: performance category (1–100 scorecards only); the Katalon id keeps the old "categories" name. */}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Performance")} testId="all-categories" value={band} onChange={set("band")} options={BANDS.map((item) => ({ value: item, label: t(item) }))} />}
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={set("position")} options={snapshot.reference.positions.map((item) => ({ value: item.id, label: item.title }))} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={set("position")} options={positionsIn(snapshot, department).map((item) => ({ value: item.id, label: item.title }))} />}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Competency status")} testId="all-competency-status" value={competency} onChange={set("competency")} options={COMPETENCY_ORDER.map((item) => ({ value: item, label: t(item) }))} />}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Training status")} testId="all-training-status" value={training} onChange={set("training")} options={["Planned", "In Progress", "Completed", "Cancelled"].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />}
+      {snapshot.role !== "EMPLOYEE" && <SortFilter value={sort} onChange={set("sort")} />}
     </FilterBar>
-    <SummaryTiles snapshot={snapshot} rows={rows} period={shown} noKpi={noKpi} />
+    {daily && !dayOptions.length && <Notice>{t("Belum ada Daily KPI pada periode ini, jadi tampilan per hari masih kosong. Pilih periode lain atau tampilan per periode.")}</Notice>}
+    {/* The tiles count the period (finalized reviews, training), whichever view the table shows. */}
+    <SummaryTiles snapshot={snapshot} rows={rows.map((row) => row.base ?? row)} period={shown} noKpi={noKpi} open={tile} onOpen={set("tile")} />
     {snapshot.role !== "EMPLOYEE" && rows.length > 0 && <>
       <div className="grid gap-6 xl:grid-cols-3">
-        <PerformanceCard rows={rows} catalog={catalog} noKpi={noKpi.length} />
+        <PerformanceCard rows={rows} catalog={catalog} noKpi={noKpi.length} daily={daily} />
         <CompetencyCard rows={rows} />
         <GapRankingCard snapshot={snapshot} rows={rows} />
       </div>
-      <AlertsCard snapshot={snapshot} rows={rows} period={shown} />
+      <AlertsCard snapshot={snapshot} rows={rows.map((row) => row.base ?? row)} period={shown} />
     </>}
-    {/* The Employees tile jumps here; the margin keeps the table header clear of the sticky top bar. */}
-    <div id={DASHBOARD_TABLE_ID} tabIndex={-1} className="scroll-mt-20 outline-none">
     <DataTable<Row> rows={rows} noun="employees" rowKey={(row) => row.employee.id}
       emptyTitle={t("Tidak ada pegawai yang cocok")} emptyText={snapshot.role === "EMPLOYEE" ? t("Ubah kata kunci atau periode, lalu coba lagi.") : t("Ubah kata kunci, filter, atau periode, lalu coba lagi.")}
       columns={[
@@ -109,19 +132,18 @@ function PeopleDashboard() {
         // Position and department share one column so the nine summary columns fit at 1440px.
         { key: "position", header: t("Position / Department"), wrap: true, secondary: true, cell: (row) => <><span className="block">{row.position}</span><span className="block text-xs text-ink-3">{departmentOf(snapshot, row.employee)?.name ?? "—"}</span></> },
         // No Period column: every row shows the period chosen in the filter, which the filter bar already says (24 Nov 2026).
-        { key: "kpi", header: `Total KPI (/${listScale})`, className: "tabular-nums", cell: (row) => <ScoreCell scorecard={row.scorecard} compiled={row.compiled} listScale={listScale} /> },
+        { key: "kpi", header: daily ? `Daily KPI (/${listScale})` : `Total KPI (/${listScale})`, className: "tabular-nums", cell: (row) => <ScoreCell scorecard={row.scorecard} compiled={row.compiled} listScale={listScale} /> },
         { key: "gap", header: t("Competency"), cell: (row) => <StatusBadge status={row.gap} /> },
         { key: "needs", header: t("Open dev."), className: "tabular-nums", secondary: true, cell: (row) => row.openNeeds || "—" },
         // Wraps so "Completed, awaiting follow-up" takes two lines; on one line the table scrolled sideways at 1024 and 768 px.
-        { key: "training", header: t("Training"), wrap: true, cell: (row) => row.notPassed ? <><span data-testid="training-not-passed" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-warning-bg px-2.5 py-1 text-[11px] font-semibold leading-none text-warning"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />Not Passed</span>
+        { key: "training", header: t("Training"), wrap: true, cell: (row) => row.notPassed ? <><span data-testid="training-not-passed" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-warning-bg px-2.5 py-1 text-[11px] font-semibold leading-none text-warning"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{t("Not Passed")}</span>
           {/* The stored status stays visible, since the training status filter matches on it. */}
-          <span className="mt-1 block text-xs text-ink-3">{row.notPassed === "awaiting" ? t("Completed, awaiting follow-up") : "Completed"}</span></> : row.training ? <StatusBadge status={row.training} /> : "—" },
+          <span className="mt-1 block text-xs text-ink-3">{row.notPassed === "awaiting" ? t("Completed, awaiting follow-up") : t("Completed")}</span></> : row.training ? <StatusBadge status={row.training} /> : "—" },
       ]}
       actions={(row) => <RowActionMenu label={t("Actions for {name}", { name: row.employee.fullName })} actions={[
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: profileHref(row) },
-        { label: t("View Performance Review"), testId: "view-penilaian", icon: <Target />, href: row.scorecard ? `/performance/scorecard/${row.scorecard.id}` : `/performance/history/${row.employee.id}` },
+        { label: daily ? t("View Daily KPI") : t("View Performance Review"), testId: "view-penilaian", icon: <Target />, href: daily ? `/daily-kpi/${row.employee.id}?period=${shown}` : row.scorecard ? `/performance/scorecard/${row.scorecard.id}` : `/performance/history/${row.employee.id}` },
       ]} />} />
-    </div>
   </>;
 }
 
@@ -176,7 +198,7 @@ function Donut({ name, slices, colors, center, centerLabel }: { name: string; sl
 }
 
 /** Under / Average / High from the total of the Core KPI, for the period listed (Interview D4, 14 Oct 2026). */
-function PerformanceCard({ rows, catalog, noKpi }: { rows: readonly Row[]; catalog: KpiCatalog | null; noKpi: number }) {
+function PerformanceCard({ rows, catalog, noKpi, daily }: { rows: readonly Row[]; catalog: KpiCatalog | null; noKpi: number; daily?: boolean }) {
   const { slices, rated, total } = performanceSlices(rows);
   const averages = averageScores(rows);
   const { missing, unscored } = reviewCounts(rows);
@@ -191,6 +213,8 @@ function PerformanceCard({ rows, catalog, noKpi }: { rows: readonly Row[]; catal
     {noKpiNote}
     <p className="mt-4 text-xs leading-5 text-ink-3">{`${t("Total Core KPI: di bawah {under} Under, {under}–{high} Average, di atas {high} High.", { under: UNDER_BELOW, high: HIGH_ABOVE })}${total > rated ? ` ${t("{count} pegawai belum punya kategori.", { count: total - rated })}` : ""}`}</p>
   </Card>;
+  // Per day the rows hold that day's Daily KPI, so the period wording below ("no Performance Review") would be wrong.
+  if (daily) return <Card title={t("Performance")} testId="performance-pie"><p data-testid="kpi-daily-empty" className="text-sm text-ink-3">{t("Belum ada Daily KPI berskala 1–100 pada tanggal ini.")}</p></Card>;
   // No 1–100 scorecard yet: an empty donut says nothing, so show the period's average Total KPI instead.
   return <Card title={t("Performance")} testId="performance-pie">
     {missing < total ? <div data-testid="kpi-average">
@@ -235,51 +259,91 @@ function GapRankingCard({ snapshot, rows }: { snapshot: D4LiveSnapshot; rows: re
   </Card>;
 }
 
+type AlertForm = { kind: "assign" | "finalize"; target: AlertTarget };
+
+const ALERT_PAGES: Record<string, string> = { performance: "Performance Review", "daily-kpi": "Daily KPI", competency: "Competency Gap", training: "Training Tracking" };
+// Text links as on the group site: a 40 px button made the names row twice as tall and pushed the names away from the
+// count above them (user request, 30 Nov 2026).
+const ALERT_LINK = "rounded text-sm font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500";
+
+/**
+ * Alerts that ask HR or a manager to act (29 Nov 2026), laid out as on the group site andima-hrms-pi (user request,
+ * 30 Nov 2026): the title, one sentence with the count, the first names right under it, and text links. HR and managers
+ * get Assign training or Finalize, which opens its form here for one person, or for several a list of the people with
+ * the button for each. Everyone gets Open at the top right: the page of the one person, or the list showing only the
+ * alert's rows. A row about the user themself only links, and says why.
+ */
 function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows: readonly Row[]; period: string }) {
-  const { catalog: catalogSet } = useD4();
   const { t } = useLanguage();
-  const alerts = dashboardAlerts(snapshot, rows, catalogSet && catalogFor(catalogSet, thisMonth()), period, undefined, t);
+  const alerts = dashboardAlerts(snapshot, rows, period, undefined, t);
   const writer = canWrite(snapshot);
-  const [assignFor, setAssignFor] = useState<AssignTarget | null>(null);
-  const [savedNeed, setSavedNeed] = useState<{ needId: string; name: string } | null>(null);
+  const [form, setForm] = useState<AlertForm | null>(null);
+  const [saved, setSaved] = useState<{ text: string; href: string } | null>(null);
   const [peopleFor, setPeopleFor] = useState<DashboardAlert | null>(null);
+  const start = (alert: DashboardAlert, target: AlertTarget) => { setPeopleFor(null); setForm({ kind: alert.kind as AlertForm["kind"], target }); };
+  // Finalizing is HR's alone (Mas Bram, 1 Dec 2026); assigning training stays with HR and managers.
+  const canAct = (alert: DashboardAlert) => (target: AlertTarget) => alert.kind === "finalize" ? canFinalize(snapshot, target.employeeId) : writer && canAssess(snapshot, target.employeeId);
+  const compiled = form?.kind === "finalize" && form.target.period ? pendingCompilation(snapshot, form.target.employeeId, form.target.period) : null;
+  // A writer's own row only links (assertNotSelf), so the row says why instead of leaving a lone Open link.
+  const ownNote = (target: AlertTarget) => writer && target.employeeId === snapshot.actorEmployeeId
+    ? <span data-testid="alert-own-row" className="block text-xs text-ink-3">{t("Data Anda sendiri: ditindaklanjuti HR atau manager lain.")}</span> : null;
   return <Card title={t("Alerts")} testId="dashboard-alerts">
-    {savedNeed && <div className="mb-3"><SavedNotice text={t("Development requirement untuk {name} tersimpan.", { name: savedNeed.name })} href={`/development/${savedNeed.needId}`} /></div>}
+    {saved && <div className="mb-3"><SavedNotice text={saved.text} href={saved.href} /></div>}
+    {/* One list with a line between every two alerts, as before 29 Nov: two headed groups left the last follow-up and the
+        Daily KPI heading without one (team feedback, 30 Nov 2026). dashboardAlerts already puts the Daily KPI alerts last. */}
     {alerts.length ? <ul className="divide-y divide-line">
       {alerts.map((alert) => {
-        // W9: nobody assigns training to themselves, so the actor's own row gets no chip.
-        const assign = writer ? alert.assign?.filter((item) => canAssess(snapshot, item.employeeId)) : undefined;
+        const one = alert.targets.length === 1 ? alert.targets[0] : null;
         return <li key={alert.key} data-testid={`alert-${alert.key}`} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">{alert.title}{alert.label && <span data-testid={`alert-label-${alert.key}`} className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning">{alert.label}</span>}</p>
-          <p className="mt-0.5 text-sm text-ink-2"><span className="font-semibold tabular-nums">{alert.count}</span> {alert.detail}{writer && alert.action ? ` ${alert.action}` : ""}</p>
-          {/* Q16: each Under Performance employee can be assigned training straight from here. */}
-          {assign?.length ? <ul className="mt-2 flex flex-wrap gap-2">{assign.map((item) => <li key={item.employeeId} className="min-w-0 max-w-full">
-            <button type="button" data-testid={`btn-assign-training-${item.employeeId}`} onClick={() => setAssignFor(item)}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs hover:border-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/15">
-              <span className="truncate text-ink-2">{item.name}</span><span className="shrink-0 font-semibold text-primary-600">{t("Assign training")}</span>
-            </button>
-          </li>)}</ul>
-            : <div className="mt-1 text-xs text-ink-3"><p className="truncate">{alert.people.slice(0, 3).join(", ")}</p>
-              {/* Pak Emanuel, 17 Nov 2026: who an alert is about must be readable on the dashboard itself, not only after Open. */}
-              {alert.people.length > 3 && <button type="button" data-testid={`btn-alert-people-${alert.key}`} onClick={() => setPeopleFor(alert)}
-                className="mt-0.5 rounded font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">
-                {t("Lihat semua {count} pegawai", { count: alert.people.length })}</button>}</div>}
-        </div>
-        <SourceLink href={alert.href}>{t("Buka")}</SourceLink>
-      </li>;
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+          <div className="min-w-0 flex-1">
+            {/* Open goes in the title row, top right as in the photo the user sent (30 Nov 2026), which also puts it before
+                the follow-up below in the tab order. */}
+            <div className="flex items-start justify-between gap-3">
+              <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-ink">{alert.title}{alert.label && <span data-testid={`alert-label-${alert.key}`} className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning">{alert.label}</span>}</p>
+              <AlertLink href={alert.href} testId={one ? `link-alert-${alert.key}-${one.employeeId}` : `link-alert-${alert.key}`} />
+            </div>
+            <p className="mt-0.5 text-sm text-ink-2"><span className="font-semibold tabular-nums">{alert.count}</span> {alert.detail}</p>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+              {/* Pak Emanuel, 17 Nov 2026: who an alert is about must be readable on the dashboard itself. */}
+              <div className="min-w-0"><p className="text-xs text-ink-3">{alert.people.slice(0, 3).join(", ")}{alert.people.length > 3 && ` ${t("dan {count} lainnya", { count: alert.people.length - 3 })}`}</p>
+                {one && ownNote(one)}</div>
+              {alert.button && (one ? canAct(alert)(one) : alert.targets.some(canAct(alert))) && <button type="button" data-testid={one ? `btn-alert-${alert.key}-${one.employeeId}` : `btn-alert-people-${alert.key}`}
+                onClick={() => one ? start(alert, one) : setPeopleFor(alert)} className={`${ALERT_LINK} ml-auto`}>{alert.button}</button>}
+            </div>
+          </div>
+        </li>;
       })}
-    </ul> : <p className="text-sm text-ink-3">{t("Tidak ada alert untuk daftar ini.")}</p>}
-    {peopleFor && <FormModal title={peopleFor.title} description={`${peopleFor.count} ${peopleFor.detail}`} onClose={() => setPeopleFor(null)}
+    </ul> : <p data-testid="alerts-empty" className="text-sm text-ink-3">{t("Tidak ada alert untuk daftar ini.")}</p>}
+    {peopleFor && <FormModal title={peopleFor.title} description={[`${peopleFor.count} ${peopleFor.detail}`, writer && peopleFor.action].filter(Boolean).join(" ")} onClose={() => setPeopleFor(null)}
       footer={<Button data-testid="btn-close-alert-people" onClick={() => setPeopleFor(null)}>{t("Close")}</Button>}>
-      <ul data-testid="alert-people" className="divide-y divide-line">{peopleFor.people.map((name) => <li key={name} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-        <span className="min-w-0 truncate text-sm text-ink">{name}</span>
-        <SourceLink href={withQuery(peopleFor.href, name)}>{t("Buka")}</SourceLink>
+      <ul data-testid="alert-people" className="divide-y divide-line">{peopleFor.targets.map((target) => <li key={target.href} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
+        <span className="min-w-0"><span className="block truncate text-sm text-ink">{target.name}</span>{ownNote(target)}</span>
+        <AlertActions alert={peopleFor} target={target} canAct={canAct(peopleFor)(target)} onStart={start} />
       </li>)}</ul>
     </FormModal>}
-    {assignFor && <DevelopmentFormModal employeeId={assignFor.employeeId} sourceType="performance_context" sourceRef={assignFor.scorecardId} onClose={() => setAssignFor(null)} onSaved={(needId) => setSavedNeed({ needId, name: assignFor.name })} />}
+    {form?.kind === "assign" && form.target.scorecardId && <DevelopmentFormModal employeeId={form.target.employeeId} sourceType="performance_context" sourceRef={form.target.scorecardId} onClose={() => setForm(null)}
+      onSaved={(needId) => setSaved({ text: t("Development requirement untuk {name} tersimpan.", { name: form.target.name }), href: `/development/${needId}` })} />}
+    {form?.kind === "finalize" && compiled && form.target.period && <FinalizeDailyModal employeeId={form.target.employeeId} period={form.target.period} compiled={compiled} onClose={() => setForm(null)}
+      onSaved={(id) => setSaved({ text: t("Performance Review {name} tersimpan dari Daily KPI.", { name: form.target.name }), href: `/performance/scorecard/${id}` })} />}
   </Card>;
+}
+
+/** One person's follow-up, for HR and managers when it is done on the dashboard, and the Open link to their page. */
+function AlertActions({ alert, target, canAct, onStart }: { alert: DashboardAlert; target: AlertTarget; canAct: boolean; onStart: (alert: DashboardAlert, target: AlertTarget) => void }) {
+  const id = `${alert.key}-${target.employeeId}`;
+  return <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+    {canAct && alert.button && <button type="button" data-testid={`btn-alert-${id}`} onClick={() => onStart(alert, target)} className={ALERT_LINK}>{alert.button}</button>}
+    <AlertLink href={target.href} testId={`link-alert-${id}`} />
+  </span>;
+}
+
+/** A bare "Open", as in the user's photo (30 Nov 2026): at 320 px "Open Performance Review" took 200 of the title row's
+ *  210 px. The page name stays in the accessible name, so a screen reader's list of links does not repeat "Open". */
+function AlertLink({ href, testId }: { href: string; testId: string }) {
+  const { t } = useLanguage();
+  return <Link href={href} data-testid={testId} aria-label={t("Buka {page}", { page: ALERT_PAGES[href.split(/[/?]/)[1]] ?? "" })}
+    className={`${ALERT_LINK} inline-flex shrink-0 items-center gap-1 whitespace-nowrap`}>{t("Buka")}<ArrowUpRight aria-hidden="true" className="size-4 shrink-0" /></Link>;
 }
 
 function ScoreCell({ scorecard, compiled, listScale }: { scorecard?: KpiAssessment; compiled?: DailyCompilation | null; listScale: number }) {
@@ -289,14 +353,6 @@ function ScoreCell({ scorecard, compiled, listScale }: { scorecard?: KpiAssessme
   if (!validScorecard(scorecard)) return <span className="text-xs font-semibold text-danger">{t("Invalid data")}</span>;
   const band = performanceBand(scorecard.overallScore, scorecard.definitionVersion);
   return <span className="font-semibold text-ink">{listScore(scorecard.overallScore, scorecard.definitionVersion, listScale)}{band && <span className="mt-1 block"><StatusBadge status={band} /></span>}</span>;
-}
-
-/** The alert's list narrowed to one person (`?q=<name>`), keeping its period. */
-function withQuery(href: string, name: string) {
-  const [path, query = ""] = href.split("?");
-  const params = new URLSearchParams(query);
-  params.set("q", name);
-  return `${path}?${params}`;
 }
 
 function SourceLink({ href, children }: { href: string; children?: ReactNode }) {
@@ -338,8 +394,8 @@ export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = fals
       {/* An employee's compiled score comes from their own Daily KPI; the performance history has no entry for it yet (K10). */}
       <Card title="Performance Review" className="xl:col-span-2" actions={<SourceLink href={scorecard ? `/performance/scorecard/${scorecard.id}` : compiled && self ? "/daily-kpi" : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />} padded={false}>
         {scorecard ? <div className="overflow-x-auto"><table data-testid="dashboard-kpi-table" className="w-full min-w-[480px] text-left text-sm">
-          <thead className="bg-app text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3"><tr><th className="py-2.5 pl-5 pr-2.5">Core KPI</th><th className="px-2.5 py-2.5">{t("Weight")}</th><th className="px-2.5 py-2.5">{t("Target")}</th><th className="px-2.5 py-2.5">{t("Actual")}</th><th className="px-2.5 py-2.5 text-right">{t("Weighted")}</th><th className="py-2.5 pl-2.5 pr-5">{t("Comment")}</th></tr></thead>
-          <tbody>{scorecard.lines.map((line) => <tr key={line.indicator_order} data-testid={`kpi-line-${line.indicator_order}`} className="border-t border-line"><td className="py-2.5 pl-5 pr-2.5 font-semibold">{line.kpi_name}</td><td className="px-2.5 py-2.5 tabular-nums">{line.weight_percent}%</td><td className="px-2.5 py-2.5">{targetLabel(line.target, scorecard.definitionVersion)}</td><td className="px-2.5 py-2.5 tabular-nums">{line.raw_score ?? "—"}</td><td className="px-2.5 py-2.5 text-right tabular-nums">{scoreText(weighted(line, scaleMaxOf(scorecard.definitionVersion)))}</td><td data-testid={`dashboard-kpi-comment-${line.indicator_order}`} className="py-2.5 pl-2.5 pr-5 text-ink-2"><LineComment line={line} /></td></tr>)}</tbody>
+          <thead className="bg-app text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3"><tr><th className="py-2.5 pl-5 pr-2.5">Core KPI</th><th className="px-2.5 py-2.5">{t("Weight")}</th><th className="px-2.5 py-2.5">{t("Target")}</th><th className="px-2.5 py-2.5">{t("Actual")}</th><th className="px-2.5 py-2.5 text-right">{t("Weighted")}</th><th className="py-2.5 pl-2.5 pr-5">{t("Realisation")}</th></tr></thead>
+          <tbody>{scorecard.lines.map((line) => <tr key={line.indicator_order} data-testid={`kpi-line-${line.indicator_order}`} className="border-t border-line"><td className="py-2.5 pl-5 pr-2.5 font-semibold">{line.kpi_name}</td><td className="px-2.5 py-2.5 tabular-nums">{line.weight_percent}%</td><td className="px-2.5 py-2.5">{targetLabel(line.target, scorecard.definitionVersion)}</td><td className="px-2.5 py-2.5 tabular-nums">{line.raw_score ?? "—"}</td><td className="px-2.5 py-2.5 text-right tabular-nums">{scoreText(weighted(line, scaleMaxOf(scorecard.definitionVersion)))}</td><td data-testid={`dashboard-kpi-comment-${line.indicator_order}`} className="min-w-[160px] py-2.5 pl-2.5 pr-5 text-ink-2"><ClampedText lines={2}><LineComment line={line} /></ClampedText></td></tr>)}</tbody>
           <tfoot className="border-t border-line bg-app"><tr><td colSpan={4} className="py-2.5 pl-5 pr-2.5 font-semibold">{t("Total")} ({formatPeriod(scorecard.period, language)})</td><td className="whitespace-nowrap px-2.5 py-2.5 text-right font-display font-semibold tabular-nums">{formatScorecard(scorecard)}<span data-testid="dashboard-kpi-gap" className="block font-sans text-xs font-normal text-ink-3">{target(scorecard.definitionVersion)}Gap {formatGap(scorecard.overallScore, scorecard.definitionVersion, t)}</span></td><td /></tr></tfoot>
         </table></div> : compiled ? <div data-testid="dashboard-kpi-compiled" className="px-6 pb-6">
           {/* Same number and badge as the dashboard row; not final, so the charts and the completion count leave it out. */}
@@ -349,13 +405,13 @@ export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = fals
           {target(compiled.definitionVersion) && <p data-testid="dashboard-kpi-compiled-gap" className="mt-2 text-sm text-ink-2">{target(compiled.definitionVersion)}Gap {formatGap(compiled.total, compiled.definitionVersion, t)}</p>}
           <p className="mt-2 text-sm text-ink-3">{self ? t("Dikompilasi dari {count} entri Daily KPI: rata-rata tiap KPI dibulatkan, lalu dibobot. Belum difinalisasi HR/Manager.", { count: compiled.days.length })
             : t("Dikompilasi dari {count} entri Daily KPI: rata-rata tiap KPI dibulatkan, lalu dibobot. Belum difinalisasi HR/Manager, jadi belum dihitung di grafik dan Performance Review complete.", { count: compiled.days.length })}</p>
-        </div> : evaluation ? <p data-testid="dashboard-kpi-legacy" className="px-6 pb-6 text-sm text-ink-3">{t("Periode ini punya evaluasi lama, dicatat sebelum KPI dan Notes digabung, jadi tanpa skor KPI. Isinya ada di kartu Notes.")}</p>
+        </div> : evaluation ? <p data-testid="dashboard-kpi-legacy" className="px-6 pb-6 text-sm text-ink-3">{t("Periode ini punya evaluasi lama, dicatat sebelum KPI dan Notes digabung, jadi tanpa skor KPI. Isinya ada di kartu Evaluation & Recommendation.")}</p>
           : <p className="px-6 pb-6 text-sm text-ink-3">{t("Belum ada Performance Review untuk periode ini.")}</p>}
       </Card>
       {/* FR-04.3: the evaluation card shows the notes of the Performance Review (older records: the separate evaluation). */}
-      <Card title={t("Notes")} testId="performance-evaluation" actions={<SourceLink href={scorecard ? `/performance/scorecard/${scorecard.id}` : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />}>
-        {scorecard?.generalNotes ? <><p className="text-sm text-ink-2">{formatPeriod(scorecard.period, language)} · {formatDate(scorecard.evaluationDate, language)} · Evaluator {scorecard.evaluatorName || "—"}</p><p className="mt-3 line-clamp-6 whitespace-pre-wrap break-words text-sm text-ink">{scorecard.generalNotes}</p></>
-          : evaluation ? <><p className="text-sm text-ink-2">{formatPeriod(evaluation.period, language)} · {formatDate(evaluation.evaluationDate, language)} · Evaluator {evaluation.evaluator || "—"}</p><p className="mt-3 line-clamp-6 whitespace-pre-wrap break-words text-sm text-ink">{evaluation.generalNotes || "—"}</p></>
+      <Card title={t("Evaluation & Recommendation")} testId="performance-evaluation" actions={<SourceLink href={scorecard ? `/performance/scorecard/${scorecard.id}` : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />}>
+        {scorecard?.generalNotes ? <><p className="text-sm text-ink-2">{formatPeriod(scorecard.period, language)} · {formatDate(scorecard.evaluationDate, language)} · Evaluator {scorecard.evaluatorName || "—"}</p><ClampedText className="mt-3 text-sm text-ink">{scorecard.generalNotes}</ClampedText></>
+          : evaluation ? <><p className="text-sm text-ink-2">{formatPeriod(evaluation.period, language)} · {formatDate(evaluation.evaluationDate, language)} · Evaluator {evaluation.evaluator || "—"}</p><ClampedText className="mt-3 text-sm text-ink">{evaluation.generalNotes || "—"}</ClampedText></>
           : <p className="text-sm text-ink-3">{t("Belum ada notes untuk periode ini.")}</p>}
       </Card>
       <Card title="Competency Gap" testId="competency-gap" actions={<SourceLink href={`/competency/${employee.id}`} />}>
