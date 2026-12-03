@@ -257,6 +257,7 @@ function FitProperContent() {
           id: candidateId,
           job_id: 'default-job',
           full_name: 'Rusdi',
+          gender: 'Male',
           email: 'rusdi.andima@example.com',
           phone_number: '+62 812-3456-7890',
           registration_way: 'recommendation-based',
@@ -548,6 +549,15 @@ function FitProperContent() {
     }
     return 'Spesialis Backend dengan keahlian Node.js, optimasi query PostgreSQL, arsitektur microservices, dan perancangan REST API berskala besar.';
   }, [candidate?.skills, candidate?.rejection_reason]);
+
+  const candidateGender = useMemo(() => {
+    if (candidate?.gender) return candidate.gender;
+    const rReason = candidate?.rejection_reason || '';
+    if (rReason.includes('Gender: ')) {
+      return rReason.split('Gender: ')[1]?.split(' | ')[0]?.trim() || '-';
+    }
+    return '-';
+  }, [candidate?.gender, candidate?.rejection_reason]);
 
   // Combined Rejected History (All previous applications + current rejection if rejected)
   const allRejectedHistory = useMemo(() => {
@@ -1005,7 +1015,7 @@ function FitProperContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] flex flex-col text-slate-800 font-sans antialiased w-full">
+    <div className="min-h-screen bg-[#f8fafc] flex flex-col text-slate-800 font-sans antialiased w-full overflow-x-hidden">
       {/* Top Navbar Header */}
       <Header onMenuClick={() => window.dispatchEvent(new Event('toggle-sidebar'))} />
 
@@ -1190,7 +1200,7 @@ function FitProperContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab('general')}
-                className={`flex-1 py-2 sm:py-2.5 md:py-3 px-1.5 sm:px-3 md:px-4 rounded-l-full text-[11px] sm:text-xs md:text-sm font-semibold flex items-center justify-center text-center transition-all duration-150 cursor-pointer leading-tight ${
+                className={`flex-1 min-h-[42px] py-2 sm:py-2.5 md:py-3 px-2 sm:px-3 md:px-4 rounded-l-full text-[11px] sm:text-xs md:text-sm font-semibold flex items-center justify-center text-center transition-all duration-150 cursor-pointer leading-tight ${
                   activeTab === 'general'
                     ? 'bg-[#1E3765] text-white font-bold shadow-sm'
                     : 'text-slate-800 hover:text-slate-900 bg-transparent'
@@ -1203,7 +1213,7 @@ function FitProperContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab('calculation')}
-                className={`flex-1 py-2 sm:py-2.5 md:py-3 px-1.5 sm:px-3 md:px-4 text-[11px] sm:text-xs md:text-sm font-semibold flex items-center justify-center text-center transition-all duration-150 cursor-pointer leading-tight ${
+                className={`flex-1 min-h-[42px] py-2 sm:py-2.5 md:py-3 px-2 sm:px-3 md:px-4 text-[11px] sm:text-xs md:text-sm font-semibold flex items-center justify-center text-center transition-all duration-150 cursor-pointer leading-tight ${
                   activeTab === 'calculation'
                     ? 'bg-[#1E3765] text-white font-bold shadow-sm'
                     : 'text-slate-800 hover:text-slate-900 bg-transparent'
@@ -1216,7 +1226,7 @@ function FitProperContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab('rejected_history')}
-                className={`flex-1 py-2 sm:py-2.5 md:py-3 px-1.5 sm:px-3 md:px-4 rounded-r-full text-[11px] sm:text-xs md:text-sm font-semibold flex items-center justify-center text-center transition-all duration-150 cursor-pointer leading-tight ${
+                className={`flex-1 min-h-[42px] py-2 sm:py-2.5 md:py-3 px-2 sm:px-3 md:px-4 rounded-r-full text-[11px] sm:text-xs md:text-sm font-semibold flex items-center justify-center text-center transition-all duration-150 cursor-pointer leading-tight ${
                   activeTab === 'rejected_history'
                     ? 'bg-[#1E3765] text-white font-bold shadow-sm'
                     : 'text-slate-800 hover:text-slate-900 bg-transparent'
@@ -1552,75 +1562,90 @@ function FitProperContent() {
               {/* Form Grid 2 Kolom matching media_1794844951978_53119498.png */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-y-5 sm:gap-y-7 gap-x-6 lg:gap-x-16 max-w-4xl mx-auto w-full">
                 {/* Kolom Kiri 1: NAMA LENGKAP */}
-                <div className="flex items-center gap-3.5">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <User className="w-5 h-5 text-blue-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
                       {t('fitProper.fields.fullName', 'NAMA LENGKAP')}
                     </p>
-                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
+                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 break-words">
                       {candidate?.full_name || candidateName}
                     </p>
                   </div>
                 </div>
 
                 {/* Kolom Kanan 1: ALAMAT EMAIL */}
-                <div className="flex items-center gap-3.5">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <Mail className="w-5 h-5 text-blue-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
                       {t('fitProper.fields.email', 'ALAMAT EMAIL')}
                     </p>
-                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
+                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 break-all">
                       {candidate?.email || '-'}
                     </p>
                   </div>
                 </div>
 
-                {/* Kolom Kiri 2: NOMOR TELEPON */}
-                <div className="flex items-center gap-3.5">
+                {/* Kolom Kiri 2: GENDER */}
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <User className="w-5 h-5 text-blue-600" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                      {t('fitProper.fields.gender', language === 'en' ? 'GENDER' : 'JENIS KELAMIN')}
+                    </p>
+                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 break-words">
+                      {candidateGender}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Kolom Kanan 2: NOMOR TELEPON */}
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <Phone className="w-5 h-5 text-blue-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
                       {t('fitProper.fields.phone', 'NOMOR TELEPON')}
                     </p>
-                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
+                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 break-words">
                       {candidate?.phone_number || '-'}
                     </p>
                   </div>
                 </div>
 
-                {/* Kolom Kanan 2: POSISI DILAMAR */}
-                <div className="flex items-center gap-3.5">
+                {/* Kolom Kiri 3: POSISI DILAMAR */}
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <Briefcase className="w-5 h-5 text-blue-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
                       {t('fitProper.fields.appliedPosition', 'POSISI DILAMAR')}
                     </p>
-                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
+                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 break-words">
                       {displayJobApplied}
                     </p>
                   </div>
                 </div>
 
-                {/* Kolom Kiri 3: JALUR PENDAFTARAN */}
-                <div className="flex items-center gap-3.5">
+                {/* Kolom Kanan 3: JALUR PENDAFTARAN */}
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <Layers className="w-5 h-5 text-blue-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
                       {t('fitProper.fields.registrationMethod', 'JALUR PENDAFTARAN')}
                     </p>
-                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
+                    <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 break-words">
                       {displayRegistrationWay.toLowerCase().includes('recommend')
                         ? t('fitProper.fields.recommendation', 'Recommendation')
                         : t('fitProper.fields.scouting', 'Scouting / Interview')}
@@ -1628,12 +1653,12 @@ function FitProperContent() {
                   </div>
                 </div>
 
-                {/* Kolom Kanan 3: TAHAPAN REKRUTMEN */}
-                <div className="flex items-center gap-3.5">
+                {/* Kolom Kiri 4: TAHAPAN REKRUTMEN */}
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <Calendar className="w-5 h-5 text-blue-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
                       {t('fitProper.fields.recruitmentStage', 'TAHAPAN REKRUTMEN')}
                     </p>
@@ -1645,8 +1670,32 @@ function FitProperContent() {
                   </div>
                 </div>
 
-                {/* Kolom Kiri 4: SOCIAL MEDIA (Field terpisah per akun) */}
-                <div className="flex items-start gap-3.5">
+                {/* Kolom Kanan 4: SKILL PORTOFOLIO (Clickable Link Open New Tab) */}
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <FolderGit2 className="w-5 h-5 text-blue-600" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                      {t('fitProper.fields.portfolio', 'SKILL PORTOFOLIO')}
+                    </p>
+                    <div className="mt-0.5">
+                      <a
+                        href={portfolioHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-800 underline inline-flex items-center gap-1.5 transition-colors max-w-full"
+                        title={language === 'en' ? 'Open Portfolio in New Tab' : 'Buka Portofolio di Tab Baru'}
+                      >
+                        <span className="truncate max-w-[180px] sm:max-w-xs">{candidatePortfolio}</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Baris Span 2 Kolom: SOCIAL MEDIA (Field terpisah per akun) */}
+                <div className="col-span-1 md:col-span-2 flex items-start gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
                     <Globe className="w-5 h-5 text-blue-600" />
                   </div>
@@ -1659,10 +1708,10 @@ function FitProperContent() {
                         parsedSocialMedias.map((item, idx) => (
                           <div
                             key={idx}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm shadow-2xs"
+                            className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm shadow-2xs max-w-full"
                           >
-                            <span className="font-bold text-blue-600">{item.platform}:</span>
-                            <span className="font-semibold text-slate-800">{item.handle}</span>
+                            <span className="font-bold text-blue-600 shrink-0">{item.platform}:</span>
+                            <span className="font-semibold text-slate-800 break-all">{item.handle}</span>
                           </div>
                         ))
                       ) : (
@@ -1674,32 +1723,8 @@ function FitProperContent() {
                   </div>
                 </div>
 
-                {/* Kolom Kanan 4: SKILL PORTOFOLIO (Clickable Link Open New Tab) */}
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <FolderGit2 className="w-5 h-5 text-blue-600" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                      {t('fitProper.fields.portfolio', 'SKILL PORTOFOLIO')}
-                    </p>
-                    <div className="mt-0.5">
-                      <a
-                        href={portfolioHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-800 underline inline-flex items-center gap-1.5 transition-colors"
-                        title={language === 'en' ? 'Open Portfolio in New Tab' : 'Buka Portofolio di Tab Baru'}
-                      >
-                        <span className="truncate max-w-[200px] sm:max-w-xs">{candidatePortfolio}</span>
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      </a>
-                    </div>
-                  </div>
-                </div>
-
                 {/* Baris Span 2 Kolom: SKILL DESCRIPTION */}
-                <div className="col-span-1 md:col-span-2 flex items-start gap-3.5 pt-1">
+                <div className="col-span-1 md:col-span-2 flex items-start gap-3.5 pt-1 min-w-0">
                   <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
                     <Sparkles className="w-5 h-5 text-blue-600" />
                   </div>
@@ -1707,7 +1732,7 @@ function FitProperContent() {
                     <p className="text-[11px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
                       {t('fitProper.fields.skills', 'SKILL DESCRIPTION')}
                     </p>
-                    <p className="text-xs sm:text-sm font-medium text-slate-700 mt-1 leading-relaxed">
+                    <p className="text-xs sm:text-sm font-medium text-slate-700 mt-1 leading-relaxed break-words">
                       {candidateSkillDescription}
                     </p>
                   </div>
@@ -1717,17 +1742,17 @@ function FitProperContent() {
               {/* Baris Berkas Dokumen (Curriculum Vitae & Certificate) */}
               <div className="max-w-4xl mx-auto w-full mt-10 pt-6 border-t border-slate-100 space-y-4">
                 {/* CV Row matching Image */}
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <FileText className="w-5 h-5 text-blue-600 shrink-0" />
-                    <span className="text-xs sm:text-sm font-semibold text-slate-700">
+                    <span className="text-xs sm:text-sm font-semibold text-slate-700 break-words">
                       {t('fitProper.fields.cvDocument', 'Curriculum Vitae (PDF Document)')}
                     </span>
                   </div>
                   <a
                     href={`/api/squad-d2/download?type=cv&candidateId=${candidate?.id || candidateId}`}
                     download
-                    className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-xl transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-full sm:w-auto text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-4 py-2.5 sm:py-2 rounded-xl transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
                   >
                     {language === 'en' ? 'Download CV Document' : 'Unduh Dokumen CV'}
                   </a>
@@ -1735,17 +1760,17 @@ function FitProperContent() {
 
                 {/* Certificate Row - HANYA tampil jika pelamar melampirkan certificate */}
                 {hasCertificate && (
-                  <div className="flex items-center justify-between gap-4 pt-3 border-t border-slate-100/80">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pt-3 border-t border-slate-100/80">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <FileText className="w-5 h-5 text-blue-600 shrink-0" />
-                      <span className="text-xs sm:text-sm font-semibold text-slate-700">
+                      <span className="text-xs sm:text-sm font-semibold text-slate-700 break-words">
                         {t('fitProper.fields.certificateDocument', 'Certificate (PDF Document)')}
                       </span>
                     </div>
                     <a
                       href={`/api/squad-d2/download?type=certificate&candidateId=${candidate?.id || candidateId}`}
                       download
-                      className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-xl transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
+                      className="w-full sm:w-auto text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-4 py-2.5 sm:py-2 rounded-xl transition-colors inline-flex items-center justify-center cursor-pointer shrink-0"
                     >
                       {language === 'en' ? 'Download Certificate' : 'Unduh Dokumen Sertifikat'}
                     </a>

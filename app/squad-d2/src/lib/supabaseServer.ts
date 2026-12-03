@@ -395,6 +395,7 @@ export async function insertCandidate(
     const safePayload: Record<string, any> = {
       job_id: payload.job_id,
       full_name: payload.full_name,
+      gender: payload.gender || null,
       nik: payload.nik || null,
       email: payload.email,
       phone_number: payload.phone_number || null,
@@ -407,6 +408,7 @@ export async function insertCandidate(
 
     let metadataReason = payload.rejection_reason || '';
     const parts: string[] = [];
+    if (payload.gender) parts.push(`Gender: ${payload.gender}`);
     if (payload.skills) parts.push(`Skill: ${payload.skills}`);
     if (payload.certificate_file_path) parts.push(`Certificate: ${payload.certificate_file_path}`);
     if (payload.social_media) parts.push(`SocialMedia: ${payload.social_media}`);
@@ -420,27 +422,60 @@ export async function insertCandidate(
     }
 
     const startTime = Date.now();
-    const insertedRows = await sql`
-      INSERT INTO d2_candidates (
-        job_id, full_name, nik, email, phone_number,
-        registration_way, cv_file_path, certificate_file_path,
-        stage, status, application_count, rejection_reason
-      ) VALUES (
-        ${safePayload.job_id},
-        ${safePayload.full_name},
-        ${safePayload.nik},
-        ${safePayload.email},
-        ${safePayload.phone_number},
-        ${safePayload.registration_way},
-        ${safePayload.cv_file_path},
-        ${payload.certificate_file_path || null},
-        ${safePayload.stage},
-        ${safePayload.status},
-        ${safePayload.application_count},
-        ${safePayload.rejection_reason || null}
-      )
-      RETURNING *
-    `;
+    let insertedRows: any[];
+    try {
+      insertedRows = await sql`
+        INSERT INTO d2_candidates (
+          job_id, full_name, gender, nik, email, phone_number,
+          registration_way, cv_file_path, certificate_file_path,
+          stage, status, application_count, rejection_reason
+        ) VALUES (
+          ${safePayload.job_id},
+          ${safePayload.full_name},
+          ${safePayload.gender},
+          ${safePayload.nik},
+          ${safePayload.email},
+          ${safePayload.phone_number},
+          ${safePayload.registration_way},
+          ${safePayload.cv_file_path},
+          ${payload.certificate_file_path || null},
+          ${safePayload.stage},
+          ${safePayload.status},
+          ${safePayload.application_count},
+          ${safePayload.rejection_reason || null}
+        )
+        RETURNING *
+      `;
+    } catch (insertErr: unknown) {
+      // Fallback if the gender column has not been added to Neon DB yet
+      const errMsg = insertErr instanceof Error ? insertErr.message : String(insertErr);
+      if (errMsg.toLowerCase().includes('gender')) {
+        console.warn('[Squad D2 Neon] Column "gender" not found on d2_candidates yet; falling back to insert without gender column.');
+        insertedRows = await sql`
+          INSERT INTO d2_candidates (
+            job_id, full_name, nik, email, phone_number,
+            registration_way, cv_file_path, certificate_file_path,
+            stage, status, application_count, rejection_reason
+          ) VALUES (
+            ${safePayload.job_id},
+            ${safePayload.full_name},
+            ${safePayload.nik},
+            ${safePayload.email},
+            ${safePayload.phone_number},
+            ${safePayload.registration_way},
+            ${safePayload.cv_file_path},
+            ${payload.certificate_file_path || null},
+            ${safePayload.stage},
+            ${safePayload.status},
+            ${safePayload.application_count},
+            ${safePayload.rejection_reason || null}
+          )
+          RETURNING *
+        `;
+      } else {
+        throw insertErr;
+      }
+    }
 
     const elapsed = Date.now() - startTime;
     if (elapsed > 500) {
@@ -450,6 +485,7 @@ export async function insertCandidate(
     const candidateData: Candidate | null = insertedRows[0]
       ? {
           ...(insertedRows[0] as unknown as Candidate),
+          gender: (insertedRows[0] as any).gender ?? payload.gender ?? null,
           skills: payload.skills || null,
           certificate_file_path: payload.certificate_file_path || null,
           social_media: payload.social_media || null,
@@ -580,7 +616,8 @@ export async function getCandidatesWithJobs(): Promise<CandidateWithJob[]> {
         nm ? (maxRoundMap.get(`name:${nm}`) || 1) : 1
       );
 
-      // Extract skills, certificate, social_media, and portfolio_url from metadata if not directly in column
+      // Extract gender, skills, certificate, social_media, and portfolio_url from metadata if not directly in column
+      let extractedGender = row.gender || null;
       let extractedSkills = row.skills || null;
       let extractedCert = row.certificate_file_path || null;
       let extractedSocial = row.social_media || null;
@@ -589,6 +626,9 @@ export async function getCandidatesWithJobs(): Promise<CandidateWithJob[]> {
       if (row.rejection_reason) {
         const metaParts = String(row.rejection_reason).split(' | ');
         for (const p of metaParts) {
+          if (p.startsWith('Gender: ') && !extractedGender) {
+            extractedGender = p.replace('Gender: ', '').trim();
+          }
           if (p.startsWith('Skill: ') && !extractedSkills) {
             extractedSkills = p.replace('Skill: ', '').trim();
           }
@@ -606,6 +646,7 @@ export async function getCandidatesWithJobs(): Promise<CandidateWithJob[]> {
 
       return {
         ...row,
+        gender: extractedGender,
         skills: extractedSkills,
         certificate_file_path: extractedCert,
         social_media: extractedSocial,
