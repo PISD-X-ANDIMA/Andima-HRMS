@@ -18,7 +18,7 @@ import {
 import AppHeader from "@/components/AppHeader";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { SkeletonBlock } from "@/components/hrms/Skeleton";
-import { badgeClass, buttonClass, cardClass, modalClass, pageTitleClass, type BadgeTone, pageBgClass } from "@/components/ui/styles";
+import { badgeClass, buttonClass, cardClass, modalClass, pageTitleClass, type BadgeTone, pageBgClass, pageContainerClass } from "@/components/ui/styles";
 import { createClient } from "@/utils/supabase/client";
 
 type Mode = "enrollment" | "attendance";
@@ -1295,7 +1295,7 @@ export default function FaceBiometricWorkspace({ mode }: { mode: Mode }) {
       )}
 
       {/* The shared AppHeader is 58px tall; the workspace fills the rest of the viewport. */}
-      <div className="relative z-10 mx-auto flex h-[calc(100dvh-58px)] max-w-[1440px] min-h-0 flex-col px-3 py-3 sm:px-5 sm:py-4 lg:px-7">
+      <div className={`${pageContainerClass} relative z-10 flex h-[calc(100dvh-58px)] min-h-0 flex-col py-3 sm:py-4`}>
         <section className="shrink-0">
           {isEnrollment ? (
             <div className={`${cardClass} mx-auto flex max-w-3xl items-center justify-center gap-3 px-5 py-3 text-center`}>

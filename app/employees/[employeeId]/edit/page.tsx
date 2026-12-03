@@ -286,8 +286,7 @@ export default async function EditEmployeePage({ params }: EditEmployeePageProps
         <BackLink href={`/employees/${encodeURIComponent(employee.employee_id)}`}>{copy.back}</BackLink>
 
         <header>
-          <p className={pageTitleClass.eyebrow}>{copy.eyebrow}</p>
-          <h1 className={`mt-1 ${pageTitleClass.title}`}>{copy.title}</h1>
+          <h1 className={pageTitleClass.title}>{copy.title}</h1>
           <p className={pageTitleClass.subtitle}><LocalizedText id={`Perbarui informasi profil untuk ${employee.full_name}.`} en={`Update profile information for ${employee.full_name}.`} /></p>
         </header>
 
@@ -295,6 +294,7 @@ export default async function EditEmployeePage({ params }: EditEmployeePageProps
           employee={employee}
           departments={departmentsResult.data}
           positions={positionsResult.data}
+          canCorrectEmail={userRole === "HR"}
         />
       </section>
     </HrmsShell>
