@@ -41,7 +41,7 @@ Cara memakai: tanyakan per kelompok ke pihak yang disebut, tulis jawaban dan tan
 | No | Pertanyaan | Anggapan sekarang | Kalau jawabannya beda | Jawaban |
 |---|---|---|---|---|
 | A3.1 | Apakah Actual diisi dari rata-rata Daily KPI lalu ditinjau HR, atau HR menilai dari nol? | Diisi dari rata-rata Daily KPI (Compiled), HR meninjau sebelum menyimpan (K9, belum diuji ke HR) | Tampilkan nilai diri terpisah dari isian HR | |
-| A3.2 | Skor tepat 85 masuk Average atau High? Skor tepat 80? | 85 masuk Average, 80 masuk Average. Di bawah 80 Under, di atas 85 High | Ubah batas di `performanceBand` | |
+| A3.2 | Skor tepat 85 masuk Average atau High? Skor tepat 80? | 85 masuk Average, 80 masuk Average. Di bawah 80 Under, di atas 85 High | Ubah batas di `performanceBand` | Mas Bram, 1 Des 2026: Average adalah 80 sampai 85, bukan hanya 85 (sesuai anggapan sekarang). |
 | A3.3 | Apakah nama Core KPI boleh diubah penilai di form? | Boleh; bobot dan target tidak bisa diubah | Kunci nama KPI | |
 | A3.4 | Siapa yang boleh merevisi Performance Review, dan sampai kapan? | HR atau Manager mana pun (kecuali yang dinilai), tanpa batas waktu; harus mencentang Save as revision | Batasi ke HR atau penilai asli (usulan K8) dan/atau beri batas waktu | |
 | A3.5 | Apakah revisi wajib menyertakan alasan? | Tidak; belum ada kolom alasan | Migrasi kolom alasan (K5) | |

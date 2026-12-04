@@ -27,8 +27,9 @@ const secondaryCell = (column: { secondary?: boolean; optional?: boolean }) =>
   column.secondary ? "hidden min-[1400px]:table-cell" : column.optional && "hidden min-[1280px]:table-cell";
 
 /**
- * Bulk select (interview 13 Nov 2026, 1:11:44): a checkbox left of each row `selectable` allows, select all over every
- * page of the current rows, and the page's action buttons in a bar above the table (buttons, not the ⋮ menu).
+ * Bulk select (interview 13 Nov 2026, 1:11:44): a checkbox left of each row `selectable` allows, and the page's action
+ * buttons in a bar above the table (buttons, not the ⋮ menu). Select all takes the rows of the page on screen only, and
+ * moving to another page or page size clears the selection, so no more rows are ticked than one page holds (1 Dec 2026).
  */
 export type Selection<T> = {
   selected: ReadonlySet<string>;
@@ -76,6 +77,9 @@ export function pageWindow(current: number, count: number): (number | "gap")[] {
  * Standard D4 table: caps header, 56 px rows, ⋮ action column last, pagination bottom right.
  * Clicking a row opens its detail page (same as "View Detail" in the menu).
  */
+// Testers on 27 Nov asked how long the label stays (item 10); the rule itself is pinJustSaved, this only says it.
+const JUST_SAVED_RULE = "Baris yang baru disimpan tampil paling atas dengan tanda ini sampai Anda meninggalkan halaman.";
+
 export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitle, emptyText, noun, label, justSaved, selection }: {
   rows: readonly T[];
   columns: Column<T>[];
@@ -126,9 +130,11 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
     return () => observer.disconnect();
   }, [cards]);
   // Keys selected among the current rows; a selection hidden by a filter is not acted on.
-  const selectableKeys = selection ? rows.filter(selection.selectable).map(rowKey) : [];
-  const chosen = selection ? selectableKeys.filter((key) => selection.selected.has(key)) : [];
-  const allChosen = selectableKeys.length > 0 && chosen.length === selectableKeys.length;
+  const chosen = selection ? rows.filter(selection.selectable).map(rowKey).filter((key) => selection.selected.has(key)) : [];
+  const selectableKeys = selection ? visible.filter(selection.selectable).map(rowKey) : [];
+  const allChosen = selectableKeys.length > 0 && selectableKeys.every((key) => selection!.selected.has(key));
+  const some = selectableKeys.some((key) => selection!.selected.has(key)) && !allChosen;
+  const goTo = (next: number) => { if (next === current) return; setPage(next); if (selection?.selected.size) selection.onChange(new Set()); };
   const toggle = (key: string, on: boolean) => {
     const next = new Set(selection!.selected);
     if (on) next.add(key); else next.delete(key);
@@ -148,7 +154,7 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
         className="ml-auto rounded-lg px-2 py-1.5 text-xs font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-primary-500">{t("Clear selection")}</button>
     </div>}
     {cards && <PhoneRows rows={visible} columns={columns} rowKey={rowKey} actions={actions} pinned={pinned} things={things} label={tableLabel}
-      selection={selection && { ...selection, toggle, toggleAll, allChosen, some: chosen.length > 0 && !allChosen, none: !selectableKeys.length }} />}
+      selection={selection && { ...selection, toggle, toggleAll, allChosen, some, none: !selectableKeys.length }} />}
     {/* Stays while the table is wider than the screen, so it does not jump away as the user scrolls. */}
     {!cards && wide && <p data-testid="table-scroll-hint" className={cx("flex items-center gap-1.5 border-b border-line py-2 text-xs text-ink-2", cellX)}><MoveHorizontal aria-hidden="true" className="size-4 shrink-0" />{t("Scroll sideways to see all columns")}</p>}
     {!cards && <div ref={scroller} onScroll={measure} data-covered={covered} data-scrolled={scrolled} className="group overflow-x-auto">
@@ -156,7 +162,7 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
         <thead className="bg-app">
           <tr>{columns.map((column, index) => <th key={column.key} scope="col" className={cx(cellX, "py-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3", index === 0 && cx(stickyFirst, "bg-app"), secondaryCell(column), column.className)}>
             {index === 0 && selection ? <span className="flex items-center gap-3">
-              <SelectBox testId="checkbox-select-all" label={t("Select all {noun}", { noun: things })} checked={allChosen} indeterminate={chosen.length > 0 && !allChosen} disabled={!selectableKeys.length} onChange={toggleAll} />{column.header}
+              <SelectBox testId="checkbox-select-all" label={t("Select all {noun}", { noun: things })} checked={allChosen} indeterminate={some} disabled={!selectableKeys.length} onChange={toggleAll} />{column.header}
             </span> : column.header}</th>)}
             {actions && <th scope="col" className={cx(stickyAction, cellX, "w-16 bg-app py-3 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3")}>{t("Actions")}</th>}</tr>
         </thead>
@@ -167,7 +173,7 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
             // Rows are not clickable: details open only from the ⋮ menu (View Detail / View History).
             return <tr key={rowKey(row)} data-testid={`row-${rowKey(row)}`} data-highlighted={marked || undefined} className={cx("h-14 border-t border-line", marked ? "bg-primary-50 [&_.text-ink-3]:text-ink-2" : "hover:bg-primary-50/40")}>
               {columns.map((column, index) => {
-                const content = <>{column.cell(row)}{marked && index === 0 && <span data-testid="row-just-saved" className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</>;
+                const content = <>{column.cell(row)}{marked && index === 0 && <span data-testid="row-just-saved" title={t(JUST_SAVED_RULE)} className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</>;
                 return <td key={column.key} data-testid={`cell-${column.key}`} className={cx(cellX, "py-3 align-middle text-ink", index === 0 && cx(stickyFirst, cellBg), !column.wrap && "whitespace-nowrap", secondaryCell(column), column.className)}>
                   {index === 0 && selection ? <div className="flex items-start gap-3">
                     {/* A row that cannot be selected keeps the space, so the names stay aligned. */}
@@ -191,8 +197,8 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
     {/* Web gabungan: footer sama dengan pagination tabel D1–D3 (components/ui/pagination.ts, gaya kapsul CRM). */}
     {rows.length > 0 && <footer className={cx(pager.nav, "border-t border-line py-3", cellX)}>
       <PaginationInfo page={current} totalPages={pageCount} pageSize={pageSize}
-        pageSizeControl={<PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />} />
-      <PageCapsule page={current} totalPages={pageCount} onPageChange={setPage} testIdPrefix="btn-page" />
+        pageSizeControl={<PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); if (selection?.selected.size) selection.onChange(new Set()); }} />} />
+      <PageCapsule page={current} totalPages={pageCount} onPageChange={goTo} testIdPrefix="btn-page" />
     </footer>}
   </section>;
 }
@@ -219,7 +225,7 @@ function PhoneRows<T>({ rows, columns, rowKey, actions, pinned, things, label, s
               ? <SelectBox testId={`checkbox-row-${key}`} label={t("Select {row}", { row: selection.rowLabel(row) })} checked={selection.selected.has(key)} onChange={(on) => selection.toggle(key, on)} />
               : <span aria-hidden="true" className="size-4 shrink-0" />)}
             <div className="min-w-0 flex-1 text-sm text-ink">{head.cell(row)}
-              {marked && <span data-testid="row-just-saved" className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</div>
+              {marked && <span data-testid="row-just-saved" title={t(JUST_SAVED_RULE)} className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</div>
             {actions && <div className="-mr-2 -mt-1 shrink-0">{actions(row)}</div>}
           </div>
           <dl className={cx("mt-2.5 grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm", selection && "pl-7")}>
@@ -309,6 +315,16 @@ function SelectBox({ testId, label, checked, indeterminate = false, disabled, on
     <input ref={box} type="checkbox" data-testid={testId} aria-label={label} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)}
       className="size-4 accent-primary-600 disabled:opacity-40" />
   </label>;
+}
+
+/**
+ * Free text someone typed (a training name, an objective, notes) in a table cell: two lines at most, the full text on
+ * hover and on the detail page. Rahita, 4 Dec 2026: an unclamped training name ran six lines beside a two-line source.
+ */
+export function CellText({ children, testId, className }: { children: string; testId?: string; className?: string }) {
+  // No minimum width: a floor pushed the Development table 29 px past 1440 px. A long word without spaces narrows its
+  // column instead (a 120-character method gave 62 px), which only that unusual input shows.
+  return <span data-testid={testId} title={children} className={cx("line-clamp-2 [overflow-wrap:anywhere]", className)}>{children}</span>;
 }
 
 /** First column content: name + employee code. */

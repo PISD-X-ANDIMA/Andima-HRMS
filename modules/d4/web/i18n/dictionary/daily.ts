@@ -13,7 +13,6 @@ export const daily = {
   "Wajib diisi, bilangan bulat 1 sampai {max}.": { en: "Required: a whole number from 1 to {max}." },
   "Hanya angka bulat 1 sampai {max}, tanpa koma, titik, atau huruf.": { en: "Whole numbers from 1 to {max} only, without commas, dots or letters." },
   "Di luar rentang: isi 1 sampai {max}.": { en: "Out of range: enter 1 to {max}." },
-  "Koreksi Daily KPI tersimpan.": { en: "Daily KPI correction saved." },
   "Daily KPI tersimpan.": { en: "Daily KPI saved." },
   "Daily KPI hari ini belum diisi. Isi sebelum pulang.": { en: "Today's Daily KPI is not filled in yet. Fill it in before you go home." },
   "{count} hari kerja bulan ini belum diisi.": { en: "Working days not filled in this month: {count}." },
@@ -21,23 +20,20 @@ export const daily = {
   "Pilih tanggal yang belum diisi untuk mengisinya, sampai akhir {period}. Lewati hari libur.": { en: "Pick an unfilled date to fill it in, until the end of {period}. Skip holidays." },
   "Hari kerja {period}": { en: "Working days in {period}" },
   "KPI Scorecard {version} · skala 1–{max}": { en: "KPI Scorecard {version} · scale 1–{max}" },
-  "Anda sedang mengoreksi entri {date}. Entri bulan ini bisa Anda koreksi sampai akhir {period}; nilai sebelumnya tetap tercatat di History.": {
-    en: "You are correcting the entry of {date}. This month's entries can be corrected until the end of {period}; the earlier values stay in History.",
-    id: "Anda sedang mengoreksi entri {date}. Entri bulan ini bisa Anda koreksi sampai akhir {period}; nilai sebelumnya tetap tercatat di Riwayat.",
-  },
-  "Daily KPI {date} sudah tersimpan dengan total {total}. Menyimpan form ini akan mengoreksinya. Untuk mulai dari skor yang tersimpan, pilih Correct di tabel This period di bawah.": {
-    en: "Daily KPI of {date} is already saved with a total of {total}. Saving this form corrects it. To start from the saved scores, choose Correct in the This period table below.",
-    id: "Daily KPI {date} sudah tersimpan dengan total {total}. Menyimpan form ini akan mengoreksinya. Untuk mulai dari skor yang tersimpan, pilih Koreksi di tabel Periode ini di bawah.",
+  "Daily KPI {date} sudah tersimpan. Skor yang sudah disimpan tidak bisa diubah. Pilih tanggal lain yang belum diisi.": {
+    en: "Daily KPI of {date} is already saved. Saved scores cannot be changed. Pick another date that is not filled in yet.",
   },
   "Weight {weight}% · Target {target}": { id: "Bobot {weight}% · Target {target}" },
   "Score": { id: "Skor" },
   "Score {kpi}": { id: "Skor {kpi}" },
   "Catatan singkat (opsional)": { en: "Short note (optional)" },
   "gap {gap} dari target {target}": { en: "gap {gap} vs target {target}" },
-  "Save correction": { id: "Simpan koreksi" },
   "This period · {period}": { id: "Periode ini · {period}" },
   // Leaving typed scores
-  "Muat skor tersimpan {date}?": { en: "Load the saved scores of {date}?" },
+  // Confirming a save: a saved day is final
+  "Simpan Daily KPI {date}?": { en: "Save Daily KPI for {date}?" },
+  "Setelah disimpan, skor ini tidak bisa diubah lagi dengan cara apa pun. Periksa sekali lagi.": { en: "Once saved, these scores cannot be changed in any way. Check them once more." },
+  "Periksa lagi": { en: "Check again" },
   "Pindah ke {date}?": { en: "Go to {date}?" },
   "Tinggalkan halaman ini?": { en: "Leave this page?" },
   "Skor dan komentar yang belum disimpan akan hilang.": { en: "Unsaved scores and comments will be lost." },
@@ -57,9 +53,6 @@ export const daily = {
   "Score per KPI": { id: "Skor per KPI" },
   "Comments": { id: "Komentar" },
   "Comments {date}": { id: "Komentar {date}" },
-  "In the form": { id: "Sedang di form" },
-  "Correct": { id: "Koreksi" },
-  "Correct {date}": { id: "Koreksi {date}" },
   // Team table
   "Team daily KPI": { id: "Daily KPI tim" },
   "Team · {period}": { id: "Tim · {period}" },
@@ -70,6 +63,8 @@ export const daily = {
   "Days filled (/{days})": { id: "Hari terisi (/{days})" },
   "{filled} / {total} days": { id: "{filled} / {total} hari" },
   "Filled": { id: "Sudah diisi" },
+  "No entries": { id: "Belum ada entri" },
+  "Finalized": { id: "Sudah difinalisasi" },
   "Not filled": { id: "Belum diisi" },
   "Dibuka di form": { en: "Open in the form" },
   "Last entry": { id: "Entri terakhir" },
@@ -86,4 +81,5 @@ export const daily = {
   "Current": { id: "Berlaku" },
   "Superseded": { id: "Diganti" },
   "Skor tidak berubah, hanya komentar.": { en: "Scores unchanged, only comments." },
+  "Kinerja Tinggi 3 hari berturut-turut": { en: "High Performance 3 days in a row" },
 } satisfies Dictionary;

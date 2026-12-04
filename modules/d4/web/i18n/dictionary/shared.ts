@@ -1,6 +1,7 @@
 import type { Dictionary } from "./types";
 
 export const shared = {
+  "Tanggal berlaku tidak boleh sebelum hari ini.": { en: "The effective date cannot be before today." },
   // Status words, shown through t(statusLabel(...)) (lecturer, 24 Nov 2026). Values, filters and testids stay English.
   "Completed": { id: "Selesai" },
   "In Progress": { id: "Berjalan" },
@@ -39,6 +40,9 @@ export const shared = {
   "Select {row}": { id: "Pilih {row}" },
   "Actions": { id: "Aksi" },
   "Just saved": { id: "Baru disimpan" },
+  "Baris yang baru disimpan tampil paling atas dengan tanda ini sampai Anda meninggalkan halaman.": { en: "A row you just saved stays at the top with this label until you leave the page." },
+  "Belum ada penilaian yang tersimpan.": { en: "No assessment has been saved yet." },
+  "Sudah dinilai, tetapi level atau bukti untuk persyaratan ini belum ada, jadi gap belum bisa disimpulkan.": { en: "Assessed, but the level or evidence for this requirement is missing, so no gap can be concluded yet." },
   "per page": { id: "per halaman" },
   "Rows per page": { id: "Baris per halaman" },
   "Pagination": { id: "Navigasi halaman" },
@@ -76,6 +80,8 @@ export const shared = {
   "History": { id: "Riwayat" },
   "Keep editing": { id: "Lanjut mengisi" },
   "Last updated": { id: "Terakhir diubah" },
+  "Sort by": { id: "Urutkan" },
+  "Progress": { id: "Progres" },
   "My Performance": { id: "Kinerja Saya" },
   "Next step": { id: "Langkah berikutnya" },
   "Notes": { id: "Catatan" },
@@ -97,6 +103,8 @@ export const shared = {
   "Try again": { id: "Coba lagi" },
   "View Detail": { id: "Lihat Detail" },
   "View History": { id: "Lihat Riwayat" },
+  "View less": { id: "Tampilkan lebih sedikit" },
+  "View more": { id: "Lihat selengkapnya" },
   "Weight": { id: "Bobot" },
   "Weighted": { id: "Terbobot" },
   // App shell: sidebar, header, notifications, logout
@@ -118,7 +126,6 @@ export const shared = {
   "Isi sekarang": { en: "Fill in now" },
   "{people} pegawai belum punya training": { en: "Employees without training: {people}" },
   "{count} development requirement terbuka menunggu training.": { en: "Open development requirements waiting for training: {count}." },
-  "Buat training": { en: "Create training" },
   "Logging out...": { id: "Sedang logout..." },
   // Automatic logout after inactivity (IdleLogout)
   "Sesi akan berakhir": { en: "Your session is about to end" },

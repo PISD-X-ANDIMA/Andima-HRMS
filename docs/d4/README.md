@@ -15,6 +15,7 @@
 | [AUDIT-UX-D4.md](AUDIT-UX-D4.md) | Audit UX, flow, dan traceability FR → route → Figma → Planka |
 | [TEST-PLAN-D4.md](TEST-PLAN-D4.md) | Test plan + Requirement Traceability Matrix (141 TC/TS), format PASS/FAIL/BLOCKED, dependency |
 | [MIGRATION-RUNBOOK-D4.md](MIGRATION-RUNBOOK-D4.md) | Status migrasi live (8 Nov 2026), urutan penerapan, cek sebelum/sesudah, rollback |
+| [PRISMA-CONTRACT-D4.md](PRISMA-CONTRACT-D4.md) | Ringkasan konsep contract, schema, dan signature di Prisma ORM 8, kondisi D4, dan usulan |
 | [QA-STABILITY-D4.md](QA-STABILITY-D4.md) | Uji stabilitas (`npm test`, 90 tes + crawl browser) dan bug log BUG-D4-001…004 |
 | [PLANKA-D4.md](PLANKA-D4.md) | Konvensi board Planka "Squad D4" (layout, nama, label peran) + matriks kartu ↔ bukti |
 | [drafts/](drafts/README.md) | Teks siap tempel untuk Docmost (belum diterapkan) dan Planka (diterapkan 30 Sep 2026) |

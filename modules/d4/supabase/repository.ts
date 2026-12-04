@@ -247,6 +247,12 @@ export class SupabaseD4Repository implements ReferenceDataRepository {
     };
   }
 
+  async hasKpiDailyEntry(employeeId: string, entryDate: string): Promise<boolean> {
+    const result = await this.client.from("d4_kpi_daily_entries").select("id").eq("employee_id", employeeId).eq("entry_date", entryDate).limit(1);
+    if (missingTable(result.error)) throw new ApiError("CONFIGURATION_ERROR", DAILY_NOT_READY);
+    return take(result, "Daily KPI").length > 0;
+  }
+
   async saveKpiDailyEntry(input: KpiDailyEntryInput): Promise<string> {
     await this.requireUser();
     const result = await this.client.from("d4_kpi_daily_entries").insert({

@@ -7,13 +7,14 @@ import type { TrainingVersion } from "../../../training/types";
 import { completedAt, followUpOf } from "../../../shared/rules";
 import { msg } from "../../../shared/text";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
-import { byProgress, canAssess, canWrite, developmentNeeds, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatPeriod, includesText, recentLabel, sourceFinding, trainingById, trainingDecision, trainingHistory, trainings, trainingSource, visibleEmployees } from "../../data/selectors";
+import { byProgress, canAssess, canWrite, developmentNeeds, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatPeriod, includesText, recentLabel, sourceFinding, trainingById, trainingDecision, trainingHistory, trainings, trainingSource, visibleEmployees, byRecent } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { DataTable, PersonCell } from "../../ui/DataTable";
-import { FilterBar, PeriodFilter, SearchInput, SelectFilter } from "../../ui/forms";
+import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
+import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
-import { Button, ButtonLink, Card, InfoGrid, Notice, RecentBadge, SavedNotice, SourceChip, statusLabel, StatusBadge } from "../../ui/primitives";
+import { Button, ButtonLink, Card, ClampedText, DetailNotes, InfoGrid, Notice, RecentBadge, SavedNotice, SourceChip, statusLabel, StatusBadge } from "../../ui/primitives";
+import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 import { ReassessmentBadge } from "../development/DevelopmentPages";
 import { BulkProgressModal, BulkTrainingModal } from "./BulkModals";
 import { LevelLine, TrainingProgressModal } from "./TrainingModals";
@@ -43,7 +44,9 @@ export function TrainingListPage() {
   const [period, setPeriod] = useState("");
   // The People Dashboard "Training in progress" dialog links here with ?status=In%20Progress.
   const [status, setStatus] = useState(() => params.get("status") ?? "");
+  const [sort, setSort] = useState("");
   const [progressFor, setProgressFor] = useState<string | null>(null);
+  const { focus, clear: clearFocus } = useAlertFocus();
   const [savedId, setSavedId] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -62,12 +65,13 @@ export function TrainingListPage() {
       && (!period || item.date.startsWith(period)) && (!status || item.status === status);
   });
   // Finished trainings show only when the Status filter asks for them; DataTable keeps the one just saved (justSaved).
-  const archived = status ? [] : matching.filter((item) => isTrainingArchived(snapshot, item));
+  // A dashboard alert names finished trainings too (Not Passed, gap still open), so its rows skip the archive rule.
+  const archived = status || focus ? [] : matching.filter((item) => isTrainingArchived(snapshot, item));
   const archivedCompleted = archived.filter((item) => item.status === "Completed").length;
   const archivedCancelled = archived.length - archivedCompleted;
-  const rows = matching.filter((item) => status || !isTrainingArchived(snapshot, item))
-    .sort(byProgress((item) => trainingDecision(snapshot, item) ? 0 : TRAINING_RANK[item.status] ?? 3,
-      (item) => employeeById(snapshot, item.employeeId)?.fullName ?? ""));
+  const trainee = (item: TrainingVersion) => employeeById(snapshot, item.employeeId)?.fullName ?? "";
+  const rows = matching.filter((item) => focus ? focus.ids.has(item.trainingId) : status || !isTrainingArchived(snapshot, item))
+    .sort(sort === "updated" ? byRecent((item) => item.createdAt, trainee) : byProgress((item) => trainingDecision(snapshot, item) ? 0 : TRAINING_RANK[item.status] ?? 3, trainee));
   const filtered = Boolean(search || department || period || status);
   // Bulk progress is for trainings still running; a finished one takes its decision per person from its Next step.
   const selectable = (item: TrainingVersion) => (item.status === "Planned" || item.status === "In Progress") && canAssess(snapshot, item.employeeId);
@@ -77,12 +81,14 @@ export function TrainingListPage() {
   return <>
     <PageHeader title="Training Tracking" subtitle={t("Pantau training dan development dari requirement sumber sampai hasilnya.")}
       actions={canWrite(snapshot) && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} data-testid="btn-add-training">{t("Add Training")}</Button>} />
-    <FilterBar canReset={filtered} onReset={() => { setSearch(""); setDepartment(""); setPeriod(""); setStatus(""); }}
+    <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setDepartment(""); setPeriod(""); setStatus(""); setSort(""); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}
       period={<PeriodFilter label={t("Periods")} testId="all-periods" value={period} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={setDepartment} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
       <SelectFilter label={t("Status")} testId="all-status" value={status} onChange={setStatus} options={["Planned", "In Progress", "Completed", "Cancelled"].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />
+      <SortFilter value={sort} onChange={setSort} />
     </FilterBar>
+    <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
     {/* PST 2: no "Show Completed" link beside the filter; the Status filter is the one way in, and its panel holds Reset. */}
     {archived.length > 0 && <p data-testid="archived-hint" className="px-1 text-xs text-ink-2">
       {archivedCompleted && archivedCancelled
@@ -96,15 +102,17 @@ export function TrainingListPage() {
       emptyTitle={filtered ? t("Tidak ada training yang cocok") : archived.length ? t("Semua training sudah selesai") : t("Belum ada training")}
       emptyText={filtered ? t("Ubah kata kunci atau reset filter.") : archived.length ? t("Pilih Status Completed atau Cancelled di Filter untuk melihatnya.") : canWrite(snapshot) ? t("Buat dengan Add Training: pilih requirement setiap pegawai yang ikut.") : t("Belum ada training yang tercatat.")}
       selection={canWrite(snapshot) ? { selected, onChange: setSelected, selectable, rowLabel,
-        actions: <Button variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => setBulkOpen(true)} data-testid="btn-bulk-update-progress">{t("Update Progress")}</Button> } : undefined}
+        // While any training is checked this is the only Update Progress: a row's menu drops its own (user's call, 30 Nov
+        // 2026, after Pak Emanuel and the team asked why it showed twice). The count says how many trainings it changes.
+        actions: <Button variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => setBulkOpen(true)} data-testid="btn-bulk-update-progress">{t("Update Progress ({count} selected)", { count: bulkTrainings.length })}</Button> } : undefined}
       columns={[
         { key: "employee", header: t("Employee"), cell: (row) => { const employee = employeeById(snapshot, row.employeeId); return <PersonCell name={employee?.fullName ?? "—"} code={employee?.employeeId ?? ""} />; } },
         { key: "activity", header: t("Training"), wrap: true, cell: (row) => <>
-          <span className="font-semibold">{row.activity}</span>
+          <CellText className="font-semibold">{row.activity}</CellText>
           {/* Under the training while Last updated is hidden (below 1400 px), as on Development Requirement. */}
           <RecentBadge label={recentLabel(row, now)} testId="label-recent-compact" className="mt-1.5 block min-[1400px]:hidden" />
         </> },
-        { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <span className="line-clamp-2 text-ink-2">{trainingSource(snapshot, row)?.objective ?? "—"}</span> },
+        { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <CellText className="text-ink-2">{trainingSource(snapshot, row)?.objective ?? "—"}</CellText> },
         // "Training date" is when the training takes place; Last updated is when its record last changed.
         { key: "date", header: t("Training date"), cell: (row) => formatDate(row.date, language) },
         { key: "status", header: t("Status"), cell: (row) => <StatusBadge status={row.status} /> },
@@ -118,7 +126,7 @@ export function TrainingListPage() {
       actions={(row) => <RowActionMenu label={t("Actions for {name}", { name: row.activity })} actions={[
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: `/training/${row.trainingId}` },
         { label: t("View History"), testId: "view-history", icon: <History />, href: `/training/${row.trainingId}/history` },
-        { label: t("Update Progress"), testId: "update-progress", icon: <RefreshCw />, onSelect: () => setProgressFor(row.trainingId), hidden: !canAssess(snapshot, row.employeeId) },
+        { label: t("Update Progress"), testId: "update-progress", icon: <RefreshCw />, onSelect: () => setProgressFor(row.trainingId), hidden: !canAssess(snapshot, row.employeeId) || bulkTrainings.length > 0 },
         { label: t("Open Source Requirement"), testId: "open-source-requirement", icon: <FileSearch />, href: `/development/${row.developmentNeedId}` },
       ]} />} />
     {progressFor && <TrainingProgressModal trainingId={progressFor} onClose={() => setProgressFor(null)} onSaved={() => setSavedId(progressFor)} />}
@@ -168,8 +176,7 @@ export function TrainingDetailPage({ trainingId }: { trainingId: string }) {
           { label: t("Result"), testId: "result", value: record.result ? t(record.result) : t("Not recorded yet") },
           { label: t("Last updated"), testId: "last-updated", value: `${formatDateTime(record.createdAt, language)} · ${record.actor}` },
         ]} /></div>
-        <h3 className="mb-2 mt-8 font-display text-sm font-semibold text-ink-2">{t("Notes")}</h3>
-        <p className="whitespace-pre-wrap break-words text-sm text-ink-2">{record.notes || "—"}</p>
+        <DetailNotes text={record.notes} />
       </Card>
       <div className="min-w-0 space-y-6">
         {/* Q14/Q16: the decision after a result is recorded here, in the same Update Progress form. */}
@@ -186,8 +193,8 @@ export function TrainingDetailPage({ trainingId }: { trainingId: string }) {
             data-testid={`btn-record-${pending === "result" ? "result" : pending === "follow-up" ? "follow-up" : "reassessment"}`}>{pending === "result" ? t("Record Result") : pending === "follow-up" ? t("Record Follow-up") : t("Record Reassessment")}</Button></div>}
         </Card>}
         {notPassed && followUp && <Card title={t("Follow-up")} testId="training-follow-up">
-          <p className="text-sm text-ink"><span data-testid="follow-up-value" className="font-semibold">{followUp.followUp}</span> · {formatDate(followUp.createdAt, language)} · {followUp.actor}</p>
-          {followUp.notes && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-2">{followUp.notes}</p>}
+          <p className="text-sm text-ink"><span data-testid="follow-up-value" className="font-semibold">{followUp.followUp && t(followUp.followUp)}</span> · {formatDate(followUp.createdAt, language)} · {followUp.actor}</p>
+          {followUp.notes && <ClampedText className="mt-2 text-sm text-ink-2">{followUp.notes}</ClampedText>}
           {retrainings.map((item) => <div key={item.trainingId} data-testid={`retraining-${item.trainingId}`} className="mt-3"><SourceChip label="Retraining" reference={`${item.activity} · ${t(statusLabel(item.status))}`} href={`/training/${item.trainingId}`} /></div>)}
         </Card>}
         <Card title={t("Source requirement")} testId="source-requirement">
@@ -216,7 +223,7 @@ export function TrainingHistoryPage({ trainingId }: { trainingId: string }) {
     <Card title={t("Training history")} testId="status-history">
       <Timeline empty={t("Belum ada revisi.")} entries={trainingHistory(snapshot, record.trainingId).map((item) => ({
         id: item.id, date: formatDateTime(item.createdAt, language), title: t("Revision {n}", { n: item.revision }), status: item.status, actor: item.actor,
-        body: [item.result && t("Result: {result}", { result: item.result }), item.followUp && t("Follow-up: {followUp}", { followUp: item.followUp }), item.notes].filter(Boolean).join(" · ") || undefined,
+        body: [item.result && t("Result: {result}", { result: t(item.result) }), item.followUp && t("Follow-up: {followUp}", { followUp: t(item.followUp) }), item.notes].filter(Boolean).join(" · ") || undefined,
       }))} />
     </Card>
   </>;

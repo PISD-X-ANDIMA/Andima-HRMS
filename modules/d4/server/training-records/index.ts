@@ -1,6 +1,6 @@
 import { compareCompetencies } from "../../competency/service";
 import type { TrainingFollowUp, TrainingStatus } from "../../training/types";
-import { assertNeedOpen, assertNoDuplicateTraining, assertNotSelf, assertTrainingChange, trainingSyncRevision, assertTrainingDate, assertTrainingFollowUp, lastAssessedAt, localToday, planTrainingCompletion, retrainingNotes, TRAINING_DECISIONS, TRAINING_FOLLOW_UPS, TRAINING_RESULTS } from "../../shared/rules";
+import { assertNeedOpen, assertNoDuplicateTraining, assertNotSelf, assertTrainingChange, trainingSyncRevision, assertTrainingDate, assertTrainingFollowUp, assertTrainingHeld, lastAssessedAt, localToday, planTrainingCompletion, retrainingNotes, TRAINING_DECISIONS, TRAINING_FOLLOW_UPS, TRAINING_RESULTS } from "../../shared/rules";
 import { latestDevelopment, latestTraining, type D4LiveSnapshot } from "../../supabase/types";
 import { ApiError, employeeFilter, enforce, field, readJson, toApiError } from "../_lib/http";
 import { d4Session, requireWriter } from "../_lib/session";
@@ -79,6 +79,7 @@ async function versionOne({ repository, access, snapshot }: WriteContext, id: st
   if (!current) throw new ApiError("NOT_FOUND", "Training tidak ditemukan.");
   enforce(() => assertNotSelf(access.employeeId, current.employeeId));
   enforce(() => assertTrainingChange(current.status, status, notes));
+  enforce(() => assertTrainingHeld(current.status, status, current.date));
   await repository.updateTraining(id, status, result, notes);
   await syncDevelopment(repository, current.developmentNeedId);
   return { trainingId: id, status };
@@ -107,6 +108,7 @@ export async function recordTrainingFollowUp(request: Request, id: string) {
   if (!history.length) throw new ApiError("NOT_FOUND", "Training tidak ditemukan.");
   enforce(() => assertNotSelf(access.employeeId, history[0].employeeId));
   enforce(() => assertTrainingFollowUp(history, input, latestDevelopment(snapshot).find((item) => item.needId === history[0].developmentNeedId)));
+  if (followUp === "Retraining") enforce(() => assertTrainingDate("Planned", input.date ?? ""));
   const retrainingId = await repository.recordTrainingFollowUp(id, input, snapshot);
   await syncDevelopment(repository, history[0].developmentNeedId);
   return { trainingId: id, followUp, retrainingId };
