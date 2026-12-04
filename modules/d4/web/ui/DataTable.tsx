@@ -317,6 +317,16 @@ function SelectBox({ testId, label, checked, indeterminate = false, disabled, on
   </label>;
 }
 
+/**
+ * Free text someone typed (a training name, an objective, notes) in a table cell: two lines at most, the full text on
+ * hover and on the detail page. Rahita, 4 Dec 2026: an unclamped training name ran six lines beside a two-line source.
+ */
+export function CellText({ children, testId, className }: { children: string; testId?: string; className?: string }) {
+  // No minimum width: a floor pushed the Development table 29 px past 1440 px. A long word without spaces narrows its
+  // column instead (a 120-character method gave 62 px), which only that unusual input shows.
+  return <span data-testid={testId} title={children} className={cx("line-clamp-2 [overflow-wrap:anywhere]", className)}>{children}</span>;
+}
+
 /** First column content: name + employee code. */
 export function PersonCell({ name, code }: { name: string; code: string }) {
   return <span className="block min-w-[140px]"><strong className="block whitespace-normal break-words font-semibold text-ink">{name}</strong><span className="block text-xs text-ink-3">{code}</span></span>;

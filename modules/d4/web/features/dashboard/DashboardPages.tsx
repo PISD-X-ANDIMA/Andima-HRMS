@@ -285,8 +285,11 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
   const canAct = (alert: DashboardAlert) => (target: AlertTarget) => alert.kind === "finalize" ? canFinalize(snapshot, target.employeeId) : writer && canAssess(snapshot, target.employeeId);
   const compiled = form?.kind === "finalize" && form.target.period ? pendingCompilation(snapshot, form.target.employeeId, form.target.period) : null;
   // A writer's own row only links (assertNotSelf), so the row says why instead of leaving a lone Open link.
-  const ownNote = (target: AlertTarget) => writer && target.employeeId === snapshot.actorEmployeeId
-    ? <span data-testid="alert-own-row" className="block text-xs text-ink-3">{t("Data Anda sendiri: ditindaklanjuti HR atau manager lain.")}</span> : null;
+  // Finalizing is HR's alone, so an own unfinalized month waits for another HR (review, 5 Dec 2026). A Manager gets no
+  // own-row note on a finalize alert: the alert-note already says HR finalizes, and "another HR" would be wrong for them.
+  const ownNote = (alert: DashboardAlert, target: AlertTarget) => writer && target.employeeId === snapshot.actorEmployeeId
+    && (alert.kind !== "finalize" || snapshot.role === "HR")
+    ? <span data-testid="alert-own-row" className="block text-xs text-ink-3">{alert.kind === "finalize" ? t("Data Anda sendiri: difinalisasi HR lain.") : t("Data Anda sendiri: ditindaklanjuti HR atau manager lain.")}</span> : null;
   return <Card title={t("Alerts")} testId="dashboard-alerts">
     {saved && <div className="mb-3"><SavedNotice text={saved.text} href={saved.href} /></div>}
     {/* One list with a line between every two alerts, as before 29 Nov: two headed groups left the last follow-up and the
@@ -307,7 +310,9 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
               {/* Pak Emanuel, 17 Nov 2026: who an alert is about must be readable on the dashboard itself. */}
               <div className="min-w-0"><p className="text-xs text-ink-3">{alert.people.slice(0, 3).join(", ")}{alert.people.length > 3 && ` ${t("dan {count} lainnya", { count: alert.people.length - 3 })}`}</p>
-                {one && ownNote(one)}</div>
+                {one && ownNote(alert, one)}
+                {/* Christa, 4 Dec 2026: a manager found only Open here and asked where Finalize went; it is HR's alone. */}
+                {alert.kind === "finalize" && snapshot.role !== "HR" && <p data-testid={`alert-note-${alert.key}`} className="mt-0.5 text-xs text-ink-3">{alert.action}</p>}</div>
               {alert.button && (one ? canAct(alert)(one) : alert.targets.some(canAct(alert))) && <button type="button" data-testid={one ? `btn-alert-${alert.key}-${one.employeeId}` : `btn-alert-people-${alert.key}`}
                 onClick={() => one ? start(alert, one) : setPeopleFor(alert)} className={`${ALERT_LINK} ml-auto`}>{alert.button}</button>}
             </div>
@@ -318,7 +323,7 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
     {peopleFor && <FormModal title={peopleFor.title} description={[`${peopleFor.count} ${peopleFor.detail}`, writer && peopleFor.action].filter(Boolean).join(" ")} onClose={() => setPeopleFor(null)}
       footer={<Button data-testid="btn-close-alert-people" onClick={() => setPeopleFor(null)}>{t("Close")}</Button>}>
       <ul data-testid="alert-people" className="divide-y divide-line">{peopleFor.targets.map((target) => <li key={target.href} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
-        <span className="min-w-0"><span className="block truncate text-sm text-ink">{target.name}</span>{ownNote(target)}</span>
+        <span className="min-w-0"><span className="block truncate text-sm text-ink">{target.name}</span>{ownNote(peopleFor, target)}</span>
         <AlertActions alert={peopleFor} target={target} canAct={canAct(peopleFor)(target)} onStart={start} />
       </li>)}</ul>
     </FormModal>}

@@ -6,7 +6,7 @@ import { scaleMaxOf } from "../../kpi/scale";
 import { performanceFixtureRecords } from "../../performance/fixtures";
 import { validatePerformanceInput } from "../../performance/validation";
 import { d4ReferenceFixture } from "../../shared/fixtures";
-import { assertDailyDate, assertDailyNotFilled, assertGapAssessed, assertPicFilled, assertPicNotEmployee, canFillDaily, closeGapBlockedReason, closeGapNotes, openTrainingCount, trainingSyncRevision, localMonth, localToday, assertTrainingDate, assertNoDuplicateTraining, assertNeedOpen, assertNoOpenNeed, assertTrainingResult, assertNotSelf, assertPeriodOpen, assertPeriodRevision, assertReopening, assertTrainingChange, assertTrainingHeld, nextDevelopmentRevision, planTrainingCompletion, retrainingNotes } from "../../shared/rules";
+import { assertDailyDate, assertDailyNotFilled, assertEffectiveDate, assertGapAssessed, assertNeedOpen, assertNoDuplicateTraining, assertNoOpenNeed, assertNotSelf, assertPeriodOpen, assertPeriodRevision, assertPicFilled, assertPicNotEmployee, assertReopening, assertTrainingChange, assertTrainingDate, assertTrainingHeld, assertTrainingResult, canFillDaily, closeGapBlockedReason, closeGapNotes, localMonth, localToday, nextDevelopmentRevision, openTrainingCount, planTrainingCompletion, retrainingNotes, trainingSyncRevision } from "../../shared/rules";
 import type { D4LiveSnapshot, KpiAssessment, KpiAssessmentLine, KpiDailyEntry } from "../../supabase/types";
 import { latestDevelopment, latestTraining } from "../../supabase/types";
 import { trainingFixtureVersions } from "../../training/fixtures";
@@ -293,6 +293,7 @@ export function createFixtureSource(): D4DataSource {
     async saveCompetency(input) {
       assertWriter();
       assertNotSelf(state.actorEmployeeId, input.employeeId);
+      assertEffectiveDate(input.effectiveDate);
       const employee = state.reference.employees.find((item) => item.id === input.employeeId);
       if (!employee) throw new Error("Pegawai tidak ditemukan.");
       const comparison = compareCompetencies(input.employeeId, input.positionId, state.reference);

@@ -7,12 +7,12 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { CompetencyFinding } from "../../../competency/types";
 import type { DevelopmentNeedVersion } from "../../../development/types";
 import type { EmployeeReference } from "../../../shared/types";
-import { openNeedFor } from "../../../shared/rules";
+import { EFFECTIVE_DATE_PAST, openNeedFor } from "../../../shared/rules";
 import type { Translate } from "../../../shared/text";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { canAssess, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, formatDate, inTrainingOrPositionChange, latestCurrentPositionAssessment, POSITION_CHANGE_SCOPE_MONTHS, positionTitle, today, trainingsOf, visibleEmployees, type Snapshot, positionsIn } from "../../data/selectors";
-import { DataTable, PersonCell } from "../../ui/DataTable";
+import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
 import { DateField, FilterBar, FormError, FormModal, ModalActions, SearchInput, SearchSelectField, SelectFilter, TextField, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
@@ -48,9 +48,9 @@ function ClosingRequirement({ snapshot, need }: { snapshot: Snapshot; need: Deve
   const { t } = useLanguage();
   const training = trainingsOf(snapshot, need.employeeId).find((item) => item.developmentNeedId === need.needId);
   return <div className="flex max-w-[280px] flex-col items-start gap-1.5">
-    <Link href={`/development/${need.needId}`} data-testid="link-gap-requirement" className="line-clamp-2 font-semibold text-primary-600 hover:underline">{need.objective}</Link>
+    <Link href={`/development/${need.needId}`} data-testid="link-gap-requirement" className="line-clamp-2 font-semibold text-primary-600 [overflow-wrap:anywhere] hover:underline">{need.objective}</Link>
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><StatusBadge status={need.status} /><ReassessmentBadge snapshot={snapshot} needId={need.needId} compact /></div>
-    {training && <span data-testid="gap-training" className="text-xs text-ink-3">Training: {training.activity} · {t(statusLabel(training.status === "Completed" && training.result ? training.result : training.status))}</span>}
+    {training && <CellText testId="gap-training" className="text-xs text-ink-3">{`Training: ${training.activity} · ${t(statusLabel(training.status === "Completed" && training.result ? training.result : training.status))}`}</CellText>}
   </div>;
 }
 
@@ -137,6 +137,7 @@ function PositionChangeModal({ employee, onClose, onSaved }: { employee: Employe
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!position) { setError(t("Pilih posisi baru.")); return; }
+    if (date < today()) { setError(t(EFFECTIVE_DATE_PAST)); return; }
     const result = await run((source) => source.saveCompetency({ employeeId: employee.id, positionId: position, effectiveDate: date, assessedWith }), t("Penilaian perubahan posisi tersimpan."));
     if (result.ok) { onSaved?.(); onClose(); } else setError(result.error);
   }
@@ -147,7 +148,8 @@ function PositionChangeModal({ employee, onClose, onSaved }: { employee: Employe
       <SearchSelectField label={t("New position")} testId="new-position" required value={position} onChange={(value) => setPosition(value)} placeholder={t("Select position")}
         error={!position && error ? t("Pilih posisi baru.") : undefined}
         options={snapshot.reference.positions.filter((item) => item.id !== employee.positionId).map((item) => ({ value: item.id, label: `${item.title}` }))} />
-      <DateField label={t("Effective date")} testId="effective-date" required value={date} onChange={(event) => setDate(event.target.value)} />
+      <DateField label={t("Effective date")} testId="effective-date" required value={date} min={today()} onChange={(event) => setDate(event.target.value)}
+        error={date && date < today() ? t(EFFECTIVE_DATE_PAST) : undefined} />
       <AssessedWithField value={assessedWith} onChange={setAssessedWith} />
       <Notice>{t("Penilaian ini tidak mengubah data master posisi pegawai dan tidak memindahkan siapa pun secara otomatis.")}</Notice>
     </form>

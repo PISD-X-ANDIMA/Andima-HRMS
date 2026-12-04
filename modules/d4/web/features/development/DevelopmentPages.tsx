@@ -8,7 +8,7 @@ import type { DevelopmentNeedVersion, DevelopmentSourceType } from "../../../dev
 import { useSnapshot } from "../../data/D4DataProvider";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { canAssess, canWrite, describeSource, developmentById, developmentHistory, developmentNeeds, employeeById, employeeMeta, formatDate, formatDateTime, formatPeriod, nextStep, recentLabel, REASSESSMENT_PENDING, reassessmentFor, revisionChanges, sourceFinding, sourceTypeLabel, trainings, visibleEmployees, type NeedStep, type Snapshot } from "../../data/selectors";
-import { DataTable, PersonCell } from "../../ui/DataTable";
+import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
@@ -69,7 +69,7 @@ function StepButton({ step, row, onDecide, onCreate }: { step: NeedStep; row?: b
       ? { label: t("Retraining / Follow-up"), testId: "record-follow-up", icon: ListChecks, onClick: () => onDecide(step.training.trainingId) }
       // In the narrow list column the two choices themselves fit; "Reassessment" alone would widen it past 1024 px.
       : { label: row ? t("Meets / Retraining") : t("Record Reassessment"), testId: "record-reassessment", icon: Scale, onClick: () => onDecide(step.training.trainingId) }
-    : step.kind === "create" ? { label: step.retraining ? t("Create Retraining") : t("Create Training"), testId: "next-create-training", icon: GraduationCap, onClick: onCreate } : null;
+    : step.kind === "create" ? { label: step.retraining ? t("Add Retraining") : t("Add Training"), testId: "next-create-training", icon: GraduationCap, onClick: onCreate } : null;
   if (!action) return null;
   const Icon = action.icon;
   return row
@@ -111,7 +111,8 @@ function NextStepCard({ snapshot, need, writer, ...handlers }: { snapshot: Snaps
     : step.kind === "running"
       ? t("{kind} berjalan: \"{activity}\" ({status}). Perbarui progresnya di Training Tracking; setelah Completed, keputusan berikutnya muncul di sini.", { kind: step.retraining ? t("Retraining") : "Training", activity: step.training.activity, status: t(statusLabel(step.training.status)) })
       : step.kind === "create"
-        ? step.retraining ? t("Retraining sudah dipilih, tetapi training ulangnya belum dibuat. Buat training ulang untuk requirement ini.") : t("Belum ada training untuk requirement ini. Buat training; status requirement ikut berubah otomatis.")
+        ? !writer ? (step.retraining ? t("Retraining sudah dipilih, tetapi training ulangnya belum dibuat.") : t("Belum ada training untuk requirement ini."))
+          : step.retraining ? t("Retraining sudah dipilih, tetapi training ulangnya belum dibuat. Tekan \"Tambah Training Ulang\" untuk requirement ini.") : t("Belum ada training untuk requirement ini. Tekan \"Tambah Training\"; status requirement ikut berubah otomatis.")
         : step.meets ? t("Requirement ditutup: Meets requirement.") : t("Requirement ditutup tanpa reassessment.");
   return <Card title={t("Next step")} testId="development-next-step">
     <p data-testid="next-step-text" className="break-words text-sm text-ink-2">{text}</p>
@@ -181,12 +182,15 @@ export function DevelopmentListPage() {
       emptyTitle={filtered ? t("Tidak ada requirement yang cocok") : archived ? t("Semua requirement sudah Completed") : t("Belum ada development requirement")}
       emptyText={filtered ? t("Ubah kata kunci atau reset filter.") : archived ? t("Pilih Status Completed di Filter untuk melihatnya.") : writer ? t("Buat dari gap kompetensi, perubahan posisi, atau evaluasi performance dengan Add Requirement.") : t("Belum ada development requirement yang tercatat.")}
       selection={writer ? { selected, onChange: setSelected, selectable, rowLabel,
-        actions: <Button variant="primary" icon={<GraduationCap className="size-4" />} onClick={() => setBulkOpen(true)} data-testid="btn-bulk-add-training">{t("Add Training")}</Button> } : undefined}
+        // Christa, 4 Dec 2026: one checked row opens the single training form (also used by the row menu), which takes a
+        // Completed training with its result; the bulk form is for two or more, counted in the label as on Training Tracking.
+        actions: <Button variant="primary" icon={<GraduationCap className="size-4" />} onClick={() => { const one = bulkNeeds.length === 1 && rows.find((need) => need.needId === bulkNeeds[0].key); if (one) setTrainingFor(one); else setBulkOpen(true); }} data-testid="btn-bulk-add-training">
+          {bulkNeeds.length === 1 ? t("Add Training") : t("Add Training ({count} selected)", { count: bulkNeeds.length })}</Button> } : undefined}
       columns={[
         { key: "employee", header: t("Employee"), cell: (row) => { const employee = employeeById(snapshot, row.employeeId); return <PersonCell name={employee?.fullName ?? "—"} code={employee?.employeeId ?? ""} />; } },
         // The source sits under the objective it explains, so the Action column fits 1280 px without scrolling (Q10).
         { key: "objective-source", header: t("Objective / Source"), wrap: true, className: "max-w-[320px]", cell: (row) => <>
-          <span data-testid="cell-objective" className="line-clamp-2">{row.objective}</span>
+          <CellText testId="cell-objective">{row.objective}</CellText>
           <span data-testid="cell-source" className="mt-1.5 block"><SourceChip label={t(sourceTypeLabel[row.sourceType])} /></span>
           <PriorityCell priority={row.priority} compact />
           {/* Under the objective while Last updated is hidden (below 1400 px), as the High badge. */}
@@ -195,7 +199,7 @@ export function DevelopmentListPage() {
         { key: "priority", header: t("Priority"), optional: true, cell: (row) => <PriorityCell priority={row.priority} /> },
         // One column, as Position / Department on the People Dashboard, so the table fits a laptop screen.
         { key: "method-pic", header: t("Method / PIC"), wrap: true, optional: true, className: "max-w-[160px]", cell: (row) => <>
-          <span data-testid="cell-method" className="block">{row.method || "—"}</span>
+          <CellText testId="cell-method">{row.method || "—"}</CellText>
           <span data-testid="cell-pic" className="block text-xs text-ink-3">{row.pic || "—"}</span>
         </> },
         // Display only: a gap requirement of a former position stays open until HR closes it, so the list says why it looks stuck.
@@ -216,8 +220,8 @@ export function DevelopmentListPage() {
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: `/development/${row.needId}` },
         { label: t("View History"), testId: "view-history", icon: <History />, href: `/development/${row.needId}/history` },
         // One action, one place (13 Nov 2026): what the Next step column already offers (a decision, or the first training)
-        // is not repeated here; the menu keeps Create Training only for another training next to a running one.
-        { label: t("Create Training"), testId: "create-training", icon: <GraduationCap />, onSelect: () => setTrainingFor(row), hidden: !canAssess(snapshot, row.employeeId) || row.status === "Completed" || step.kind === "create" },
+        // is not repeated here; the menu keeps Add Training only for another training next to a running one.
+        { label: t("Add Training"), testId: "create-training", icon: <GraduationCap />, onSelect: () => setTrainingFor(row), hidden: !canAssess(snapshot, row.employeeId) || row.status === "Completed" || step.kind === "create" },
         // 13 Nov 2026: progress is written once, in Training Tracking; this only takes HR there.
         { label: t("Update progress in Training"), testId: "update-progress-in-training", icon: <RefreshCw />, href: `/training/${openTrainingOf(snapshot, row.needId)?.trainingId}`, hidden: !canAssess(snapshot, row.employeeId) || !openTrainingOf(snapshot, row.needId) },
         { label: t("Close as Met"), testId: "close-as-met", icon: <CircleCheck />, onSelect: () => setClosingFor(row.needId), hidden: !canAssess(snapshot, row.employeeId) || Boolean(closeEvidence(snapshot, row).blocked) },
@@ -226,7 +230,7 @@ export function DevelopmentListPage() {
     {adding && <DevelopmentFormModal onClose={() => setAdding(false)} onSaved={(needId) => setSaved({ needId })} />}
     {closingFor && <CloseAsMetModal needId={closingFor} onClose={() => setClosingFor(null)} onSaved={() => setSaved({ needId: closingFor })} />}
     {editFor && <DevelopmentEditModal needId={editFor} onClose={() => setEditFor(null)} onSaved={() => setSaved({ needId: editFor })} />}
-    {trainingFor && <TrainingFormModal employeeId={trainingFor.employeeId} developmentNeedId={trainingFor.needId} onClose={() => setTrainingFor(null)} onSaved={(trainingId) => setSaved({ needId: trainingFor.needId, trainingId })} />}
+    {trainingFor && <TrainingFormModal employeeId={trainingFor.employeeId} developmentNeedId={trainingFor.needId} onClose={() => setTrainingFor(null)} onSaved={(trainingId) => { setSaved({ needId: trainingFor.needId, trainingId }); setSelected((current) => new Set([...current].filter((key) => key !== trainingFor.needId))); }} />}
     {progressFor && <TrainingProgressModal trainingId={progressFor} onClose={() => setProgressFor(null)} />}
     {bulkOpen && <BulkTrainingModal needs={bulkNeeds} onClose={() => setBulkOpen(false)}
       onDone={(outcome) => setSelected((current) => new Set([...current].filter((key) => !outcome.done.includes(key))))} />}
@@ -258,7 +262,7 @@ export function DevelopmentDetailPage({ needId }: { needId: string }) {
         {/* 13 Nov 2026: progress is written once, in Training Tracking. A completed requirement takes no new training (assertNeedOpen). */}
         {writer && open && <ButtonLink href={`/training/${open.trainingId}`} icon={<RefreshCw className="size-4" />} testId="btn-update-progress-in-training">{t("Update progress in Training")}</ButtonLink>}
         {/* Not twice on one screen: with no training yet, the Next step card below holds this button. */}
-        {writer && need.status !== "Completed" && nextStep(snapshot, need).kind !== "create" && <Button icon={<GraduationCap className="size-4" />} onClick={() => setTrainingOpen(true)} data-testid="btn-create-training">{t("Create Training")}</Button>}
+        {writer && need.status !== "Completed" && nextStep(snapshot, need).kind !== "create" && <Button icon={<GraduationCap className="size-4" />} onClick={() => setTrainingOpen(true)} data-testid="btn-create-training">{t("Add Training")}</Button>}
         {writer && !closeEvidence(snapshot, need).blocked && <Button icon={<CircleCheck className="size-4" />} onClick={() => setClosing(true)} data-testid="btn-close-as-met">{t("Close as Met")}</Button>}
       </>} />
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]">

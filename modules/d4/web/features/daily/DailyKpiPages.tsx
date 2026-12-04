@@ -458,7 +458,7 @@ const shortDay = (day: string, language: Language) => new Date(`${day}T12:00:00Z
 const weekdayOf = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 
 // Calendar marks, shared by the cells and their legend.
-const PICKED = "rounded-lg bg-primary-600 font-semibold text-white";
+const PICKED = "rounded-lg bg-primary-500 font-semibold text-white";
 const TODAY = "rounded-full font-semibold text-primary-600 ring-1 ring-inset ring-primary-500";
 const DOT = "absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-warning";
 const SWATCH = "relative inline-flex size-5 shrink-0 items-center justify-center text-[10px] tabular-nums";
@@ -499,8 +499,8 @@ function MonthDays({ period, missed, finalized, todayOpen, selected, onPick }: {
         matches the notice above, and the blue square is the date open in the form, not a saved one. */}
     <ul aria-hidden="true" data-testid="daily-calendar-legend" className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-line px-1 pt-2.5 text-xs text-ink-2">
       <li className="inline-flex items-center gap-1.5"><span className={SWATCH}><span className="size-1.5 rounded-full bg-warning" /></span>{t("Not filled")}</li>
-      <li className="inline-flex items-center gap-1.5"><span className={cx(SWATCH, "text-ink-3")}><Check className="size-3" /></span>{t("Filled")}</li>
       <li className="inline-flex items-center gap-1.5"><span className={cx(SWATCH, TODAY)} />{t("Today")}</li>
+      <li className="inline-flex items-center gap-1.5"><span className={cx(SWATCH, "text-ink-3")}><Check className="size-3" /></span>{t("Filled")}</li>
       <li className="inline-flex items-center gap-1.5"><span className={cx(SWATCH, PICKED)} />{t("Dibuka di form")}</li>
       <li className="inline-flex items-center gap-1.5"><span className={cx(SWATCH, "text-success")}><CheckCheck className="size-3.5" /></span>{t("Difinalisasi HR")}</li>
     </ul>

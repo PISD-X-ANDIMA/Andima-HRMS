@@ -285,6 +285,12 @@ export function assertGapAssessed(competency: readonly { employeeId: string; pos
     throw new ApiError("VALIDATION_FAILED", "Simpan penilaian kompetensi untuk posisi aktif sebelum membuat development requirement dari gap-nya.");
 }
 
+/** Christa, 4 Dec 2026: a position change assessed now takes effect today or later, never on a day that has passed. */
+export const EFFECTIVE_DATE_PAST = "Tanggal berlaku tidak boleh sebelum hari ini.";
+export function assertEffectiveDate(date: string, now = new Date()) {
+  if (date < localToday(now)) throw new ApiError("VALIDATION_FAILED", EFFECTIVE_DATE_PAST);
+}
+
 /**
  * A completed training already happened, so its date cannot be later than today. A planned one has not started, so it
  * cannot be before today (lecturer, 24 Nov 2026); In Progress may have started earlier.

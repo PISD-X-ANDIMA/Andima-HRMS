@@ -43,7 +43,7 @@ export function FilterBar({ search, period, children, onReset, canReset }: { sea
       {folded ? <button ref={button} type="button" data-testid="btn-filter" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
         className={cx("inline-flex h-10 shrink-0 items-center gap-2 rounded-2xl border bg-surface px-3 text-sm font-semibold text-ink hover:border-primary-500 focus-visible:outline-2 focus-visible:outline-primary-500", open ? "border-primary-500" : "border-ink-3")}>
         <SlidersHorizontal aria-hidden="true" className="size-4" />{t("Filter")}
-        {active > 0 && <span data-testid="filter-count" className="min-w-5 rounded-full bg-primary-600 px-1.5 text-center text-[11px] leading-5 text-white">{active}<span className="sr-only"> {t("active")}</span></span>}
+        {active > 0 && <span data-testid="filter-count" className="min-w-5 rounded-full bg-primary-500 px-1.5 text-center text-[11px] leading-5 text-white">{active}<span className="sr-only"> {t("active")}</span></span>}
       </button> : <>{children}{reset}</>}
     </div>
     {/* Reset sits in the panel, never beside the Filter button: appearing there it pushed Filter aside, and a second click

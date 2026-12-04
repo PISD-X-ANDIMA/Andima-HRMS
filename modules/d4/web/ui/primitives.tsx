@@ -13,7 +13,9 @@ const autoId = (prefix: string, children: ReactNode) => typeof children === "str
 
 type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 const buttonStyles: Record<ButtonVariant, string> = {
-  primary: "bg-primary-600 text-white hover:bg-primary-700 disabled:bg-muted disabled:text-ink-3",
+  // Class design system Standar Button (PISD 2053:802, 4 Dec 2026): primary #3b6ff5. White text on it is 4.3:1, below
+  // the 4.5:1 AA asks of 14 px text; the user chose the design system colour knowing that.
+  primary: "bg-primary-500 text-white hover:bg-primary-600 disabled:bg-muted disabled:text-ink-3",
   // Design system secondary button: #f8f9fc fill with a #3b6ff5 outline. The label is one step darker (#155dfc), since
   // #3b6ff5 text on that fill is 4.0:1, under the 4.5:1 a 14 px label needs.
   secondary: "border border-primary-500 bg-app text-primary-600 hover:bg-primary-50 disabled:border-line-strong disabled:text-ink-3",

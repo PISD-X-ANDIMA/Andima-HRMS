@@ -102,7 +102,7 @@ function trainingReminder(snapshot: Snapshot, t: Translate): Notification | null
   if (!waiting.length) return null;
   const people = new Set(waiting.map((need) => need.employeeId)).size;
   return { id: `need-training-${waiting.map((need) => need.needId).join(",")}`, title: t("{people} pegawai belum punya training", { people }),
-    text: t("{count} development requirement terbuka menunggu training.", { count: waiting.length }), href: alertHref("/development", "requirement-no-training", waiting.map((need) => need.needId)), action: t("Buat training") };
+    text: t("{count} development requirement terbuka menunggu training.", { count: waiting.length }), href: alertHref("/development", "requirement-no-training", waiting.map((need) => need.needId)), action: t("Open Development Requirement") };
 }
 
 export function AppShell({ children }: { children: ReactNode }) {

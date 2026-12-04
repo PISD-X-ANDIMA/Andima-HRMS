@@ -184,7 +184,7 @@ function NeedList({ snapshot, rows, onAction }: { snapshot: Snapshot; rows: read
   return <>
   {waiting.length > 1 && <div data-testid="summary-bulk-training" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5">
     <span className="text-sm text-ink-2">{t("{count} requirement belum punya training.", { count: waiting.length })}</span>
-    <Button variant="primary" data-testid="btn-summary-create-training-all" onClick={() => onAction({ kind: "bulk-training", needs: waiting, name: "" })}>{t("Create training for all ({count})", { count: waiting.length })}</Button>
+    <Button variant="primary" data-testid="btn-summary-create-training-all" onClick={() => onAction({ kind: "bulk-training", needs: waiting, name: "" })}>{t("Add Training for all ({count})", { count: waiting.length })}</Button>
   </div>}
   <ul className="divide-y divide-line">
     {rows.map((row) => {
@@ -194,7 +194,7 @@ function NeedList({ snapshot, rows, onAction }: { snapshot: Snapshot; rows: read
         <ul className="mt-2 space-y-2">
           {/* Only requirements still without a training; Planned and In Progress ones are tracked in Training Tracking (29 Nov 2026). */}
           {needsWithoutTrainingOf(snapshot, row.employee.id).map((need) => <Item key={need.needId} testId={`summary-need-${need.needId}`}
-              action={writer ? <Button variant="secondary" data-testid={`btn-summary-create-training-${need.needId}`} onClick={() => onAction({ kind: "training", employeeId: row.employee.id, needId: need.needId, name: row.employee.fullName })}>{t("Create Training")}</Button> : undefined}>
+              action={writer ? <Button variant="secondary" data-testid={`btn-summary-create-training-${need.needId}`} onClick={() => onAction({ kind: "training", employeeId: row.employee.id, needId: need.needId, name: row.employee.fullName })}>{t("Add Training")}</Button> : undefined}>
               <Link href={`/development/${need.needId}`} className={cx("text-sm text-ink", textLink)}>{need.objective}</Link>
             </Item>)}
         </ul>

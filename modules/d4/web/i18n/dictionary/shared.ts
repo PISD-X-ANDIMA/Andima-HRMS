@@ -1,6 +1,7 @@
 import type { Dictionary } from "./types";
 
 export const shared = {
+  "Tanggal berlaku tidak boleh sebelum hari ini.": { en: "The effective date cannot be before today." },
   // Status words, shown through t(statusLabel(...)) (lecturer, 24 Nov 2026). Values, filters and testids stay English.
   "Completed": { id: "Selesai" },
   "In Progress": { id: "Berjalan" },
@@ -125,7 +126,6 @@ export const shared = {
   "Isi sekarang": { en: "Fill in now" },
   "{people} pegawai belum punya training": { en: "Employees without training: {people}" },
   "{count} development requirement terbuka menunggu training.": { en: "Open development requirements waiting for training: {count}." },
-  "Buat training": { en: "Create training" },
   "Logging out...": { id: "Sedang logout..." },
   // Automatic logout after inactivity (IdleLogout)
   "Sesi akan berakhir": { en: "Your session is about to end" },

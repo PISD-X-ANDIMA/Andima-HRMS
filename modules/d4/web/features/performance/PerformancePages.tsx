@@ -11,7 +11,7 @@ import type { KpiAssessment } from "../../../supabase/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { byProgress, byRecent, canFinalize, departmentOf, describeSource, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScorecard, includesText, lastSavedBy, latestScorecard, listScore, pendingCompilation, positionOf, positionsIn, revisionTag, scorecardsOf, thisMonth, visibleEmployees } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { DataTable, PersonCell } from "../../ui/DataTable";
+import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
@@ -123,7 +123,7 @@ export function PerformanceListPage() {
         { key: "notes", header: t("Notes / Evaluator"), wrap: true, secondary: true, className: "max-w-[280px]", cell: (row) => {
           const notes = row.scorecard?.generalNotes || row.evaluation?.generalNotes;
           const evaluator = row.scorecard ? row.scorecard.evaluatorName : row.evaluation?.evaluator;
-          return <>{notes ? <span className="line-clamp-2 [overflow-wrap:anywhere]">{notes}</span> : "—"}
+          return <>{notes ? <CellText>{notes}</CellText> : "—"}
             {evaluator && <span data-testid="cell-evaluator" className="mt-0.5 block text-xs text-ink-3">{evaluator}</span>}</>;
         } },
         { key: "status", header: t("Status"), cell: (row) => <StatusBadge status={rowStatus(row)} /> },

@@ -9,7 +9,7 @@ import { msg } from "../../../shared/text";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { byProgress, canAssess, canWrite, developmentNeeds, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatPeriod, includesText, recentLabel, sourceFinding, trainingById, trainingDecision, trainingHistory, trainings, trainingSource, visibleEmployees, byRecent } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { DataTable, PersonCell } from "../../ui/DataTable";
+import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
@@ -108,11 +108,11 @@ export function TrainingListPage() {
       columns={[
         { key: "employee", header: t("Employee"), cell: (row) => { const employee = employeeById(snapshot, row.employeeId); return <PersonCell name={employee?.fullName ?? "—"} code={employee?.employeeId ?? ""} />; } },
         { key: "activity", header: t("Training"), wrap: true, cell: (row) => <>
-          <span className="font-semibold">{row.activity}</span>
+          <CellText className="font-semibold">{row.activity}</CellText>
           {/* Under the training while Last updated is hidden (below 1400 px), as on Development Requirement. */}
           <RecentBadge label={recentLabel(row, now)} testId="label-recent-compact" className="mt-1.5 block min-[1400px]:hidden" />
         </> },
-        { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <span className="line-clamp-2 text-ink-2">{trainingSource(snapshot, row)?.objective ?? "—"}</span> },
+        { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <CellText className="text-ink-2">{trainingSource(snapshot, row)?.objective ?? "—"}</CellText> },
         // "Training date" is when the training takes place; Last updated is when its record last changed.
         { key: "date", header: t("Training date"), cell: (row) => formatDate(row.date, language) },
         { key: "status", header: t("Status"), cell: (row) => <StatusBadge status={row.status} /> },

@@ -1,6 +1,8 @@
 import type { Dictionary } from "./types";
 
 export const dashboard = {
+  "Finalisasi dilakukan oleh HR; akun ini hanya dapat melihatnya.": { en: "HR finalizes these; this account can only view them." },
+  "Data Anda sendiri: difinalisasi HR lain.": { en: "Your own data: another HR finalizes it." },
   "View Daily KPI": { id: "Lihat Daily KPI" },
   "Belum ada Daily KPI berskala 1–100 pada tanggal ini.": { en: "No 1–100 Daily KPI on this date yet." },
   "Belum ada Daily KPI pada periode ini, jadi tampilan per hari masih kosong. Pilih periode lain atau tampilan per periode.": { en: "No Daily KPI in this period yet, so the per-day view is empty. Choose another period or the per-period view." },
@@ -110,7 +112,7 @@ export const dashboard = {
   "gap kompetensi belum dibuatkan development requirement.": { en: "competency gaps have no development requirement yet.", enOne: "competency gap has no development requirement yet." },
   "Belum punya training": { en: "No training yet" },
   "{count} requirement belum punya training.": { en: "{count} requirements have no training yet." },
-  "Create training for all ({count})": { id: "Buat training untuk semua ({count})" },
+  "Add Training for all ({count})": { id: "Tambah Training untuk semua ({count})" },
   "Daily KPI Under Performance 3 hari": { id: "Daily KPI Kinerja Rendah 3 hari", en: "Daily KPI Under Performance 3 days" },
   "pegawai dengan total Daily KPI di bawah {limit} pada tiga entri terakhir berturut-turut di {period}.": { en: "employees with a Daily KPI total below {limit} on their last three entries in a row in {period}.", enOne: "employee with a Daily KPI total below {limit} on their last three entries in a row in {period}." },
   "Panggil pegawai ini untuk ditindaklanjuti.": { en: "Call these employees in for a follow-up." },
