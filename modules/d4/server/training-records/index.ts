@@ -187,6 +187,7 @@ export async function bulkTraining(request: Request) {
   if (!Array.isArray(items) || !items.length || items.length > BULK_MAX) throw new ApiError("VALIDATION_FAILED", `Field items wajib berisi 1 sampai ${BULK_MAX} baris.`);
   let snapshot = await writer.repository.loadSnapshot();
   const written = new Set<string>();
+  const createdOn = new Set<string>();
   const results: BulkRowResult[] = [];
   for (const item of items) {
     let employeeId: string | undefined;
@@ -197,10 +198,12 @@ export async function bulkTraining(request: Request) {
       const trainingId = op === "create" ? "" : field.text(row, "trainingId", { max: 100 });
       employeeId = op === "create" ? field.uuid(row, "employeeId") : latestTraining(snapshot).find((entry) => entry.trainingId === trainingId)?.employeeId;
       // Only completion reads what an earlier row of the same employee can change (the requirement, the latest trainings,
-      // the last competency assessment); create and version rows check their own requirement or training.
-      if (op === "complete" && employeeId && written.has(employeeId)) snapshot = await writer.repository.loadSnapshot();
+      // the last competency assessment). A create row checks for a duplicate on its own requirement, so it reloads only
+      // when an earlier row created on that requirement (team review 5 Dec 2026: the same training listed several times).
+      const needId = op === "create" ? String(row.developmentNeedId ?? "") : "";
+      if ((op === "complete" && employeeId && written.has(employeeId)) || (needId && createdOn.has(needId))) snapshot = await writer.repository.loadSnapshot();
       const context = { ...writer, snapshot };
-      if (op === "create") await createOne(context, parseCreate(row));
+      if (op === "create") { await createOne(context, parseCreate(row)); createdOn.add(needId); }
       else if (op === "version") await versionOne(context, trainingId, parseVersion(row));
       else await completeOne(context, trainingId, parseComplete(row));
       results.push({ ok: true });

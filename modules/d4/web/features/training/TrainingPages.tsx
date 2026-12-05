@@ -1,13 +1,14 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Eye, FileSearch, History, ListChecks, Plus, RefreshCw, Scale, UserPlus } from "lucide-react";
+import { Eye, FileSearch, GraduationCap, History, ListChecks, Plus, RefreshCw, Scale, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
+import type { DevelopmentNeedVersion } from "../../../development/types";
 import type { TrainingVersion } from "../../../training/types";
 import { completedAt, followUpOf } from "../../../shared/rules";
 import { msg } from "../../../shared/text";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
-import { byProgress, canAssess, canWrite, developmentNeeds, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatPeriod, includesText, recentLabel, sourceFinding, trainingById, trainingDecision, trainingHistory, trainings, trainingSource, visibleEmployees, byRecent } from "../../data/selectors";
+import { periodOptions, byProgress, canAssess, canWrite, developmentNeeds, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatPeriod, includesText, needPeriod, needsWithoutTraining, NO_TRAINING, orgFilters, recentLabel, sourceFinding, trainingById, trainingDecision, trainingHistory, trainings, trainingSource, visibleEmployees, byRecent } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
@@ -17,7 +18,7 @@ import { Button, ButtonLink, Card, ClampedText, DetailNotes, InfoGrid, Notice, R
 import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 import { ReassessmentBadge } from "../development/DevelopmentPages";
 import { BulkProgressModal, BulkTrainingModal } from "./BulkModals";
-import { LevelLine, TrainingProgressModal } from "./TrainingModals";
+import { LevelLine, TrainingFormModal, TrainingProgressModal } from "./TrainingModals";
 import { isTrainingArchived } from "./rows";
 
 /** Open requirements a training can be added to, by employee name; when joining, not those already on that training (same name and date). */
@@ -32,6 +33,16 @@ function openNeedChoices(snapshot: ReturnType<typeof useSnapshot>, join?: Traini
 
 // A result still waiting for HR's decision first (Q16 follow-up, Passed reassessment), then planned and running trainings; finished and cancelled last.
 const TRAINING_RANK: Record<string, number> = { Planned: 1, "In Progress": 2, Completed: 3, Cancelled: 4 };
+/** Requirements with no training yet sort below every training, whatever its status. */
+const NEED_RANK = 5;
+
+/**
+ * Team review 5 Dec 2026: an open requirement with no training yet showed on Development Requirement only, while the
+ * dashboard's Need training tile counted it. It is listed here too (NO_TRAINING), waiting for its first training.
+ */
+type Row = TrainingVersion | DevelopmentNeedVersion;
+const isNeedRow = (row: Row): row is DevelopmentNeedVersion => !("trainingId" in row);
+const rowKey = (row: Row) => isNeedRow(row) ? `need-${row.needId}` : row.trainingId;
 
 export function TrainingListPage() {
   const snapshot = useSnapshot();
@@ -41,6 +52,7 @@ export function TrainingListPage() {
   const params = useSearchParams();
   const [search, setSearch] = useState(() => params.get("q") ?? "");
   const [department, setDepartment] = useState("");
+  const [position, setPosition] = useState("");
   const [period, setPeriod] = useState("");
   // The People Dashboard "Training in progress" dialog links here with ?status=In%20Progress.
   const [status, setStatus] = useState(() => params.get("status") ?? "");
@@ -51,41 +63,49 @@ export function TrainingListPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [planFor, setPlanFor] = useState<DevelopmentNeedVersion | null>(null);
   const [now] = useState(Date.now);
   const all = useMemo(() => {
     const visible = new Set(visibleEmployees(snapshot).map((item) => item.id));
     return trainings(snapshot).filter((item) => visible.has(item.employeeId));
   }, [snapshot]);
-  const periods = [...new Set(all.map((item) => item.date.slice(0, 7)))].sort().reverse();
+  const waiting = useMemo(() => needsWithoutTraining(snapshot), [snapshot]);
+  // A training can be planned ahead, so its months may run up to a year past this month.
+  const periods = useMemo(() => periodOptions(snapshot, 12), [snapshot]);
   const saved = savedId ? all.find((item) => item.trainingId === savedId) : undefined;
-  const matching = all.filter((item) => {
-    const employee = employeeById(snapshot, item.employeeId);
-    return includesText(`${employeeSearchText(snapshot, employee)} ${item.activity}`, search)
-      && (!department || employee?.departmentId === department)
-      && (!period || item.date.startsWith(period)) && (!status || item.status === status);
-  });
+  const keeps = (employeeId: string, text: string) => {
+    const employee = employeeById(snapshot, employeeId);
+    return includesText(`${employeeSearchText(snapshot, employee)} ${text}`, search) && (!department || employee?.departmentId === department) && (!position || employee?.positionId === position);
+  };
+  const matching = status === NO_TRAINING ? [] : all.filter((item) => keeps(item.employeeId, item.activity) && (!period || item.date.startsWith(period)) && (!status || item.status === status));
+  const waitingRows = status && status !== NO_TRAINING ? [] : waiting.filter((need) => keeps(need.employeeId, need.objective) && (!period || needPeriod(snapshot, need) === period) && (!focus || focus.ids.has(need.needId)));
   // Finished trainings show only when the Status filter asks for them; DataTable keeps the one just saved (justSaved).
   // A dashboard alert names finished trainings too (Not Passed, gap still open), so its rows skip the archive rule.
   const archived = status || focus ? [] : matching.filter((item) => isTrainingArchived(snapshot, item));
   const archivedCompleted = archived.filter((item) => item.status === "Completed").length;
   const archivedCancelled = archived.length - archivedCompleted;
-  const trainee = (item: TrainingVersion) => employeeById(snapshot, item.employeeId)?.fullName ?? "";
-  const rows = matching.filter((item) => focus ? focus.ids.has(item.trainingId) : status || !isTrainingArchived(snapshot, item))
-    .sort(sort === "updated" ? byRecent((item) => item.createdAt, trainee) : byProgress((item) => trainingDecision(snapshot, item) ? 0 : TRAINING_RANK[item.status] ?? 3, trainee));
-  const filtered = Boolean(search || department || period || status);
+  const trainee = (item: Row) => employeeById(snapshot, item.employeeId)?.fullName ?? "";
+  // Requirements rank after every training: there are dozens of them, and ranking them first pushed the trainings this
+  // page is named for onto page 2 and 3 (and with them the rows Katalon clicks). The Status filter brings them up alone.
+  const rows = [...matching.filter((item) => focus ? focus.ids.has(item.trainingId) : status || !isTrainingArchived(snapshot, item)), ...waitingRows]
+    .sort(sort === "updated" ? byRecent((item: Row) => item.createdAt, trainee) : byProgress((item: Row) => isNeedRow(item) ? NEED_RANK : trainingDecision(snapshot, item) ? 0 : TRAINING_RANK[item.status] ?? 3, trainee));
+  const filtered = Boolean(search || department || position || period || status);
+  const org = orgFilters(snapshot, t, department, position, setDepartment, setPosition);
   // Bulk progress is for trainings still running; a finished one takes its decision per person from its Next step.
-  const selectable = (item: TrainingVersion) => (item.status === "Planned" || item.status === "In Progress") && canAssess(snapshot, item.employeeId);
-  const rowLabel = (item: TrainingVersion) => `${employeeById(snapshot, item.employeeId)?.fullName ?? "—"} · ${item.activity}`;
-  const bulkTrainings = rows.filter((item) => selected.has(item.trainingId) && selectable(item)).map((item) => ({ key: item.trainingId, label: rowLabel(item), detail: `${formatDate(item.date, language)} · ${t(statusLabel(item.status))}`, status: item.status }));
+  const selectable = (item: Row): item is TrainingVersion => !isNeedRow(item) && (item.status === "Planned" || item.status === "In Progress") && canAssess(snapshot, item.employeeId);
+  const rowLabel = (item: Row) => `${employeeById(snapshot, item.employeeId)?.fullName ?? "—"} · ${isNeedRow(item) ? item.objective : item.activity}`;
+  const bulkTrainings = rows.filter(selectable).filter((item) => selected.has(item.trainingId)).map((item) => ({ key: item.trainingId, label: rowLabel(item), detail: `${formatDate(item.date, language)} · ${t(statusLabel(item.status))}`, status: item.status }));
 
   return <>
     <PageHeader title="Training Tracking" subtitle={t("Pantau training dan development dari requirement sumber sampai hasilnya.")}
       actions={canWrite(snapshot) && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} data-testid="btn-add-training">{t("Add Training")}</Button>} />
-    <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setDepartment(""); setPeriod(""); setStatus(""); setSort(""); }}
+    <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setDepartment(""); setPosition(""); setPeriod(""); setStatus(""); setSort(""); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}
-      period={<PeriodFilter label={t("Periods")} testId="all-periods" value={period} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={setDepartment} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
-      <SelectFilter label={t("Status")} testId="all-status" value={status} onChange={setStatus} options={["Planned", "In Progress", "Completed", "Cancelled"].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />
+      period={<PeriodFilter testId="all-periods" value={period} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.department} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.position} />}
+      {/* No training yet comes last: Katalon picks Planned as the second option. */}
+      <SelectFilter label={t("Status")} testId="all-status" value={status} onChange={setStatus} options={["Planned", "In Progress", "Completed", "Cancelled", ...(snapshot.role === "EMPLOYEE" ? [] : [NO_TRAINING])].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />
       <SortFilter value={sort} onChange={setSort} />
     </FilterBar>
     <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
@@ -98,7 +118,7 @@ export function TrainingListPage() {
     </p>}
     {/* Update Progress closes before the refresh; until it lands the notice would name the old status. */}
     {saved && !busy && <SavedNotice text={t("Training \"{activity}\" untuk {name} tersimpan ({status}).", { activity: saved.activity, name: employeeById(snapshot, saved.employeeId)?.fullName ?? "", status: t(statusLabel(saved.status)) })} href={`/training/${saved.trainingId}`} />}
-    <DataTable<TrainingVersion> rows={rows} noun="trainings" rowKey={(row) => row.trainingId} justSaved={saved}
+    <DataTable<Row> rows={rows} noun="trainings" rowKey={rowKey} justSaved={saved}
       emptyTitle={filtered ? t("Tidak ada training yang cocok") : archived.length ? t("Semua training sudah selesai") : t("Belum ada training")}
       emptyText={filtered ? t("Ubah kata kunci atau reset filter.") : archived.length ? t("Pilih Status Completed atau Cancelled di Filter untuk melihatnya.") : canWrite(snapshot) ? t("Buat dengan Add Training: pilih requirement setiap pegawai yang ikut.") : t("Belum ada training yang tercatat.")}
       selection={canWrite(snapshot) ? { selected, onChange: setSelected, selectable, rowLabel,
@@ -108,14 +128,20 @@ export function TrainingListPage() {
       columns={[
         { key: "employee", header: t("Employee"), cell: (row) => { const employee = employeeById(snapshot, row.employeeId); return <PersonCell name={employee?.fullName ?? "—"} code={employee?.employeeId ?? ""} />; } },
         { key: "activity", header: t("Training"), wrap: true, cell: (row) => <>
-          <CellText className="font-semibold">{row.activity}</CellText>
+          {isNeedRow(row) ? <>
+            {/* Hidden only where the compact copy below stands in for it: a card (under 640 px) shows every column. */}
+            <span className="text-ink-3 min-[640px]:max-[1279px]:hidden">—</span>
+            {/* Below 1280 px the Source requirement column is hidden, and without it three requirements of one employee
+                read as three identical rows. The compact copy stands in for it, as the card layout does. */}
+            <CellText testId="cell-source-compact" className="text-ink-2 min-[1280px]:hidden">{row.objective}</CellText>
+          </> : <CellText className="font-semibold">{row.activity}</CellText>}
           {/* Under the training while Last updated is hidden (below 1400 px), as on Development Requirement. */}
           <RecentBadge label={recentLabel(row, now)} testId="label-recent-compact" className="mt-1.5 block min-[1400px]:hidden" />
         </> },
-        { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <CellText className="text-ink-2">{trainingSource(snapshot, row)?.objective ?? "—"}</CellText> },
+        { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <CellText className="text-ink-2">{isNeedRow(row) ? row.objective : trainingSource(snapshot, row)?.objective ?? "—"}</CellText> },
         // "Training date" is when the training takes place; Last updated is when its record last changed.
-        { key: "date", header: t("Training date"), cell: (row) => formatDate(row.date, language) },
-        { key: "status", header: t("Status"), cell: (row) => <StatusBadge status={row.status} /> },
+        { key: "date", header: t("Training date"), cell: (row) => isNeedRow(row) ? "—" : formatDate(row.date, language) },
+        { key: "status", header: t("Status"), cell: (row) => <StatusBadge status={isNeedRow(row) ? NO_TRAINING : row.status} /> },
         // Below 1400 px it gives way (it is on the detail page too): with it the table scrolled at 1280 and 768 px.
         { key: "updated", header: t("Last updated"), secondary: true, cell: (row) => <>
           <span className="block">{formatDateTime(row.createdAt, language)}</span>
@@ -123,7 +149,10 @@ export function TrainingListPage() {
           <RecentBadge label={recentLabel(row, now)} />
         </> },
       ]}
-      actions={(row) => <RowActionMenu label={t("Actions for {name}", { name: row.activity })} actions={[
+      actions={(row) => isNeedRow(row) ? <RowActionMenu label={t("Actions for {name}", { name: rowLabel(row) })} actions={[
+        { label: t("Add Training"), testId: "create-training", icon: <GraduationCap />, onSelect: () => setPlanFor(row), hidden: !canAssess(snapshot, row.employeeId) },
+        { label: t("Open Source Requirement"), testId: "open-source-requirement", icon: <FileSearch />, href: `/development/${row.needId}` },
+      ]} /> : <RowActionMenu label={t("Actions for {name}", { name: row.activity })} actions={[
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: `/training/${row.trainingId}` },
         { label: t("View History"), testId: "view-history", icon: <History />, href: `/training/${row.trainingId}/history` },
         { label: t("Update Progress"), testId: "update-progress", icon: <RefreshCw />, onSelect: () => setProgressFor(row.trainingId), hidden: !canAssess(snapshot, row.employeeId) || bulkTrainings.length > 0 },
@@ -131,6 +160,7 @@ export function TrainingListPage() {
       ]} />} />
     {progressFor && <TrainingProgressModal trainingId={progressFor} onClose={() => setProgressFor(null)} onSaved={() => setSavedId(progressFor)} />}
     {adding && <BulkTrainingModal choices={openNeedChoices(snapshot)} onClose={() => setAdding(false)} />}
+    {planFor && <TrainingFormModal employeeId={planFor.employeeId} developmentNeedId={planFor.needId} onClose={() => setPlanFor(null)} onSaved={setSavedId} />}
     {bulkOpen && <BulkProgressModal trainings={bulkTrainings} onClose={() => setBulkOpen(false)}
       onDone={(outcome) => setSelected((current) => new Set([...current].filter((key) => !outcome.done.includes(key))))} />}
   </>;

@@ -86,7 +86,7 @@ export const shared = {
   "Next step": { id: "Langkah berikutnya" },
   "Notes": { id: "Catatan" },
   "Period": { id: "Periode" },
-  "Periods": { id: "Periode" },
+  "All periods": { id: "Semua periode" },
   "Position": { id: "Posisi" },
   "Position / Department": { id: "Posisi / Departemen" },
   "Position KPI": { id: "KPI posisi" },

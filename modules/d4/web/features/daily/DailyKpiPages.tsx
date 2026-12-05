@@ -12,10 +12,10 @@ import { msg, type Language } from "../../../shared/text";
 import type { EmployeeReference } from "../../../shared/types";
 import type { KpiAssessment, KpiDailyEntry } from "../../../supabase/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
-import { byProgress, byRecent, canFinalize, departmentOf, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatGap, formatPeriod, formatScore, includesText, lastSavedBy, positionOf, scorecardsOf, thisMonth, today, visibleEmployees } from "../../data/selectors";
+import { periodOptions, byProgress, byRecent, canFinalize, departmentOf, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatGap, formatPeriod, formatScore, includesText, lastSavedBy, positionOf, scorecardsOf, thisMonth, today, visibleEmployees } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { DataTable, PersonCell } from "../../ui/DataTable";
-import { CharCount, DateField, FilterBar, FormError, PeriodFilter, ReadOnlyField, SearchInput, selectOnFocus, SortFilter } from "../../ui/forms";
+import { CharCount, DateField, FilterBar, WEEKDAYS, FormError, PeriodFilter, ReadOnlyField, SearchInput, selectOnFocus, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, ClampedText, cx, InfoGrid, Notice, SavedNotice, StatusBadge } from "../../ui/primitives";
@@ -166,7 +166,7 @@ function MyDailyKpi({ team }: { team: boolean }) {
             {/* Kei, 24 Nov 2026: the calendar alone left the right side empty. On a wide screen the fields it fills sit beside it,
                 so the picked date shows up in Date right next to where it was clicked. */}
             <div className="grid gap-4 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-start">
-              <MonthDays period={period} missed={missed} finalized={finalizedDays} todayOpen={todayOpen} selected={date} onPick={chooseDate} />
+              <MonthDays period={period} missed={missed} filled={filledDays} finalized={finalizedDays} todayOpen={todayOpen} selected={date} onPick={chooseDate} />
               {/* The calendar is the date picker here, so Date is plain text: a second calendar behind a Date field showed the
                   same month twice (team feedback, 30 Nov 2026). */}
               <div className="grid gap-4 sm:grid-cols-3 md:grid-cols-1">
@@ -328,7 +328,7 @@ function TeamDailyKpi() {
   }, [focus]);
   const [finalizing, setFinalizing] = useState<TeamRow | null>(null);
   const [saved, setSaved] = useState<{ employeeId: string; scorecardId: string } | null>(null);
-  const periods = useMemo(() => [...new Set([thisMonth(), ...(snapshot.kpiDaily ?? []).map((entry) => entry.period)])].sort().reverse(), [snapshot]);
+  const periods = useMemo(() => periodOptions(snapshot), [snapshot]);
   const catalog = catalogSet && catalogFor(catalogSet, period);
   const running = period === thisMonth();
   const workingDays = workingDaysSoFar(period, today());
@@ -363,7 +363,7 @@ function TeamDailyKpi() {
     </div>
     <FilterBar canReset={Boolean(search || period !== thisMonth() || sort)} onReset={() => { setSearch(""); setPeriod(thisMonth()); setSort(""); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}
-      period={<PeriodFilter label={t("Period")} testId="daily-period" value={period} onChange={(value) => setPeriod(value || thisMonth())} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
+      period={<PeriodFilter testId="daily-period" value={period} onChange={(value) => setPeriod(value || thisMonth())} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
       <SortFilter value={sort} onChange={setSort} />
     </FilterBar>
     <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
@@ -402,7 +402,7 @@ export function DailyKpiEmployeePage({ employeeId }: { employeeId: string }) {
   const snapshot = useSnapshot();
   const { t, language } = useLanguage();
   const employee = employeeById(snapshot, employeeId);
-  const periods = [...new Set([thisMonth(), ...(snapshot.kpiDaily ?? []).filter((entry) => entry.employeeId === employeeId).map((entry) => entry.period)])].sort().reverse();
+  const periods = useMemo(() => periodOptions(snapshot), [snapshot]);
   // The "not finalized" alert links here with ?period=<ended month>, so the page opens on the month the alert is about.
   const params = useSearchParams();
   const [period, setPeriod] = useState(() => periods.find((item) => item === params.get("period")) ?? periods[0]);
@@ -413,7 +413,7 @@ export function DailyKpiEmployeePage({ employeeId }: { employeeId: string }) {
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(period, language) })]}
       actions={<ButtonLink href={`/daily-kpi/${employeeId}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>} />
     {!snapshot.kpiDaily ? <Notice tone="warning">{t(NOT_READY)}</Notice> : <Card title={t("Daily entries")} testId="daily-entries"
-      actions={<div className="w-48"><PeriodFilter label={t("Period")} testId="daily-period" value={period} onChange={(value) => setPeriod(value || periods[0])} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} /></div>}>
+      actions={<div className="w-48"><PeriodFilter testId="daily-period" value={period} onChange={(value) => setPeriod(value || periods[0])} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} /></div>}>
       <DailySummary compiled={compileDaily(snapshot.kpiDaily, employeeId, period)} />
       <div className="mt-5"><DailyEntriesTable entries={entries} corrections={correctionsByDay(snapshot.kpiDaily, employeeId, period)} /></div>
     </Card>}
@@ -425,7 +425,7 @@ export function DailyKpiHistoryPage({ employeeId }: { employeeId: string }) {
   const snapshot = useSnapshot();
   const { t, language } = useLanguage();
   const employee = employeeById(snapshot, employeeId);
-  const periods = [...new Set([thisMonth(), ...(snapshot.kpiDaily ?? []).filter((entry) => entry.employeeId === employeeId).map((entry) => entry.period)])].sort().reverse();
+  const periods = useMemo(() => periodOptions(snapshot), [snapshot]);
   const [period, setPeriod] = useState(periods[0]);
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/daily-kpi" backLabel={t("Back to Daily KPI")} />;
   const items = dailyHistoryOf(snapshot.kpiDaily ?? [], employeeId, period);
@@ -433,7 +433,7 @@ export function DailyKpiHistoryPage({ employeeId }: { employeeId: string }) {
     <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Daily KPI", href: "/daily-kpi" }, { label: t("History") }]} backHref={`/daily-kpi/${employeeId}`}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(period, language) })]} />
     {!snapshot.kpiDaily ? <Notice tone="warning">{t(NOT_READY)}</Notice> : <Card title={t("Daily KPI history")} testId="daily-history"
-      actions={<div className="w-48"><PeriodFilter label={t("Period")} testId="daily-period" value={period} onChange={(value) => setPeriod(value || periods[0])} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} /></div>}>
+      actions={<div className="w-48"><PeriodFilter testId="daily-period" value={period} onChange={(value) => setPeriod(value || periods[0])} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} /></div>}>
       <Timeline empty={t("Belum ada entri harian di periode ini.")} entries={items.map(({ entry, revision, previous, versions }) => {
         const max = scaleMaxOf(entry.definitionVersion);
         const current = revision === versions;
@@ -463,24 +463,26 @@ const TODAY = "rounded-full font-semibold text-primary-600 ring-1 ring-inset rin
 const DOT = "absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-warning";
 const SWATCH = "relative inline-flex size-5 shrink-0 items-center justify-center text-[10px] tabular-nums";
 
-/** Working days up to today in Monday–Friday columns, so a gap lines up under its weekday; filled days stay as context. */
-function MonthDays({ period, missed, finalized, todayOpen, selected, onPick }: { period: string; missed: readonly string[]; finalized: ReadonlySet<string>; todayOpen: boolean; selected: string; onPick: (day: string, from: HTMLElement) => void }) {
+/**
+ * The whole month (team review 5 Dec 2026: the working-days-so-far grid left most of the month off screen), in the
+ * Monday-first columns and day names of the DateField calendar, so both calendars on this card read the same. Only a
+ * missed working day and today, on a working day while open, can be picked; weekends are red as in the Base Calendar of
+ * the class design system (PISD 5277:644), since they are skipped; days ahead stay plain.
+ */
+function MonthDays({ period, missed, filled, finalized, todayOpen, selected, onPick }: { period: string; missed: readonly string[]; filled: ReadonlySet<string>; finalized: ReadonlySet<string>; todayOpen: boolean; selected: string; onPick: (day: string, from: HTMLElement) => void }) {
   const { t, language } = useLanguage();
   const now = today();
-  const open = new Set(todayOpen ? [...missed, now] : missed);
-  const days = missedWorkingDays(period, now, new Set());
-  if (weekdayOf(now) % 6 !== 0) days.push(now);
-  const locale = language === "en" ? "en-GB" : "id-ID";
-  // 2 to 6 Nov 2026 is a Monday-to-Friday week, used only for the localized column names.
-  const weekdays = [2, 3, 4, 5, 6].map((day) => new Date(Date.UTC(2026, 10, day, 12)).toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" }));
+  const open = new Set(todayOpen && weekdayOf(now) % 6 !== 0 ? [...missed, now] : missed);
+  const [year, month] = period.split("-").map(Number);
+  const days = Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, index) => `${period}-${String(index + 1).padStart(2, "0")}`);
   // Same panel as the Base Calendar of the class design system (PISD 5277:644) and the DateField calendar: white, thin line,
   // month on top, cells without boxes; selected is a filled square, today a ring, so both stay readable when they differ.
   return <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-3">
     <p className="mb-1 px-1 text-sm font-semibold text-ink">{formatPeriod(period, language)}</p>
-    <div role="group" aria-label={t("Hari kerja {period}", { period: formatPeriod(period, language) })} className="grid grid-cols-5 gap-0.5 text-center text-sm">
-      {weekdays.map((name) => <span key={name} aria-hidden="true" className="py-1 text-[11px] font-semibold text-ink-3">{name}</span>)}
+    <div role="group" aria-label={t("Kalender {period}", { period: formatPeriod(period, language) })} className="grid grid-cols-7 gap-0.5 text-center text-sm">
+      {WEEKDAYS[language].map((name, index) => <span key={name} aria-hidden="true" className={cx("py-1 text-[11px] font-semibold", index > 4 ? "text-danger" : "text-ink-3")}>{name}</span>)}
       {days.map((day, index) => {
-        const style = index === 0 ? { gridColumnStart: weekdayOf(day) } : undefined;
+        const style = index === 0 ? { gridColumnStart: (weekdayOf(day) + 6) % 7 + 1 } : undefined;
         const isToday = day === now, picked = day === selected;
         const mark = cx("relative inline-flex size-9 items-center justify-center tabular-nums sm:size-8", picked ? PICKED : isToday ? TODAY : "rounded-lg");
         return open.has(day)
@@ -491,8 +493,10 @@ function MonthDays({ period, missed, finalized, todayOpen, selected, onPick }: {
               {Number(day.slice(8))}<span aria-hidden="true" className={cx(DOT, picked && "bg-white")} /></span></button>
           : finalized.has(day) ? <span key={day} style={style} data-testid={`finalized-${day}`} className="flex h-10 items-center justify-center text-success sm:h-9">
             <span className={cx(mark, "gap-0.5 font-semibold")}><CheckCheck aria-hidden="true" className="size-3.5" />{Number(day.slice(8))}</span><span className="sr-only">, {t("Difinalisasi HR")}</span></span>
-          : <span key={day} style={style} className="flex h-10 items-center justify-center text-ink-3 sm:h-9">
-            <span className={cx(mark, "gap-0.5")}><Check aria-hidden="true" className="size-3" />{Number(day.slice(8))}</span><span className="sr-only">, {t("Filled")}</span></span>;
+          : filled.has(day) ? <span key={day} style={style} className="flex h-10 items-center justify-center text-ink-3 sm:h-9">
+            <span className={cx(mark, "gap-0.5")}><Check aria-hidden="true" className="size-3" />{Number(day.slice(8))}</span><span className="sr-only">, {t("Filled")}</span></span>
+          : <span key={day} style={style} className={cx("flex h-10 items-center justify-center sm:h-9", weekdayOf(day) % 6 === 0 ? "text-danger" : "text-ink-3")}>
+            <span className={mark}>{Number(day.slice(8))}</span></span>;
       })}
     </div>
     {/* Requested 24 Nov 2026: marks that cannot be misread. Each state has its own shape and is named here; the yellow dot

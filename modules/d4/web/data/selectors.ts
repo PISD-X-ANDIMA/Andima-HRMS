@@ -101,6 +101,19 @@ export function positionsIn(snapshot: Snapshot, departmentId: string) {
   const held = new Set(visibleEmployees(snapshot).filter((item) => item.departmentId === departmentId).map((item) => item.positionId));
   return snapshot.reference.positions.filter((item) => held.has(item.id));
 }
+
+/**
+ * Props of the Departments and Positions filters, the same on every list that has them (team review 5 Dec 2026: two
+ * lists had no Positions filter). Picking a department clears a position outside it, which would leave the list empty
+ * with nothing in the Positions box to say why. Spread each into its own SelectFilter: FilterBar counts direct children.
+ */
+export function orgFilters(snapshot: Snapshot, t: Translate, department: string, position: string, setDepartment: (value: string) => void, setPosition: (value: string) => void) {
+  return {
+    department: { label: t("Departments"), testId: "all-departments", value: department, options: snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name })),
+      onChange: (value: string) => { setDepartment(value); if (position && !positionsIn(snapshot, value).some((item) => item.id === position)) setPosition(""); } },
+    position: { label: t("Positions"), testId: "all-positions", value: position, onChange: setPosition, options: positionsIn(snapshot, department).map((item) => ({ value: item.id, label: item.title })) },
+  };
+}
 /** Header line shared by every detail/history page: position · employee ID · department. */
 export const employeeMeta = (snapshot: Snapshot, employee: EmployeeReference, t: Translate = plainText) => [positionOf(snapshot, employee)?.title ?? t("No position yet"), employee.employeeId, departmentOf(snapshot, employee)?.name ?? ""];
 
@@ -210,10 +223,29 @@ export const trainingsOf = (snapshot: Snapshot, employeeId: string): readonly Tr
 /** PST 2 (Kei): who still needs training = an open requirement with no training other than Cancelled. */
 export const needsTraining = (snapshot: Snapshot, need: DevelopmentNeedVersion) =>
   need.status !== "Completed" && !trainingsOf(snapshot, need.employeeId).some((item) => item.developmentNeedId === need.needId && item.status !== "Cancelled");
+/** What a requirement that needsTraining shows as its training status, wherever trainings are listed or filtered. */
+export const NO_TRAINING = msg("Belum ada training");
+/**
+ * Requirements waiting for their first training, for every list that shows them (Training Tracking, the Need training
+ * tile, the bell). visibleEmployees is the same gate the tile uses, so a requirement of an employee outside the
+ * d4_employee view is counted nowhere rather than listed with an empty name. An employee sees their requirements on
+ * Development Requirement only (US-D4-EMP-07), so their own training list stays trainings.
+ */
+export function needsWithoutTraining(snapshot: Snapshot): readonly DevelopmentNeedVersion[] {
+  if (snapshot.role === "EMPLOYEE") return [];
+  const visible = new Set(visibleEmployees(snapshot).map((item) => item.id));
+  return developmentNeeds(snapshot).filter((need) => visible.has(need.employeeId) && needsTraining(snapshot, need));
+}
 export const developmentById = (snapshot: Snapshot, needId: string) => developmentNeeds(snapshot).find((item) => item.needId === needId);
 export const trainingById = (snapshot: Snapshot, trainingId: string) => trainings(snapshot).find((item) => item.trainingId === trainingId);
 /** Every revision of a need, newest first. */
 export const developmentHistory = (snapshot: Snapshot, needId: string): DevelopmentNeedVersion[] => [...(indexOf(snapshot).needHistory.get(needId) ?? [])];
+/**
+ * The month (WIB) a requirement belongs to in every Period filter: the month it was raised, its first revision. The latest
+ * revision's month moved a requirement to December the moment a training synced its status (team review 5 Dec 2026).
+ */
+export const needPeriod = (snapshot: Snapshot, need: Pick<DevelopmentNeedVersion, "needId" | "createdAt">) =>
+  localMonth(new Date((indexOf(snapshot).needHistory.get(need.needId)?.at(-1) ?? need).createdAt));
 /**
  * Reassessment result shown for a need: Retraining, Meets requirement, "pending" or null. Pending means Completed with
  * a training of this round Passed and no decision yet; a need closed another way (no passed training) has none to wait for.
@@ -378,6 +410,26 @@ export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slic
 // Dates follow WIB, not UTC: a form opened before 07:00 WIB must not default to yesterday.
 export const today = () => localToday();
 export const thisMonth = () => localMonth();
+
+/**
+ * The months every Period filter offers, newest first (team review 5 Dec 2026: each page listed only the months its own
+ * records fell in, so January showed on Performance Review alone). One unbroken run of months, the same on every page:
+ * from January of this year, or the earliest month a D4 record names if earlier, to this month. `ahead` lets a page whose
+ * records can lie in the future (a planned training) reach up to that many months past this month, where one is dated.
+ */
+export function periodOptions(snapshot: Snapshot, ahead = 0): string[] {
+  const now = thisMonth();
+  const named = [...(snapshot.kpiAssessments ?? []), ...(snapshot.kpiDaily ?? []), ...snapshot.performance].map((item) => item.period)
+    .concat(developmentNeeds(snapshot).map((need) => needPeriod(snapshot, need)), trainings(snapshot).map((item) => item.date.slice(0, 7)))
+    .filter((month) => /^\d{4}-\d{2}$/.test(month)).sort();
+  const shift = (month: string, by: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by, 1)).toISOString().slice(0, 7);
+  const first = [named[0], `${now.slice(0, 4)}-01`].filter(Boolean).sort()[0];
+  const limit = shift(now, ahead);
+  const last = named.filter((month) => month <= limit).at(-1) ?? now;
+  const months: string[] = [];
+  for (let month = first; month <= (last > now ? last : now); month = shift(month, 1)) months.push(month);
+  return months.reverse();
+}
 
 export function includesText(haystack: string, needle: string) {
   return !needle.trim() || haystack.toLocaleLowerCase().includes(needle.trim().toLocaleLowerCase());

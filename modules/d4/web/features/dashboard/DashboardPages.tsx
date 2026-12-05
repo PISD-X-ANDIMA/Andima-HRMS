@@ -7,7 +7,7 @@ import { followUpOf } from "../../../shared/rules";
 import type { D4LiveSnapshot, KpiAssessment, KpiDailyEntry } from "../../../supabase/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { catalogFor, KPI_TARGET, type KpiCatalog } from "../../../kpi/catalog";
-import { byProgress, byRecent, canAssess, canFinalize, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScore, formatScorecard, includesText, lastSavedBy, listScore, pendingCompilation, positionOf, positionsIn, scorecardsOf, trainingHistory, trainings, trainingsOf, visibleEmployees } from "../../data/selectors";
+import { NO_TRAINING, orgFilters, periodOptions, byProgress, byRecent, canAssess, canFinalize, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScore, formatScorecard, includesText, lastSavedBy, listScore, pendingCompilation, positionOf, scorecardsOf, trainingHistory, trainings, trainingsOf, visibleEmployees } from "../../data/selectors";
 import { DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, FormModal, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
@@ -57,8 +57,9 @@ function PeopleDashboard() {
   const { values: { q: search, position, department, period, band, competency, training, tile, sort, view, day: dayParam }, set, reset } = useUrlFilters(["q", "position", "department", "period", "band", "competency", "training", "tile", "sort", "view", "day"]);
   // "Last updated" on this page: the latest record of any kind saved for the employee, as every column reads one.
   const changed = useMemo(() => lastSavedBy(snapshot.kpiAssessments ?? [], snapshot.performance, snapshot.kpiDaily ?? [], snapshot.trainingVersions, snapshot.developmentVersions, snapshot.competency), [snapshot]);
-  const periods = useMemo(() => [...new Set([...(snapshot.kpiAssessments ?? []), ...snapshot.performance, ...(snapshot.kpiDaily ?? [])].map((item) => item.period))].sort().reverse(), [snapshot]);
-  const shown = period || defaultPeriod(periods);
+  const periods = useMemo(() => periodOptions(snapshot), [snapshot]);
+  // Opens on the latest month with Performance Review figures, not on an empty month the shared list also offers.
+  const shown = period || defaultPeriod([...new Set([...(snapshot.kpiAssessments ?? []), ...snapshot.performance, ...(snapshot.kpiDaily ?? [])].map((item) => item.period))].sort().reverse());
   const catalog = useMemo(() => catalogSet && shown ? catalogFor(catalogSet, shown) : null, [catalogSet, shown]);
   const listScale = scaleMaxOf(catalog?.version);
   // Mas Bram (1 Dec 2026): Performance Review figures per period (finalized) or per day (that day's Daily KPI). The day
@@ -93,8 +94,7 @@ function PeopleDashboard() {
     .sort(sort === "updated" ? byRecent((row) => changed.get(row.employee.id), (row) => row.employee.fullName) : byProgress((row) => row.compiled ? 0 : row.scorecard ? 2 : 1, (row) => row.employee.fullName)), [snapshot, search, position, department, shown, band, competency, training, sort, changed, daily, day]);
 
   const noKpi = withoutKpiRole(snapshot, rows, catalog);
-  // A position outside the newly chosen department would leave the list empty with nothing in the Position box to say why.
-  const pickDepartment = (value: string) => { set("department")(value); if (position && !positionsIn(snapshot, value).some((item) => item.id === position)) set("position")(""); };
+  const org = orgFilters(snapshot, t, department, position, set("department"), set("position"));
   const profileHref = (row: Row) => `/dashboard/employee/${row.employee.id}${row.period ? `?period=${row.period}` : ""}`;
 
   return <>
@@ -102,16 +102,16 @@ function PeopleDashboard() {
     {/* The dashboard always shows one period, so there is no "All" choice (decision 13 Nov 2026); it starts on the latest one that has started. */}
     <FilterBar canReset={Boolean(search || position || department || period || band || competency || training || sort || view || dayParam)} onReset={reset}
       search={<SearchInput value={search} onChange={set("q")} placeholder={t("Search name or position")} />}
-      period={<PeriodFilter label={t("Period")} testId="latest-period" emptyOption={false} value={shown} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={pickDepartment} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
+      period={<PeriodFilter testId="latest-period" emptyOption={false} value={shown} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.department} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.position} />}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Performance view")} testId="performance-view" emptyOption={false} value={daily ? "daily" : "period"} onChange={(value) => set("view")(value === "daily" ? value : "")}
         options={[{ value: "period", label: t("Per period") }, { value: "daily", label: t("Per day (Daily KPI)") }]} />}
       {daily && <SelectFilter label={t("Date")} testId="performance-day" emptyOption={false} value={day} onChange={set("day")} options={dayOptions.map((item) => ({ value: item, label: formatDate(item, language) }))} />}
       {/* FR-D4-004 B: performance category (1–100 scorecards only); the Katalon id keeps the old "categories" name. */}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Performance")} testId="all-categories" value={band} onChange={set("band")} options={BANDS.map((item) => ({ value: item, label: t(item) }))} />}
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={set("position")} options={positionsIn(snapshot, department).map((item) => ({ value: item.id, label: item.title }))} />}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Competency status")} testId="all-competency-status" value={competency} onChange={set("competency")} options={COMPETENCY_ORDER.map((item) => ({ value: item, label: t(item) }))} />}
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Training status")} testId="all-training-status" value={training} onChange={set("training")} options={["Planned", "In Progress", "Completed", "Cancelled"].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Training status")} testId="all-training-status" value={training} onChange={set("training")} options={["Planned", "In Progress", "Completed", "Cancelled", NO_TRAINING].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />}
       {snapshot.role !== "EMPLOYEE" && <SortFilter value={sort} onChange={set("sort")} />}
     </FilterBar>
     {daily && !dayOptions.length && <Notice>{t("Belum ada Daily KPI pada periode ini, jadi tampilan per hari masih kosong. Pilih periode lain atau tampilan per periode.")}</Notice>}
@@ -138,13 +138,21 @@ function PeopleDashboard() {
         // Wraps so "Completed, awaiting follow-up" takes two lines; on one line the table scrolled sideways at 1024 and 768 px.
         { key: "training", header: t("Training"), wrap: true, cell: (row) => row.notPassed ? <><span data-testid="training-not-passed" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-warning-bg px-2.5 py-1 text-[11px] font-semibold leading-none text-warning"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{t("Not Passed")}</span>
           {/* The stored status stays visible, since the training status filter matches on it. */}
-          <span className="mt-1 block text-xs text-ink-3">{row.notPassed === "awaiting" ? t("Completed, awaiting follow-up") : t("Completed")}</span></> : row.training ? <StatusBadge status={row.training} /> : "—" },
+          <span className="mt-1 block text-xs text-ink-3">{row.notPassed === "awaiting" ? t("Completed, awaiting follow-up") : t("Completed")}</span>
+          <NeedTrainingLine count={row.needTraining} /></> : row.training ? <><StatusBadge status={row.training} /><NeedTrainingLine count={row.needTraining} /></>
+          : row.needTraining ? <StatusBadge status={NO_TRAINING} /> : "—" },
       ]}
       actions={(row) => <RowActionMenu label={t("Actions for {name}", { name: row.employee.fullName })} actions={[
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: profileHref(row) },
         { label: daily ? t("View Daily KPI") : t("View Performance Review"), testId: "view-penilaian", icon: <Target />, href: daily ? `/daily-kpi/${row.employee.id}?period=${shown}` : row.scorecard ? `/performance/scorecard/${row.scorecard.id}` : `/performance/history/${row.employee.id}` },
       ]} />} />
   </>;
+}
+
+/** Under a training status: the employee's other requirements still waiting for a training, which the status alone hides. */
+function NeedTrainingLine({ count }: { count: number }) {
+  const { t } = useLanguage();
+  return count ? <span data-testid="training-need-count" className="mt-1 block text-xs text-ink-3">{t("{count} requirement belum punya training.", { count })}</span> : null;
 }
 
 const BAND_COLORS: Record<string, string> = {
@@ -390,7 +398,7 @@ export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = fals
     <DetailHeader crumbs={self ? [{ label: "HRMS" }, { label: t("My Performance") }] : [{ label: "HRMS" }, { label: "People Dashboard", href: "/dashboard" }, { label: t("Employee") }]} backHref={self ? undefined : "/dashboard"}
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)} />
     <FilterBar>
-      <PeriodFilter label={t("Period")} testId="latest-period" emptyOption={false} value={shown ?? ""} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />
+      <PeriodFilter testId="latest-period" emptyOption={false} value={shown ?? ""} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />
       <p className="text-sm text-ink-3">{showing[0]}<strong className="text-ink">{formatPeriod(shown, language)}</strong>{showing[1]}</p>
     </FilterBar>
     {scorecard && !validScorecard(scorecard) && <Notice tone="warning">{t("Total bobot KPI di scorecard periode ini tidak 100%.")}{canWrite(snapshot) ? ` ${t("Periksa datanya di halaman Performance Review sebelum digunakan.")}` : ""}</Notice>}

@@ -9,7 +9,7 @@ import type { PerformanceEvaluation } from "../../../performance/types";
 import type { EmployeeReference } from "../../../shared/types";
 import type { KpiAssessment } from "../../../supabase/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
-import { byProgress, byRecent, canFinalize, departmentOf, describeSource, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScorecard, includesText, lastSavedBy, latestScorecard, listScore, pendingCompilation, positionOf, positionsIn, revisionTag, scorecardsOf, thisMonth, visibleEmployees } from "../../data/selectors";
+import { orgFilters, periodOptions, byProgress, byRecent, canFinalize, departmentOf, describeSource, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScorecard, includesText, lastSavedBy, latestScorecard, listScore, pendingCompilation, positionOf, revisionTag, scorecardsOf, thisMonth, visibleEmployees } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
@@ -60,7 +60,7 @@ export function PerformanceListPage() {
   const savedScorecard = saved ? ("id" in saved ? (snapshot.kpiAssessments ?? []).find((item) => item.id === saved.id) : scorecardsOf(snapshot, saved.employeeId).find((item) => item.period === saved.period)) : undefined;
 
   // Old evaluations count too, so a period that only has them can still be chosen (K20).
-  const periods = useMemo(() => [...new Set([...(snapshot.kpiAssessments ?? []), ...(snapshot.kpiDaily ?? []), ...snapshot.performance].map((item) => item.period))].sort().reverse(), [snapshot]);
+  const periods = useMemo(() => periodOptions(snapshot), [snapshot]);
   // KPI role per the catalog in force for the filtered period, or this month when no period is chosen.
   const catalog = useMemo(() => catalogSet && catalogFor(catalogSet, period || thisMonth()), [catalogSet, period]);
   const all = useMemo<Row[]>(() => visibleEmployees(snapshot).map((employee) => {
@@ -84,8 +84,7 @@ export function PerformanceListPage() {
     && (!progress || rowStatus(row) === progress) && (!focus || focus.ids.has(row.employee.id)))
     .sort(sort === "updated" ? byRecent((row) => changed.get(row.employee.id), (row) => row.employee.fullName) : byProgress(performanceRank, (row) => row.employee.fullName)), [all, snapshot, search, position, department, progress, focus, sort, changed]);
   const listScale = scaleMaxOf(catalog?.version);
-  // A position outside the newly chosen department would leave the list empty with nothing in the Position box to say why.
-  const pickDepartment = (value: string) => { set("department")(value); if (position && !positionsIn(snapshot, value).some((item) => item.id === position)) set("position")(""); };
+  const org = orgFilters(snapshot, t, department, position, set("department"), set("position"));
 
   return <>
     <PageHeader title="Performance Review" subtitle={t("Core KPI dan Notes per pegawai dan periode, dalam satu penilaian.")}
@@ -94,10 +93,10 @@ export function PerformanceListPage() {
     <CatalogNotice />
     <FilterBar canReset={Boolean(search || position || department || period || progress || sort)} onReset={reset}
       search={<SearchInput value={search} onChange={set("q")} placeholder={t("Search name or position")} />}
-      period={<PeriodFilter label={t("Periods")} testId="latest-period" value={period} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={pickDepartment} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
+      period={<PeriodFilter testId="latest-period" value={period} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.department} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.position} />}
       <SelectFilter label={t("Status")} testId="all-status" value={progress} onChange={set("status")} options={STATUS_FILTER.map((item) => ({ value: item, label: t(item) }))} />
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={set("position")} options={positionsIn(snapshot, department).map((item) => ({ value: item.id, label: item.title }))} />}
       <SortFilter value={sort} onChange={set("sort")} />
     </FilterBar>
     <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />

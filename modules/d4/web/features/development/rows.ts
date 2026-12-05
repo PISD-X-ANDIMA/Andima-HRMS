@@ -1,10 +1,10 @@
 import type { DevelopmentNeedVersion } from "../../../development/types";
 import { plainText, type Translate } from "../../../shared/text";
-import { developmentNeeds, employeeById, employeeSearchText, includesText, positionOf, reassessmentFor, visibleEmployees, type Snapshot, byRecent } from "../../data/selectors";
+import { developmentNeeds, employeeById, employeeSearchText, includesText, needPeriod, positionOf, reassessmentFor, visibleEmployees, type Snapshot, byRecent } from "../../data/selectors";
 
-/** Empty string = no filter. `period` is the month the requirement was last recorded (YYYY-MM). */
+/** Empty string = no filter. `period` is the month the requirement was raised (YYYY-MM, see needPeriod). */
 /** `ids`: the requirements a dashboard alert names; they are listed even when archived. */
-export type DevelopmentFilters = { search: string; department: string; sourceType: string; status: string; period: string; competency: string; priority: string; sort?: string; ids?: ReadonlySet<string> };
+export type DevelopmentFilters = { search: string; department: string; position?: string; sourceType: string; status: string; period: string; competency: string; priority: string; sort?: string; ids?: ReadonlySet<string> };
 
 /**
  * Competencies a requirement is about (FR-D4-002 B filter). A gap need names one position requirement; a position
@@ -35,8 +35,8 @@ function matchingNeeds(snapshot: Snapshot, filters: DevelopmentFilters): Develop
   return developmentNeeds(snapshot).filter((need) => {
     const employee = employeeById(snapshot, need.employeeId);
     return visible.has(need.employeeId) && includesText(`${employeeSearchText(snapshot, employee)} ${need.objective}`, filters.search)
-      && (!filters.department || employee?.departmentId === filters.department)
-      && (!filters.sourceType || need.sourceType === filters.sourceType) && (!filters.status || need.status === filters.status) && (!filters.period || need.createdAt.startsWith(filters.period))
+      && (!filters.department || employee?.departmentId === filters.department) && (!filters.position || employee?.positionId === filters.position)
+      && (!filters.sourceType || need.sourceType === filters.sourceType) && (!filters.status || need.status === filters.status) && (!filters.period || needPeriod(snapshot, need) === filters.period)
       && (!filters.priority || need.priority === filters.priority) && (!filters.competency || needCompetencyIds(snapshot, need).includes(filters.competency));
   });
 }

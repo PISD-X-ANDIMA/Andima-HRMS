@@ -8,7 +8,7 @@ import { msg, plainText, type Translate } from "../../../shared/text";
 import type { EmployeeReference } from "../../../shared/types";
 import type { KpiAssessment } from "../../../supabase/types";
 import type { BulkNeed } from "../../data/bulk";
-import { alertHref, canAssess, currentGap, developmentHistory, formatDate, formatPeriod, formatScorecard, needsOf, needsTraining, pendingCompilation, positionById, positionTitle, revisionChanges, scorecardsOf, trainingHistory, trainingsOf, type Snapshot } from "../../data/selectors";
+import { alertHref, canAssess, currentGap, developmentHistory, formatDate, formatPeriod, formatScorecard, needsOf, needsTraining, NO_TRAINING, pendingCompilation, positionById, positionTitle, revisionChanges, scorecardsOf, trainingHistory, trainingsOf, type Snapshot } from "../../data/selectors";
 import type { TimelineEntry } from "../../ui/layout";
 import { slug, statusLabel } from "../../ui/primitives";
 
@@ -93,9 +93,11 @@ export type DashboardFilters = { band: string; competency: string; training: str
 /**
  * FR-D4-004 B filters, combinable with each other and with search, position, department and period. A row without a
  * 1–100 scorecard has no category, so it drops out once a category is chosen; a row without training likewise.
+ * NO_TRAINING keeps the rows the Need training tile counts (needTraining), whatever their latest training is.
  */
-export const matchesDashboardFilters = (row: DashboardRow & { training?: string }, filters: DashboardFilters) =>
-  (!filters.band || bandOf(row) === filters.band) && (!filters.competency || statusLabel(row.gap) === filters.competency) && (!filters.training || row.training === filters.training);
+export const matchesDashboardFilters = (row: DashboardRow & { training?: string; needTraining?: number }, filters: DashboardFilters) =>
+  (!filters.band || bandOf(row) === filters.band) && (!filters.competency || statusLabel(row.gap) === filters.competency)
+  && (!filters.training || (filters.training === NO_TRAINING ? Boolean(row.needTraining) : row.training === filters.training));
 
 /** Open gap findings of assessed rows; "Not Evaluated" rows are skipped so the bars match the competency donut. */
 function gapFindings(snapshot: Snapshot, row: DashboardRow) {

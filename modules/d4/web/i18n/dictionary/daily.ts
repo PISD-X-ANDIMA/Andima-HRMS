@@ -18,7 +18,7 @@ export const daily = {
   "{count} hari kerja bulan ini belum diisi.": { en: "Working days not filled in this month: {count}." },
   "Daily KPI hari ini dan {count} hari kerja lain bulan ini belum diisi.": { en: "Today's Daily KPI and {count} other working days this month are not filled in yet.", enOne: "Today's Daily KPI and {count} other working day this month are not filled in yet." },
   "Pilih tanggal yang belum diisi untuk mengisinya, sampai akhir {period}. Lewati hari libur.": { en: "Pick an unfilled date to fill it in, until the end of {period}. Skip holidays." },
-  "Hari kerja {period}": { en: "Working days in {period}" },
+  "Kalender {period}": { en: "Calendar {period}" },
   "KPI Scorecard {version} · skala 1–{max}": { en: "KPI Scorecard {version} · scale 1–{max}" },
   "Daily KPI {date} sudah tersimpan. Skor yang sudah disimpan tidak bisa diubah. Pilih tanggal lain yang belum diisi.": {
     en: "Daily KPI of {date} is already saved. Saved scores cannot be changed. Pick another date that is not filled in yet.",

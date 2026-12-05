@@ -55,9 +55,14 @@ export function FilterBar({ search, period, children, onReset, canReset }: { sea
   </div>;
 }
 
-/** The period stays beside search, out of the Filter panel (decision 13 Nov 2026): it sets what the page shows and changes often. */
-export function PeriodFilter(props: Omit<FilterProps, "icon">) {
-  return <SelectFilter {...props} icon={<CalendarDays aria-hidden="true" className="size-4 shrink-0 text-ink-3" />} />;
+/**
+ * The period stays beside search, out of the Filter panel (decision 13 Nov 2026): it sets what the page shows and changes
+ * often. A whole year of months shows without typing (team review 5 Dec 2026: January sat behind "+2 more").
+ */
+/** One name on every page (team review 5 Dec 2026: "Period" on some, "Periods" on others); its empty choice is All periods. */
+export function PeriodFilter(props: Omit<FilterProps, "icon" | "visible" | "label" | "emptyLabel">) {
+  const { t } = useLanguage();
+  return <SelectFilter {...props} label={t("Period")} emptyLabel={t("All periods")} visible={12} icon={<CalendarDays aria-hidden="true" className="size-4 shrink-0 text-ink-3" />} />;
 }
 
 export function SearchInput({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
@@ -105,9 +110,9 @@ const SEARCH_FROM = 8;
  * `placeholder` only names the empty trigger, for required form fields where "no value" is not an answer. `emptyText`
  * replaces "Tidak ada yang cocok" while nothing is typed, for a list that is empty for a reason the user should read.
  */
-function SearchableSelect({ label, value, onChange, options, emptyLabel, placeholder, emptyText, testId, triggerId, invalid, describedBy, className, wrapperClassName, highlightActive, disabled, icon }: {
+function SearchableSelect({ label, value, onChange, options, emptyLabel, placeholder, emptyText, testId, triggerId, invalid, describedBy, className, wrapperClassName, highlightActive, disabled, icon, visible = FILTER_VISIBLE }: {
   label: string; value: string; onChange: (value: string) => void; options: readonly Option[]; emptyLabel?: string; placeholder?: string; emptyText?: string; testId: string;
-  triggerId?: string; invalid?: boolean; describedBy?: string; className?: string; wrapperClassName?: string; highlightActive?: boolean; disabled?: boolean; icon?: ReactNode;
+  triggerId?: string; invalid?: boolean; describedBy?: string; className?: string; wrapperClassName?: string; highlightActive?: boolean; disabled?: boolean; icon?: ReactNode; visible?: number;
 }) {
   const { t } = useLanguage();
   const listId = useId(), ownId = useId();
@@ -122,8 +127,8 @@ function SearchableSelect({ label, value, onChange, options, emptyLabel, placeho
   const found = term ? options.filter((option) => option.label.toLowerCase().includes(term)) : options;
   // The "no value" choice does not use up one of the FILTER_VISIBLE places, or one real option hides behind "+1".
   const empty: Option[] = emptyLabel !== undefined && (!term || emptyLabel.toLowerCase().includes(term)) ? [{ value: "", label: emptyLabel }] : [];
-  const matches = [...empty, ...found.slice(0, FILTER_VISIBLE)];
-  const hidden = found.length - FILTER_VISIBLE;
+  const matches = [...empty, ...found.slice(0, visible)];
+  const hidden = found.length - visible;
   const selected = options.find((option) => option.value === value);
   // A list filter that narrows the table stands out, so users can see at a glance which filters are on.
   const active = Boolean(highlightActive && selected);
@@ -188,15 +193,15 @@ function SearchableSelect({ label, value, onChange, options, emptyLabel, placeho
  * empty choice reads "All"; alone in a row there is nothing above it, so the empty choice reads "All departments".
  * `emptyOption={false}` drops that choice for filters that always show one value (the dashboard period).
  */
-export function SelectFilter({ label, testId, value, onChange, options, emptyOption = true, icon }: { label: string; testId?: string; value: string; onChange: (value: string) => void; options: Option[]; emptyOption?: boolean; icon?: ReactNode }) {
+export function SelectFilter({ label, testId, value, onChange, options, emptyOption = true, emptyLabel, icon, visible }: { label: string; testId?: string; value: string; onChange: (value: string) => void; options: Option[]; emptyOption?: boolean; emptyLabel?: string; icon?: ReactNode; visible?: number }) {
   const { t } = useLanguage();
   const inPanel = useContext(FilterPanelContext);
   const id = useId();
   // A fixed width keeps a lone filter on a second row from stretching across the bar; two per row on a phone.
   const width = "w-[calc(50%-6px)] sm:w-[180px]";
   const select = <SearchableSelect label={label} value={value} onChange={onChange} options={options} triggerId={inPanel ? id : undefined}
-    emptyLabel={emptyOption ? (inPanel ? t("All") : t("All {label}", { label: label.toLowerCase() })) : undefined}
-    testId={`filter-${testId ?? slug(sourceText(label))}`} wrapperClassName={inPanel ? undefined : width} highlightActive={emptyOption} icon={icon} />;
+    emptyLabel={emptyOption ? (inPanel ? t("All") : emptyLabel ?? t("All {label}", { label: label.toLowerCase() })) : undefined}
+    testId={`filter-${testId ?? slug(sourceText(label))}`} wrapperClassName={inPanel ? undefined : width} highlightActive={emptyOption} icon={icon} visible={visible} />;
   return inPanel ? <div className={width}><label htmlFor={id} className="mb-1.5 block text-xs font-semibold text-ink-2">{label}</label>{select}</div> : select;
 }
 
@@ -272,7 +277,7 @@ const MONTHS: Record<Language, string[]> = {
   en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   id: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"],
 };
-const WEEKDAYS: Record<Language, string[]> = { en: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"], id: ["Sn", "Sl", "Rb", "Km", "Jm", "Sb", "Mg"] };
+export const WEEKDAYS: Record<Language, string[]> = { en: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"], id: ["Sn", "Sl", "Rb", "Km", "Jm", "Sb", "Mg"] };
 const pad = (n: number) => String(n).padStart(2, "0");
 /** YYYY-MM-DD `days` after `date` (UTC arithmetic, so no time zone shifts the day). */
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);

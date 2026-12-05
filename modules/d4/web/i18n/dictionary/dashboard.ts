@@ -111,7 +111,7 @@ export const dashboard = {
   "Gap tanpa development requirement": { en: "Gap without development requirement" },
   "gap kompetensi belum dibuatkan development requirement.": { en: "competency gaps have no development requirement yet.", enOne: "competency gap has no development requirement yet." },
   "Belum punya training": { en: "No training yet" },
-  "{count} requirement belum punya training.": { en: "{count} requirements have no training yet." },
+  "{count} requirement belum punya training.": { en: "{count} requirements have no training yet.", enOne: "{count} requirement has no training yet." },
   "Add Training for all ({count})": { id: "Tambah Training untuk semua ({count})" },
   "Daily KPI Under Performance 3 hari": { id: "Daily KPI Kinerja Rendah 3 hari", en: "Daily KPI Under Performance 3 days" },
   "pegawai dengan total Daily KPI di bawah {limit} pada tiga entri terakhir berturut-turut di {period}.": { en: "employees with a Daily KPI total below {limit} on their last three entries in a row in {period}.", enOne: "employee with a Daily KPI total below {limit} on their last three entries in a row in {period}." },

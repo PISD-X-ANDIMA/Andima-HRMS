@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import type { DevelopmentNeedVersion, DevelopmentSourceType } from "../../../development/types";
 import { useSnapshot } from "../../data/D4DataProvider";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { canAssess, canWrite, describeSource, developmentById, developmentHistory, developmentNeeds, employeeById, employeeMeta, formatDate, formatDateTime, formatPeriod, nextStep, recentLabel, REASSESSMENT_PENDING, reassessmentFor, revisionChanges, sourceFinding, sourceTypeLabel, trainings, visibleEmployees, type NeedStep, type Snapshot } from "../../data/selectors";
+import { orgFilters, periodOptions, canAssess, canWrite, describeSource, developmentById, developmentHistory, developmentNeeds, employeeById, employeeMeta, formatDate, formatDateTime, formatPeriod, nextStep, recentLabel, REASSESSMENT_PENDING, reassessmentFor, revisionChanges, sourceFinding, sourceTypeLabel, trainings, visibleEmployees, type NeedStep, type Snapshot } from "../../data/selectors";
 import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
@@ -131,6 +131,7 @@ export function DevelopmentListPage() {
   const [search, setSearch] = useState(() => params.get("q") ?? "");
   const [now] = useState(Date.now);
   const [department, setDepartment] = useState("");
+  const [position, setPosition] = useState("");
   const [sourceType, setSourceType] = useState("");
   const [status, setStatus] = useState("");
   const [period, setPeriod] = useState("");
@@ -145,13 +146,14 @@ export function DevelopmentListPage() {
   const [saved, setSaved] = useState<{ needId: string; trainingId?: string } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
-  // FR-04.8: filter by employee, source, period (month the requirement was last recorded) and status; FR-D4-002 B adds competency and priority.
-  const periods = useMemo(() => [...new Set(developmentNeeds(snapshot).map((need) => need.createdAt.slice(0, 7)))].sort().reverse(), [snapshot]);
+  // FR-04.8: filter by employee, source, period (month the requirement was raised) and status; FR-D4-002 B adds competency and priority.
+  const periods = useMemo(() => periodOptions(snapshot), [snapshot]);
   const { focus, clear: clearFocus } = useAlertFocus();
-  const rows = useMemo(() => developmentRows(snapshot, { search, department, sourceType, status, period, competency, priority, sort, ids: focus?.ids }), [snapshot, search, department, sourceType, status, period, competency, priority, sort, focus]);
-  const archived = useMemo(() => archivedCount(snapshot, { search, department, sourceType, status, period, competency, priority }), [snapshot, search, department, sourceType, status, period, competency, priority]);
-  const filtered = Boolean(search || department || sourceType || status || period || competency || priority);
+  const rows = useMemo(() => developmentRows(snapshot, { search, department, position, sourceType, status, period, competency, priority, sort, ids: focus?.ids }), [snapshot, search, department, position, sourceType, status, period, competency, priority, sort, focus]);
+  const archived = useMemo(() => archivedCount(snapshot, { search, department, position, sourceType, status, period, competency, priority }), [snapshot, search, department, position, sourceType, status, period, competency, priority]);
+  const filtered = Boolean(search || department || position || sourceType || status || period || competency || priority);
   // A Completed requirement takes no new training (assertNeedOpen), and nobody adds training for themselves.
+  const org = orgFilters(snapshot, t, department, position, setDepartment, setPosition);
   const selectable = (need: DevelopmentNeedVersion) => need.status !== "Completed" && canAssess(snapshot, need.employeeId);
   const rowLabel = (need: DevelopmentNeedVersion) => `${employeeById(snapshot, need.employeeId)?.fullName ?? "—"} · ${need.objective}`;
   const bulkNeeds = rows.filter((need) => selected.has(need.needId) && selectable(need)).map((need) => ({ key: need.needId, label: rowLabel(need), employeeId: need.employeeId }));
@@ -162,13 +164,15 @@ export function DevelopmentListPage() {
   return <>
     <PageHeader title="Development Requirement" subtitle={t("Kebutuhan development dan training dengan alasan dan sumber yang dapat ditelusuri.")}
       actions={writer && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} data-testid="btn-add-requirement">{t("Add Requirement")}</Button>} />
-    <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setDepartment(""); setSourceType(""); setStatus(""); setPeriod(""); setCompetency(""); setPriority(""); setSort(""); }}
+    <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setDepartment(""); setPosition(""); setSourceType(""); setStatus(""); setPeriod(""); setCompetency(""); setPriority(""); setSort(""); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}
-      period={<PeriodFilter label={t("Periods")} testId="all-periods" value={period} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
+      period={<PeriodFilter testId="all-periods" value={period} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
       <SelectFilter label={t("Sources")} testId="all-sources" value={sourceType} onChange={setSourceType} options={(Object.keys(sourceTypeLabel) as DevelopmentSourceType[]).map((key) => ({ value: key, label: t(sourceTypeLabel[key]) }))} />
       <SelectFilter label={t("Status")} testId="all-status" value={status} onChange={setStatus} options={["Identified", "Planned", "In Progress", "Completed"].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={setDepartment} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
-      <SelectFilter label={t("Competencies")} testId="all-competencies" value={competency} onChange={setCompetency} options={competencyOptions(snapshot)} />
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.department} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.position} />}
+      {/* As on Competency Gap: an employee's own list is too short to filter by competency. */}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Competencies")} testId="all-competencies" value={competency} onChange={setCompetency} options={competencyOptions(snapshot)} />}
       <SelectFilter label={t("Priorities")} testId="all-priorities" value={priority} onChange={setPriority} options={["High", "Medium", "Low"].map((item) => ({ value: item, label: t(statusLabel(item)) }))} />
       <SortFilter value={sort} onChange={setSort} />
     </FilterBar>
