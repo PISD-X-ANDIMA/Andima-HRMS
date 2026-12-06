@@ -336,10 +336,10 @@ export function describeSource(snapshot: Snapshot, need: Pick<DevelopmentNeedVer
     return { label: assessment ? t("Position change assessment · {date}", { date: formatDate(assessment.effectiveDate, t.language) }) : t("Position change assessment"), href: `/competency/${need.employeeId}/history` };
   }
   const assessment = snapshot.kpiAssessments?.find((item) => item.id === need.sourceRef);
-  if (assessment) return { label: `Performance Review ${formatPeriod(assessment.period, t.language)}`, href: `/performance/scorecard/${assessment.id}` };
+  if (assessment) return { label: t("Performance Review {period}", { period: formatPeriod(assessment.period, t.language) }), href: `/performance/scorecard/${assessment.id}` };
   // Needs raised before FR-D4-001 v3.1 point at an older, separate evaluation.
   const evaluation = snapshot.performance.find((item) => item.id === need.sourceRef);
-  return { label: evaluation ? t("Performance Review {period} (evaluasi lama)", { period: formatPeriod(evaluation.period, t.language) }) : "Performance Review", href: evaluation ? `/performance/${evaluation.id}` : null };
+  return { label: evaluation ? t("Performance Review {period} (evaluasi lama)", { period: formatPeriod(evaluation.period, t.language) }) : t("Performance Review"), href: evaluation ? `/performance/${evaluation.id}` : null };
 }
 
 export function trainingSource(snapshot: Snapshot, record: TrainingVersion) {

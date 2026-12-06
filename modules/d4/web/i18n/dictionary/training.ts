@@ -61,6 +61,7 @@ export const training = {
   "Tanggal training Planned tidak boleh sebelum hari ini.": { en: "A Planned training cannot be dated before today.", id: "Tanggal training berstatus Direncanakan tidak boleh sebelum hari ini." },
   "Training ini belum berlangsung. Status Completed dan hasilnya baru bisa dicatat mulai tanggal training.": { en: "This training has not taken place yet. It can be set to Completed, with its result, from the training date on.", id: "Training ini belum berlangsung. Status Selesai dan hasilnya baru bisa dicatat mulai tanggal training." },
   "Requirement ini sudah punya training dengan nama dan tanggal yang sama.": { en: "This requirement already has a training with the same name and date." },
+  "Semua requirement yang dipilih sudah punya training dengan nama dan tanggal ini.": { en: "Every requirement you picked already has a training with this name and date." },
   "Result wajib dipilih bila status Completed.": { en: "Result is required when the status is Completed.", id: "Hasil wajib dipilih bila status Selesai." },
   "Training ulang untuk requirement yang sama, dibuat dengan status Planned.": { en: "A new training for the same requirement, created as Planned.", id: "Training baru untuk requirement yang sama, dibuat dengan status Direncanakan." },
   "Coaching, rotasi, atau eskalasi ke atasan. Catatan wajib.": { en: "Coaching, rotation, or escalation to the manager. Notes required." },
@@ -136,4 +137,15 @@ export const training = {
   "Retraining dipilih saat reassessment, setelah hasil Passed tersimpan dan kompetensinya dinilai ulang. Simpan hasil Passed dengan Decide later.": { en: "Retraining is chosen at the reassessment, after the Passed result is saved and the competency is reassessed. Save the Passed result with Decide later.", id: "Training ulang dipilih saat penilaian ulang, setelah hasil Lulus tersimpan dan kompetensinya dinilai ulang. Simpan hasil Lulus dengan Putuskan nanti." },
   "{competency}: level {current} sudah memenuhi required {required}. Pilih Meets requirement.": { en: "{competency}: level {current} already meets required {required}. Choose Meets requirement.", id: "{competency}: level {current} sudah memenuhi level dibutuhkan {required}. Pilih Memenuhi requirement." },
   "Belum ada penilaian ulang kompetensi sesudah training ini. Simpan penilaian di Competency Gap, lalu pilih Retraining bila levelnya masih di bawah requirement. Bila hari ini sudah ada penilaian dengan hasil sama, isi Assessed with (misalnya atasannya) agar tersimpan sebagai penilaian baru.": { en: "No competency reassessment has been saved since this training. Save an assessment in Competency Gap, then choose Retraining if the level is still below the requirement. If an assessment with the same result was already saved today, fill in Assessed with (for example their manager) so it is saved as a new assessment.", id: "Belum ada penilaian ulang kompetensi sesudah training ini. Simpan penilaian di Competency Gap, lalu pilih Training ulang bila levelnya masih di bawah requirement. Bila hari ini sudah ada penilaian dengan hasil sama, isi Dinilai bersama (misalnya atasannya) agar tersimpan sebagai penilaian baru." },
+  // Training sessions: one row for the same activity and date (user, 6 Dec 2026)
+  "{count} participants": { id: "{count} peserta", enOne: "{count} participant" },
+  "{count} requirements, one per participant": { id: "{count} requirement, satu per peserta" },
+  "{count} requirements": { id: "{count} requirement" },
+  "View Participants": { id: "Lihat Peserta" },
+  "+{count} more": { id: "+{count} lainnya" },
+  "This training": { id: "Training ini" },
+  "Participants in this session": { id: "Peserta di sesi ini" },
+  "Training dengan nama dan tanggal yang sama. Hasil dan keputusan tetap dicatat per orang.": { en: "Trainings with the same name and date. Results and decisions are still recorded per person." },
+  "Masuk ke sesi yang sudah ada: {activity}, {date}, {count} peserta.": { en: "Joins an existing session: {activity}, {date}, {count} participants.", enOne: "Joins an existing session: {activity}, {date}, {count} participant." },
+  "Sesi dengan nama ini ada pada tanggal lain. Pilih tanggalnya agar peserta tergabung:": { en: "A session with this name is on another date. Pick its date to join it:" },
 } satisfies Dictionary;

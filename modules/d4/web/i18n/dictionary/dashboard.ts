@@ -50,7 +50,7 @@ export const dashboard = {
   // Summary tile dialogs (PR #68)
   "Open Development Requirement": { id: "Buka Development Requirement" },
   "Open Training Tracking": { id: "Buka Training Tracking" },
-  "Performance Review {period}": { id: "Performance Review {period}" },
+  "Performance Review {period}": { id: "Penilaian Kinerja {period}" },
   "View": { id: "Lihat" },
   "{count} pegawai sesuai filter punya development requirement yang belum punya training.": { en: "{count} employees matching the filters have a development requirement with no training yet.", enOne: "{count} employee matching the filters has a development requirement with no training yet." },
   "{count} pegawai sesuai filter punya training In Progress.": { id: "{count} pegawai sesuai filter punya training berstatus Berjalan.", en: "{count} employees matching the filters have a training In Progress.", enOne: "{count} employee matching the filters has a training In Progress." },

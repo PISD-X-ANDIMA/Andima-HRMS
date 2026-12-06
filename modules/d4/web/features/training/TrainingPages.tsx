@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Eye, FileSearch, GraduationCap, History, ListChecks, Plus, RefreshCw, Scale, UserPlus } from "lucide-react";
+import { Eye, FileSearch, GraduationCap, History, ListChecks, Plus, RefreshCw, Scale, UserPlus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { DevelopmentNeedVersion } from "../../../development/types";
 import type { TrainingVersion } from "../../../training/types";
@@ -19,13 +19,13 @@ import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 import { ReassessmentBadge } from "../development/DevelopmentPages";
 import { BulkProgressModal, BulkTrainingModal } from "./BulkModals";
 import { LevelLine, TrainingFormModal, TrainingProgressModal } from "./TrainingModals";
-import { isNeedRow, isTrainingArchived, trainingListNoun } from "./rows";
+import { groupSessions, isNeedRow, isSessionRow, isTrainingArchived, sessionMembers, sessionPeople, trainingListNoun, type TrainingSession } from "./rows";
+import { SessionMembersList, SessionMembersModal, SessionPeople, SessionStatus } from "./SessionParts";
 
 /** Open requirements a training can be added to, by employee name; when joining, not those already on that training (same name and date). */
 function openNeedChoices(snapshot: ReturnType<typeof useSnapshot>, join?: TrainingVersion) {
   const visible = new Set(visibleEmployees(snapshot).map((item) => item.id));
-  const joined = new Set(join ? trainings(snapshot).filter((item) => item.status !== "Cancelled" && item.date === join.date
-    && item.activity.trim().toLowerCase() === join.activity.trim().toLowerCase()).map((item) => item.developmentNeedId) : []);
+  const joined = new Set(join ? sessionMembers(trainings(snapshot), join).filter((item) => item.status !== "Cancelled").map((item) => item.developmentNeedId) : []);
   return developmentNeeds(snapshot).filter((need) => need.status !== "Completed" && !joined.has(need.needId) && visible.has(need.employeeId) && canAssess(snapshot, need.employeeId))
     .map((need) => ({ key: need.needId, employeeId: need.employeeId, label: `${employeeById(snapshot, need.employeeId)?.fullName ?? "—"} · ${need.objective}` }))
     .sort((a, b) => a.label.localeCompare(b.label));
@@ -40,8 +40,11 @@ const NEED_RANK = 5;
  * Team review 5 Dec 2026: an open requirement with no training yet showed on Development Requirement only, while the
  * dashboard's Need training tile counted it. It is listed here too (NO_TRAINING), waiting for its first training.
  */
-type Row = TrainingVersion | DevelopmentNeedVersion;
-const rowKey = (row: Row) => isNeedRow(row) ? `need-${row.needId}` : row.trainingId;
+type Row = TrainingVersion | DevelopmentNeedVersion | TrainingSession;
+const rowKey = (row: Row) => isNeedRow(row) ? `need-${row.needId}` : isSessionRow(row) ? `session-${row.key}` : row.trainingId;
+/** The training of a session saved most recently: its Last updated column and the Last updated sort. */
+const latestOf = (row: Row) => isSessionRow(row) ? row.members.reduce((latest, item) => item.createdAt > latest.createdAt ? item : latest) : row;
+const running = (item: TrainingVersion) => item.status === "Planned" || item.status === "In Progress";
 
 export function TrainingListPage() {
   const snapshot = useSnapshot();
@@ -63,6 +66,10 @@ export function TrainingListPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [planFor, setPlanFor] = useState<DevelopmentNeedVersion | null>(null);
+  const [membersOf, setMembersOf] = useState<TrainingSession | null>(null);
+  const [sessionProgress, setSessionProgress] = useState<TrainingSession | null>(null);
+  const [sessionDone, setSessionDone] = useState<ReadonlySet<string>>(new Set());
+  const [joinFor, setJoinFor] = useState<TrainingVersion | null>(null);
   const [now] = useState(Date.now);
   const all = useMemo(() => {
     const visible = new Set(visibleEmployees(snapshot).map((item) => item.id));
@@ -83,20 +90,34 @@ export function TrainingListPage() {
   const archived = status || focus ? [] : matching.filter((item) => isTrainingArchived(snapshot, item));
   const archivedCompleted = archived.filter((item) => item.status === "Completed").length;
   const archivedCancelled = archived.length - archivedCompleted;
-  const trainee = (item: Row) => employeeById(snapshot, item.employeeId)?.fullName ?? "";
+  const trainee = (item: Row) => isSessionRow(item) ? item.activity : employeeById(snapshot, item.employeeId)?.fullName ?? "";
+  const rank = (item: TrainingVersion) => trainingDecision(snapshot, item) ? 0 : TRAINING_RANK[item.status] ?? 3;
   // Requirements rank after every training: there are dozens of them, and ranking them first pushed the trainings this
   // page is named for onto page 2 and 3 (and with them the rows Katalon clicks). The Status filter brings them up alone.
-  const rows = [...matching.filter((item) => focus ? focus.ids.has(item.trainingId) : status || !isTrainingArchived(snapshot, item)), ...waitingRows]
-    .sort(sort === "updated" ? byRecent((item: Row) => item.createdAt, trainee) : byProgress((item: Row) => isNeedRow(item) ? NEED_RANK : trainingDecision(snapshot, item) ? 0 : TRAINING_RANK[item.status] ?? 3, trainee));
+  const listed = matching.filter((item) => focus ? focus.ids.has(item.trainingId) : status || !isTrainingArchived(snapshot, item));
+  // A dashboard alert names people one by one and says how many, so its list keeps one row per training.
+  const rows = [...(focus ? listed : groupSessions(listed)), ...waitingRows]
+    .sort(sort === "updated" ? byRecent((item: Row) => latestOf(item).createdAt, trainee) : byProgress((item: Row) => isNeedRow(item) ? NEED_RANK : isSessionRow(item) ? Math.min(...item.members.map(rank)) : rank(item), trainee));
+  // A training saved inside a session pins its session row, not a second copy of itself.
+  const savedRow = saved && (rows.find((row) => isSessionRow(row) && row.members.some((item) => item.trainingId === saved.trainingId)) ?? saved);
   const filtered = Boolean(search || department || position || period || status);
   const org = orgFilters(snapshot, t, department, position, setDepartment, setPosition);
   // Bulk progress is for trainings still running; a finished one takes its decision per person from its Next step.
-  const selectable = (item: Row): item is TrainingVersion => !isNeedRow(item) && (item.status === "Planned" || item.status === "In Progress") && canAssess(snapshot, item.employeeId);
-  const rowLabel = (item: Row) => `${employeeById(snapshot, item.employeeId)?.fullName ?? "—"} · ${isNeedRow(item) ? item.objective : item.activity}`;
-  const bulkTrainings = rows.filter(selectable).filter((item) => selected.has(item.trainingId)).map((item) => ({ key: item.trainingId, label: rowLabel(item), detail: `${formatDate(item.date, language)} · ${t(statusLabel(item.status))}`, status: item.status }));
+  // A session row has no checkbox: its menu updates all its participants, so the selection model stays one training per tick.
+  const selectable = (item: Row): item is TrainingVersion => !isNeedRow(item) && !isSessionRow(item) && running(item) && canAssess(snapshot, item.employeeId);
+  const rowLabel = (item: Row) => isSessionRow(item) ? `${t("{count} participants", { count: sessionPeople(item.members) })} · ${item.activity}`
+    : `${employeeById(snapshot, item.employeeId)?.fullName ?? "—"} · ${isNeedRow(item) ? item.objective : item.activity}`;
+  const progressItem = (item: TrainingVersion) => ({ key: item.trainingId, label: rowLabel(item), detail: `${formatDate(item.date, language)} · ${t(statusLabel(item.status))}`, status: item.status });
+  // Inside a session the date is shared; the requirement tells one employee's two trainings apart (review 6 Dec 2026).
+  const sessionProgressItem = (item: TrainingVersion) => ({ ...progressItem(item), detail: `${developmentNeeds(snapshot).find((need) => need.needId === item.developmentNeedId)?.objective ?? ""} · ${t(statusLabel(item.status))}` });
+  const sessionRunning = (members: readonly TrainingVersion[]) => members.filter((item) => running(item) && canAssess(snapshot, item.employeeId));
+  // A session's modals read its trainings now, with the row's filters, not the row as it was when its menu opened: a
+  // stale status let a partly failed Update Progress send the saved trainings again (review 6 Dec 2026).
+  const liveMembers = (session: TrainingSession) => sessionMembers(listed, session);
+  const bulkTrainings = rows.filter(selectable).filter((item) => selected.has(item.trainingId)).map(progressItem);
 
   return <>
-    <PageHeader title="Training Tracking" subtitle={t("Pantau training dan development dari requirement sumber sampai hasilnya.")}
+    <PageHeader title={t("Training Tracking")} subtitle={t("Pantau training dan development dari requirement sumber sampai hasilnya.")}
       actions={canWrite(snapshot) && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} data-testid="btn-add-training">{t("Add Training")}</Button>} />
     <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setDepartment(""); setPosition(""); setPeriod(""); setStatus(""); setSort(""); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}
@@ -117,7 +138,7 @@ export function TrainingListPage() {
     </p>}
     {/* Update Progress closes before the refresh; until it lands the notice would name the old status. */}
     {saved && !busy && <SavedNotice text={t("Training \"{activity}\" untuk {name} tersimpan ({status}).", { activity: saved.activity, name: employeeById(snapshot, saved.employeeId)?.fullName ?? "", status: t(statusLabel(saved.status)) })} href={`/training/${saved.trainingId}`} />}
-    <DataTable<Row> rows={rows} noun={trainingListNoun(saved ? [...rows, saved] : rows)} label={t("Training")} rowKey={rowKey} justSaved={saved}
+    <DataTable<Row> rows={rows} noun={trainingListNoun(savedRow ? [...rows, savedRow] : rows)} label={t("Training")} rowKey={rowKey} justSaved={savedRow}
       emptyTitle={status === NO_TRAINING ? t("Tidak ada requirement yang cocok") : filtered ? t("Tidak ada training yang cocok") : archived.length ? t("Semua training sudah selesai") : t("Belum ada training")}
       emptyText={filtered ? t("Ubah kata kunci atau reset filter.") : archived.length ? t("Pilih Status Completed atau Cancelled di Filter untuk melihatnya.") : canWrite(snapshot) ? t("Buat dengan Add Training: pilih requirement setiap pegawai yang ikut.") : t("Belum ada training yang tercatat.")}
       selection={canWrite(snapshot) ? { selected, onChange: setSelected, selectable, rowLabel, noun: "trainings",
@@ -125,7 +146,7 @@ export function TrainingListPage() {
         // 2026, after Pak Emanuel and the team asked why it showed twice). The count says how many trainings it changes.
         actions: <Button variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => setBulkOpen(true)} data-testid="btn-bulk-update-progress">{t("Update Progress ({count} selected)", { count: bulkTrainings.length })}</Button> } : undefined}
       columns={[
-        { key: "employee", header: t("Employee"), cell: (row) => { const employee = employeeById(snapshot, row.employeeId); return <PersonCell name={employee?.fullName ?? "—"} code={employee?.employeeId ?? ""} />; } },
+        { key: "employee", header: t("Employee"), cell: (row) => { if (isSessionRow(row)) return <SessionPeople members={row.members} />; const employee = employeeById(snapshot, row.employeeId); return <PersonCell name={employee?.fullName ?? "—"} code={employee?.employeeId ?? ""} />; } },
         { key: "activity", header: t("Training"), wrap: true, cell: (row) => <>
           {isNeedRow(row) ? <>
             {/* Hidden only where the compact copy below stands in for it: a card (under 640 px) shows every column. */}
@@ -135,22 +156,26 @@ export function TrainingListPage() {
             <CellText testId="cell-source-compact" className="text-ink-2 min-[1280px]:hidden">{row.objective}</CellText>
           </> : <CellText className="font-semibold">{row.activity}</CellText>}
           {/* Under the training while Last updated is hidden (below 1400 px), as on Development Requirement. */}
-          <RecentBadge label={recentLabel(row, now)} testId="label-recent-compact" className="mt-1.5 block min-[1400px]:hidden" />
+          <RecentBadge label={recentLabel(latestOf(row), now)} testId="label-recent-compact" className="mt-1.5 block min-[1400px]:hidden" />
         </> },
-        { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <CellText className="text-ink-2">{isNeedRow(row) ? row.objective : trainingSource(snapshot, row)?.objective ?? "—"}</CellText> },
+        { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <CellText className="text-ink-2">{isNeedRow(row) ? row.objective : isSessionRow(row) ? (sessionPeople(row.members) === row.members.length ? t("{count} requirements, one per participant", { count: row.members.length }) : t("{count} requirements", { count: row.members.length })) : trainingSource(snapshot, row)?.objective ?? "—"}</CellText> },
         // "Training date" is when the training takes place; Last updated is when its record last changed.
         { key: "date", header: t("Training date"), cell: (row) => isNeedRow(row) ? "—" : formatDate(row.date, language) },
-        { key: "status", header: t("Status"), cell: (row) => <StatusBadge status={isNeedRow(row) ? NO_TRAINING : row.status} /> },
+        { key: "status", header: t("Status"), cell: (row) => isSessionRow(row) ? <SessionStatus members={row.members} /> : <StatusBadge status={isNeedRow(row) ? NO_TRAINING : row.status} /> },
         // Below 1400 px it gives way (it is on the detail page too): with it the table scrolled at 1280 and 768 px.
-        { key: "updated", header: t("Last updated"), secondary: true, cell: (row) => <>
-          <span className="block">{formatDateTime(row.createdAt, language)}</span>
-          <span data-testid="cell-updated-by" className="block text-xs text-ink-3">{row.actor}</span>
-          <RecentBadge label={recentLabel(row, now)} />
-        </> },
+        { key: "updated", header: t("Last updated"), secondary: true, cell: (row) => { const latest = latestOf(row); return <>
+          <span className="block">{formatDateTime(latest.createdAt, language)}</span>
+          <span data-testid="cell-updated-by" className="block text-xs text-ink-3">{latest.actor}</span>
+          <RecentBadge label={recentLabel(latest, now)} />
+        </>; } },
       ]}
       actions={(row) => isNeedRow(row) ? <RowActionMenu label={t("Actions for {name}", { name: rowLabel(row) })} actions={[
         { label: t("Add Training"), testId: "create-training", icon: <GraduationCap />, onSelect: () => setPlanFor(row), hidden: !canAssess(snapshot, row.employeeId) },
         { label: t("Open Source Requirement"), testId: "open-source-requirement", icon: <FileSearch />, href: `/development/${row.needId}` },
+      ]} /> : isSessionRow(row) ? <RowActionMenu label={t("Actions for {name}", { name: rowLabel(row) })} actions={[
+        { label: t("View Participants"), testId: "view-participants", icon: <Users />, onSelect: () => setMembersOf(row) },
+        { label: t("Update Progress"), testId: "update-progress-session", icon: <RefreshCw />, onSelect: () => { setSessionDone(new Set()); setSessionProgress(row); }, hidden: !sessionRunning(row.members).length || bulkTrainings.length > 0 },
+        { label: t("Add Participants"), testId: "add-participants-session", icon: <UserPlus />, onSelect: () => setJoinFor(row.members.find(running) ?? null), hidden: !canWrite(snapshot) || !row.members.some(running) },
       ]} /> : <RowActionMenu label={t("Actions for {name}", { name: row.activity })} actions={[
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: `/training/${row.trainingId}` },
         { label: t("View History"), testId: "view-history", icon: <History />, href: `/training/${row.trainingId}/history` },
@@ -160,6 +185,10 @@ export function TrainingListPage() {
     {progressFor && <TrainingProgressModal trainingId={progressFor} onClose={() => setProgressFor(null)} onSaved={() => setSavedId(progressFor)} />}
     {adding && <BulkTrainingModal choices={openNeedChoices(snapshot)} onClose={() => setAdding(false)} />}
     {planFor && <TrainingFormModal employeeId={planFor.employeeId} developmentNeedId={planFor.needId} onClose={() => setPlanFor(null)} onSaved={setSavedId} />}
+    {membersOf && <SessionMembersModal activity={membersOf.activity} date={membersOf.date} members={liveMembers(membersOf)} onClose={() => setMembersOf(null)} />}
+    {sessionProgress && <BulkProgressModal trainings={sessionRunning(liveMembers(sessionProgress)).filter((item) => !sessionDone.has(item.trainingId)).map(sessionProgressItem)}
+      onClose={() => setSessionProgress(null)} onDone={(outcome) => setSessionDone((current) => new Set([...current, ...outcome.done]))} />}
+    {joinFor && <BulkTrainingModal title={msg("Add Participants")} choices={openNeedChoices(snapshot, joinFor)} initial={joinFor} onClose={() => setJoinFor(null)} />}
     {bulkOpen && <BulkProgressModal trainings={bulkTrainings} onClose={() => setBulkOpen(false)}
       onDone={(outcome) => setSelected((current) => new Set([...current].filter((key) => !outcome.done.includes(key))))} />}
   </>;
@@ -186,8 +215,11 @@ export function TrainingDetailPage({ trainingId }: { trainingId: string }) {
   const nextRound = passedAt ? trainings(snapshot).filter((item) => item.developmentNeedId === record.developmentNeedId && item.trainingId !== record.trainingId
     && (trainingHistory(snapshot, item.trainingId).at(-1)?.createdAt ?? "") > passedAt) : [];
   const finding = need && sourceFinding(snapshot, need);
+  // Only people this viewer may see: an employee's own page never lists colleagues.
+  const visible = new Set(visibleEmployees(snapshot).map((item) => item.id));
+  const session = sessionMembers(trainings(snapshot).filter((item) => visible.has(item.employeeId)), record);
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Training Tracking", href: "/training" }, { label: t("Detail") }]} backHref="/training"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Training Tracking"), href: "/training" }, { label: t("Detail") }]} backHref="/training"
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), record.activity]} status={record.status}
       actions={<>
         <ButtonLink href={`/training/${record.trainingId}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>
@@ -227,10 +259,14 @@ export function TrainingDetailPage({ trainingId }: { trainingId: string }) {
           {retrainings.map((item) => <div key={item.trainingId} data-testid={`retraining-${item.trainingId}`} className="mt-3"><SourceChip label="Retraining" reference={`${item.activity} · ${t(statusLabel(item.status))}`} href={`/training/${item.trainingId}`} /></div>)}
         </Card>}
         <Card title={t("Source requirement")} testId="source-requirement">
-          {need ? <><SourceChip label="Development Requirement" reference={t(statusLabel(need.status))} href={`/development/${need.needId}`} /><p className="mt-3 text-sm text-ink">{need.objective}</p>
+          {need ? <><SourceChip label={t("Development Requirement")} reference={t(statusLabel(need.status))} href={`/development/${need.needId}`} /><p className="mt-3 text-sm text-ink">{need.objective}</p>
             <div className="mt-3"><ReassessmentBadge snapshot={snapshot} needId={need.needId} /></div>
             {nextRound.map((item) => <div key={item.trainingId} data-testid={`retraining-${item.trainingId}`} className="mt-3"><SourceChip label="Retraining" reference={`${item.activity} · ${t(statusLabel(item.status))}`} href={`/training/${item.trainingId}`} /></div>)}</> : <p className="text-sm text-ink-3">{t("Requirement sumber tidak tersedia.")}</p>}
         </Card>
+        {sessionPeople(session) > 1 && <Card title={t("Participants in this session")} testId="session-participants">
+          <p className="mb-2 text-xs text-ink-3">{t("Training dengan nama dan tanggal yang sama. Hasil dan keputusan tetap dicatat per orang.")}</p>
+          <SessionMembersList members={session} current={record.trainingId} />
+        </Card>}
         {/* Once Completed, the Next step or Follow-up card above already says what comes after. */}
         {record.status !== "Completed" && <Notice tone="warning">{t("Training yang Completed tidak otomatis membuat gap kompetensi terpenuhi. Gap tetap terbuka sampai dinilai ulang.")}</Notice>}
       </div>
@@ -247,7 +283,7 @@ export function TrainingHistoryPage({ trainingId }: { trainingId: string }) {
   const employee = record && employeeById(snapshot, record.employeeId);
   if (!record || !employee || !visibleEmployees(snapshot).some((item) => item.id === employee.id)) return <NotFound what={t("Training")} backHref="/training" backLabel={t("Back to Training Tracking")} />;
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Training Tracking", href: "/training" }, { label: t("History") }]} backHref={`/training/${record.trainingId}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Training Tracking"), href: "/training" }, { label: t("History") }]} backHref={`/training/${record.trainingId}`}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), record.activity]} status={record.status} />
     <Card title={t("Training history")} testId="status-history">
       <Timeline empty={t("Belum ada revisi.")} entries={trainingHistory(snapshot, record.trainingId).map((item) => ({

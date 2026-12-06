@@ -63,7 +63,7 @@ export const competency = {
   // History page
   "{count} saved assessment": { id: "{count} penilaian tersimpan" },
   "{count} saved assessments": { id: "{count} penilaian tersimpan", enOne: "{count} saved assessment" },
-  "Competency Gap history": { id: "Riwayat Competency Gap" },
+  "Competency Gap history": { id: "Riwayat Kesenjangan Kompetensi" },
   "Belum ada penilaian kompetensi yang tersimpan untuk pegawai ini.": { en: "No competency assessment saved for this employee yet." },
   "position change": { id: "perubahan posisi" },
   "current position": { id: "posisi saat ini" },
