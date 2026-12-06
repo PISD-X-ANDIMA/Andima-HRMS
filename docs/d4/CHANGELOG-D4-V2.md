@@ -1061,3 +1061,22 @@ Training Tracking terlalu penuh saat satu training diikuti banyak orang, karena 
 - **Ditunda:** requirement yang menunggu training tetap tampil satu per baris (keputusan pengguna 6 Des 2026).
 - **Katalon:** baris training satu orang, `menu-view-detail`, dan teks tombol Simpan tidak berubah. Objek `svg_lucide lucide-ellipsis-vertical` di HRMS_D4 mencari tombol berlabel "Aksi untuk test", dan "test" di sana adalah nama aktivitas training, karena label baris biasa adalah "Aksi untuk {aktivitas}". Bila di situs live ada dua training aktif atau lebih bernama "test" untuk pegawai berbeda pada tanggal yang sama, keduanya menjadi satu baris berlabel "Aksi untuk 2 peserta · test" yang menunya tidak berisi Lihat Detail dan Open Source Requirement, sehingga TC-D4-006-03 dan 04 akan gagal. Data live belum dapat dicek karena koneksi Supabase belum tersedia di sesi ini; perubahan skrip perlu dikoordinasikan dengan QA.
 - **Tes:** `tests/d4/training-sessions.test.ts` menguji kunci sesi, aturan duplikat dengan spasi dan status Cancelled, pengelompokan 1, 2, dan 40 peserta, pembeda jenis baris, dan pencarian anggota sesi, serta satu pegawai dengan dua training di sesi yang sama yang tetap menjadi baris biasa. Perbarui Progres sesi dan pesan duplikat form satu training dicek di pratinjau fixture. Tampilan dicek di mode fixture pada 1440 dan 375 px, ID dan EN, sebagai HR dan Manager, dengan nama training 200 karakter; Management dan Employee dicek tampil tanpa error.
+
+## HR Manager mendapat peran HR · 6 Des 2026
+
+Pengguna tidak dapat memfinalisasi Daily KPI dengan akun HR Manager, karena pola `*-MGR` menjadikan HR Manager sebagai Manager, sedangkan sejak 4 Des hanya HR yang memfinalisasi Performance Review dari Daily KPI. Atas permintaan pengguna, HR Manager kini diperlakukan sebagai HR.
+
+- **Kode:** `D4_ROLE_SQL` di `lib/neon/d4-rules.ts` menaruh `HCC-HR-MGR` di cabang HR sebelum pola `*-MGR`. Perubahan berlaku tanpa migrasi Neon setelah PR ini di-merge. Komentar peran di `lib/access-rules.ts` ikut diperbarui.
+- **Tabel keputusan:**
+
+  | Jabatan | Peran | Finalisasi dari Daily KPI | Tulis lainnya |
+  |---|---|---|---|
+  | `POS-HR`, `DEMO-D3-HR`, staf HR `HCC-*` | HR | Ya, kecuali untuk diri sendiri | Ya |
+  | `HCC-HR-MGR` | HR (sebelumnya Manager) | Ya (sebelumnya 403) | Ya |
+  | `*-MGR` lainnya | Manager | Tidak, 403 | Ya |
+  | `DIR-*` | Management | Tidak | Tidak |
+  | lainnya | Employee | Tidak | Hanya Daily KPI miliknya |
+
+- **Belum dapat dipakai:** Buka Kembali Periode, yang juga khusus HR, belum berfungsi di situs gabungan karena tabel `d4_period_reopenings` belum ada di Neon (dicek read-only 6 Des 2026). Masalah ini sudah ada sebelum perubahan ini.
+- **Sandbox:** aturan yang sama dibawa oleh migrasi Supabase `20261206120000_d4_hr_manager_is_hr.sql`, yang disalin ke `supabase/migrations-d4` sebagai rujukan; situs gabungan tidak menjalankan file itu.
+- **Pengecekan:** ekspresi peran lama dan baru dibandingkan read-only terhadap data Neon, dan hanya 11 akun `HCC-HR-MGR` yang berubah dari Manager ke HR. TC-D4-008-37 ditambahkan ke TEST-PLAN-D4. Repo ini tidak memiliki tes otomatis untuk `D4_ROLE_SQL`.
