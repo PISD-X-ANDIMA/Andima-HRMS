@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ArrowRight, Bell, CheckCircle2, CircleAlert, CircleDot, Gift, MessageSquareText, UserRound } from "lucide-react";
-import { createFeedbackReward } from "@/app/feedback-reward/actions";
+import { ArrowRight, Bell, CheckCircle2, CircleAlert, CircleDot, Gift, MessageSquareText } from "lucide-react";
+import { createFeedbackReward, markNotificationRead } from "@/app/feedback-reward/actions";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { badgeClass, buttonClass, cardClass, inputClass, pageTitleClass, type BadgeTone } from "@/components/ui/styles";
 import { feedbackRewardLabel } from "@/lib/feedback-reward-labels";
@@ -51,7 +51,35 @@ export function RewardCards({ records }: { records: Reward[] }) {
   return <div className="divide-y divide-slate-100">{records.map((record) => <Link key={record.id} href={`/feedback-reward/reward/${record.id}`} className="group flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0 transition hover:bg-slate-50"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600"><Gift size={15} /></span><div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><h3 className="truncate font-[family-name:var(--font-poppins)] text-sm font-bold text-slate-900">{record.title}</h3><span className="hidden shrink-0 text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-700 sm:inline">{feedbackRewardLabel(record.reward_type, language)}</span></div><p className="mt-0.5 truncate text-xs text-slate-500">{record.date} · {record.reason}</p></div><StatusBadge status={record.status} /><ArrowRight size={16} className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600" /></Link>)}</div>;
 }
 
-export function NotificationPanel({ notifications }: { notifications: FeedbackRewardNotification[] }) { const { language, t } = useLanguage(); const unread = notifications.filter((item) => !item.read_at).length; return <section className={`${cardClass} p-5`}><div className="flex items-center justify-between gap-3"><div><p className={pageTitleClass.eyebrow}>{t("notifications")}</p><h2 className="mt-1 font-[family-name:var(--font-poppins)] text-base font-bold text-slate-900">{unread ? `${unread} ${t("unread")}` : language === "id" ? "Semua terbaca" : "All caught up"}</h2></div><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600"><Bell size={18} /></span></div>{notifications.length ? <div className="mt-4 divide-y divide-slate-100">{notifications.slice(0, 4).map((item) => <div key={item.id} className="py-3 first:pt-0"><p className={`text-sm leading-5 ${item.read_at ? "text-slate-500" : "font-semibold text-slate-800"}`}>{item.message}</p><p className="mt-1 text-xs text-slate-400">{new Date(item.created_at).toLocaleDateString(language === "id" ? "id-ID" : "en-GB", { timeZone: "Asia/Jakarta" })}</p></div>)}</div> : <p className="mt-4 text-sm text-slate-500">{t("noNotifications")}</p>}</section>; }
+export function NotificationPanel({ notifications, unreadCount }: { notifications: FeedbackRewardNotification[]; unreadCount: number }) {
+  const { language, t } = useLanguage();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState("");
+  function markRead(id: string) {
+    const form = new FormData();
+    form.set("id", id);
+    setMessage("");
+    startTransition(async () => {
+      try {
+        const result = await markNotificationRead(form);
+        if ("error" in result) {
+          setMessage(language === "id" ? result.error : "Could not mark the notification as read. Please try again.");
+          return;
+        }
+        window.dispatchEvent(new Event("d3:feedback-notifications-changed"));
+        router.refresh();
+      } catch {
+        setMessage(language === "id" ? "Notifikasi belum dapat diperbarui. Silakan coba lagi." : "Could not update the notification. Please try again.");
+      }
+    });
+  }
+  return <section className={`${cardClass} p-5`}>
+    <div className="flex items-center justify-between gap-3"><div><p className={pageTitleClass.eyebrow}>{t("notifications")}</p><h2 className="mt-1 font-[family-name:var(--font-poppins)] text-base font-bold text-slate-900">{unreadCount ? `${unreadCount} ${t("unread")}` : language === "id" ? "Semua terbaca" : "All caught up"}</h2></div><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600"><Bell size={18} /></span></div>
+    {message && <p role="alert" className="mt-3 text-sm text-red-700">{message}</p>}
+    {notifications.length ? <div className="mt-4 divide-y divide-slate-100">{notifications.slice(0, 4).map((item) => <div key={item.id} className="py-3 first:pt-0"><Link href={`/feedback-reward/${item.entity_type === "FEEDBACK" ? "feedback" : "reward"}/${item.entity_id}`} className={`block text-sm leading-5 hover:underline ${item.read_at ? "text-slate-500" : "font-semibold text-slate-800"}`}>{item.message}</Link><div className="mt-1 flex flex-wrap items-center gap-3"><span className="text-xs text-slate-400">{dateLabel(item.created_at, true, language)}</span>{!item.read_at && <button type="button" disabled={pending} onClick={() => markRead(item.id)} className="text-xs font-semibold text-blue-700 hover:underline disabled:opacity-50">{language === "id" ? "Tandai sudah dibaca" : "Mark as read"}</button>}</div></div>)}</div> : <p className="mt-4 text-sm text-slate-500">{t("noNotifications")}</p>}
+  </section>;
+}
 
 export function CreateRecordWizard({ kind, employees }: { kind: "feedback" | "reward"; employees: EmployeeIdentity[] }) {
   const router = useRouter(); const { language, t } = useLanguage(); const [step, setStep] = useState(1); const [employeeId, setEmployeeId] = useState(""); const [feedbackType, setFeedbackType] = useState("PERFORMANCE_NOTE"); const [category, setCategory] = useState("OTHER"); const [rewardType, setRewardType] = useState("OTHER"); const [titleValue, setTitleValue] = useState(""); const [contentValue, setContentValue] = useState(""); const [followUpValue, setFollowUpValue] = useState(""); const [dateValue, setDateValue] = useState(""); const [today] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date())); const minDate = shiftIsoDate(today, -FEEDBACK_LIMITS.maxPastDays); const maxTargetDate = shiftIsoDate(today, FEEDBACK_LIMITS.maxFutureDays); const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null); const [isPending, startTransition] = useTransition(); const feedback = kind === "feedback"; const label = feedback ? t("feedback") : t("reward");

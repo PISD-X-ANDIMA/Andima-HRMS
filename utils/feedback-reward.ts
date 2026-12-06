@@ -23,18 +23,16 @@ export const getFeedbackContext = cache(async () => {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) redirect("/login");
 
-  const { data: access, error } = await supabase
-    .from("b2_register")
-    .select("app_role")
-    .eq("auth_user_id", user.id)
-    .eq("is_active", true)
-    .maybeSingle<OrganizationAccess>();
+  const [accessResult, employeeResult] = await Promise.all([
+    supabase.from("b2_register").select("app_role").eq("auth_user_id", user.id).eq("is_active", true).maybeSingle<OrganizationAccess>(),
+    supabase.rpc("d3_current_legacy_employee_uuid"),
+  ]);
+  const { data: access, error } = accessResult;
 
   if (error) queryError("access", error);
   if (!access || !roles.includes(access.app_role)) notFound();
 
-  const { data: legacyEmployeeId, error: legacyEmployeeError } = await supabase
-    .rpc("d3_current_legacy_employee_uuid");
+  const { data: legacyEmployeeId, error: legacyEmployeeError } = employeeResult;
 
   if (legacyEmployeeError || !legacyEmployeeId) {
     queryError("legacy employee compatibility", legacyEmployeeError ?? { message: "B2 account does not have a D3 operational record yet." });
@@ -70,14 +68,14 @@ function periodBounds(period: string) {
   return { start: `${period}-01`, end: month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01` };
 }
 
-async function getB2EmployeeIds(supabase: Awaited<ReturnType<typeof createClient>>) {
+const getB2EmployeeIds = cache(async (supabase: Awaited<ReturnType<typeof createClient>>) => {
   const { data, error } = await supabase
     .from("d3_b2_employee_sources")
     .select("employee_id")
     .returns<{ employee_id: string }[]>();
   if (error) queryError("B2 employee source filter", error);
   return [...new Set((data ?? []).map((source) => source.employee_id).filter(Boolean))];
-}
+});
 
 export async function getEmployeeOptions(): Promise<EmployeeIdentity[]> {
   const { supabase, access, canCreate } = await getFeedbackContext();
@@ -224,7 +222,18 @@ export async function getAudit(params: SearchParams) {
 
 export async function getNotifications() {
   const { supabase } = await getFeedbackContext();
-  const { data, error } = await supabase.from("d3_feedback_reward_notifications").select("id, entity_type, entity_id, event_type, message, read_at, created_at").order("created_at", { ascending: false }).limit(20);
-  if (error) queryError("notifications", error);
-  return data ?? [];
+  const [recent, unread] = await Promise.all([
+    supabase.from("d3_feedback_reward_notifications").select("id, entity_type, entity_id, event_type, message, read_at, created_at").order("created_at", { ascending: false }).limit(20),
+    supabase.from("d3_feedback_reward_notifications").select("id", { count: "exact", head: true }).is("read_at", null),
+  ]);
+  if (recent.error) queryError("notifications", recent.error);
+  if (unread.error) queryError("unread notifications", unread.error);
+  return { items: recent.data ?? [], unreadCount: unread.count ?? 0 };
+}
+
+export async function getUnreadNotificationCount() {
+  const { supabase } = await getFeedbackContext();
+  const { count, error } = await supabase.from("d3_feedback_reward_notifications").select("id", { count: "exact", head: true }).is("read_at", null);
+  if (error) queryError("unread notifications", error);
+  return count ?? 0;
 }

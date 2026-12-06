@@ -1,10 +1,11 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import EmployeeSyncHistory from "@/components/EmployeeSyncHistory";
 import EmployeeTable from "@/components/EmployeeTable";
 import HrmsShell from "@/components/hrms/HrmsShell";
 import type { EmployeeListItem } from "@/types/employee";
 import { getD3AppRole } from "@/utils/employee-access";
 import { createClient } from "@/utils/supabase/server";
+import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { localizedCopy } from "@/lib/i18n-copy";
 import { pageMetadata } from "@/lib/page-metadata";
 import { badgeClass, cardClass, pageTitleClass } from "@/components/ui/styles";
@@ -48,6 +49,36 @@ export default async function EmployeesPage() {
   }
 
   const userRole = await getD3AppRole(supabase, user.id);
+  if (!userRole) notFound();
+
+  if (userRole === "EMPLOYEE") {
+    const { data: ownProfile, error: ownProfileError } = await supabase
+      .from("b2_register")
+      .select("employee_id")
+      .eq("auth_user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (ownProfileError) {
+      return (
+        <HrmsShell userEmail={user.email} userRole={userRole}>
+          <section className="mx-auto max-w-7xl rounded-2xl border border-red-200 bg-white p-6 text-red-700">
+            {copy.loadFailed}
+          </section>
+        </HrmsShell>
+      );
+    }
+    if (ownProfile?.employee_id?.trim()) {
+      redirect(`/employees/${encodeURIComponent(ownProfile.employee_id)}`);
+    }
+    return (
+      <HrmsShell userEmail={user.email} userRole={userRole}>
+        <section className="mx-auto max-w-7xl rounded-2xl border border-amber-200 bg-white p-6 text-slate-700">
+          <LocalizedText id="Akun Anda belum terhubung dengan Employee ID. Silakan hubungi HR Admin." en="Your account is not linked to an Employee ID. Please contact HR Admin." />
+        </section>
+      </HrmsShell>
+    );
+  }
   const [employeesResult, positionsResult, departmentsResult, hiddenEmployeesResult, sourcesResult, eventsResult] = await Promise.all([
     supabase
       .from("b2_register")
