@@ -1,5 +1,5 @@
-import { catalogFor, indicatorsFor, roleForPosition, scorableSet, targetOf } from "../../kpi/catalog";
-import { scaleMaxOf } from "../../kpi/scale";
+import { catalogFor, indicatorsFor, roleForPosition, scorableSet } from "../../kpi/catalog";
+import { FINALIZE_HR_ONLY, finalizedLines } from "../../kpi/daily";
 import type { KpiAssessmentLine } from "../../supabase/types";
 import { assertNotSelf, assertPeriodOpen, assertPeriodRevision, localToday, PERIOD_NOT_STARTED } from "../../shared/rules";
 import { ApiError, employeeFilter, enforce, field, optionalUuid, readJson } from "../_lib/http";
@@ -24,13 +24,15 @@ export async function getAssessment(id: string) {
 }
 
 /**
- * POST /api/d4/kpi-assessments — the catalog version is the one in force for the period, and the KPI role must be
- * the one mapped to the employee's position in that version (FR-02.1/FR-02.11; D1's KPI since 20261124130000) and the lines must match it exactly (count, order, weight = 100 %). Weighted and total scores are calculated by the
- * database trigger. Since Q4 the form's Actual is the raw score (`raw_score`); `actual` is stored as sent, and text in it
- * from an older client is shown as realisation in Comment.
+ * POST /api/d4/kpi-assessments — HR finalizes an employee's Daily KPI for a period (Mas Bram, 1 Dec 2026: no separate
+ * period assessment). The catalog version is the one in force for the period, the KPI role the one mapped to the
+ * employee's position (FR-02.1/FR-02.11; D1's KPI since 20261124130000). The scores are compiled here from the stored
+ * Daily KPI, whatever the client sends; only each line's realisation text comes from the request. Weighted and total
+ * scores are calculated by the database trigger.
  */
 export async function createAssessment(request: Request) {
   const { client, repository, access } = await requireWriter();
+  if (access.role !== "HR") throw new ApiError("FORBIDDEN", FINALIZE_HR_ONLY);
   const body = await readJson(request);
   // FR-D4-002 defines no draft scorecard; every saved scorecard is complete.
   const status = field.oneOf(body, "status", ["completed"] as const);
@@ -52,20 +54,13 @@ export async function createAssessment(request: Request) {
   enforce(() => assertPeriodRevision(snapshot.kpiAssessments ?? [], employeeId, period, optionalUuid(body, "revisionOf"), "Scorecard"));
   if (roleForPosition(catalog, employee.positionId) !== roleOrder) throw new ApiError("VALIDATION_FAILED", "Set KPI yang dipilih bukan milik posisi pegawai ini.");
   if (!scorableSet(indicators)) throw new ApiError("VALIDATION_FAILED", "Role KPI tidak ditemukan di katalog, atau total bobotnya tidak 100%.");
-  if (!Array.isArray(body.lines) || body.lines.length !== indicators.length) throw new ApiError("VALIDATION_FAILED", `Scorecard harus memiliki ${indicators.length} indikator KPI sesuai katalog.`);
-  const lines: KpiAssessmentLine[] = indicators.map((indicator, index) => {
-    const raw = (body.lines as unknown[])[index] as Record<string, unknown> | null;
-    if (!raw) throw new ApiError("VALIDATION_FAILED", `Indikator ${index + 1} wajib diisi.`);
-    // The Core KPI name is editable per scorecard; order and weight stay locked to the catalog (Excel formula).
-    const kpiName = field.text(raw, "kpi_name", { required: true, max: 200 }).trim();
-    if (!kpiName) throw new ApiError("VALIDATION_FAILED", `Core KPI ${index + 1} wajib diisi.`);
-    const score = field.score(raw.raw_score, `Actual untuk ${indicator.kpi_name}`, { required: status === "completed", max: scaleMaxOf(catalog.version) });
-    return {
-      indicator_order: indicator.indicator_order, kpi_name: kpiName, weight_percent: indicator.weight_percent,
-      target: targetOf(indicator), actual: field.text(raw, "actual", { required: false, max: 200 }),
-      raw_score: score, comment: field.text(raw, "comment", { required: false, max: 500 }),
-    };
+  const sent = Array.isArray(body.lines) ? body.lines as unknown[] : [];
+  const comments = indicators.map((_, index) => {
+    const raw = sent[index];
+    return raw && typeof raw === "object" ? field.text(raw as Record<string, unknown>, "comment", { required: false, max: 500 }) : "";
   });
+  let lines: KpiAssessmentLine[] = [];
+  enforce(() => { lines = finalizedLines(catalog, snapshot.kpiDaily ?? [], employeeId, period, roleOrder, comments); });
   const generalNotes = field.text(body, "generalNotes", { required: false, max: 4000 }).trim();
   if (!generalNotes) throw new ApiError("VALIDATION_FAILED", "Notes wajib diisi.");
   // Interview D4 (14 Oct 2026): evidence is required.

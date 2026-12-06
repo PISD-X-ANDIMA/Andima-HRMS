@@ -135,19 +135,19 @@ export function BulkTrainingModal({ needs, choices, initial, title = "Add Traini
           {(["Planned", "In Progress"] as const).map((item) => <option key={item} value={item}>{t(statusLabel(item))}</option>)}
         </SelectField>
       </div>
-      <TextAreaField label={t("Notes")} testId="bulk-training-notes" maxLength={NOTES_MAX} value={notes} onChange={(event) => setNotes(event.target.value)} helper={`${notes.length}/${NOTES_MAX}`} />
+      <TextAreaField label={t("Notes")} testId="bulk-training-notes" maxLength={NOTES_MAX} value={notes} onChange={(event) => setNotes(event.target.value)} />
     </form>
   </FormModal>;
 }
 
 const PASSED_OPTIONS = [
-  { value: "Meets requirement", label: "Gap closed: Meets requirement", description: msg("Gap tertutup. Untuk requirement dari Competency Gap, hanya tersimpan bila level di data kompetensi (D3) sudah memenuhi."), testId: "meets-requirement" },
+  { value: "Meets requirement", label: msg("Gap closed: Meets requirement"), description: msg("Gap tertutup. Untuk requirement dari Competency Gap, hanya tersimpan bila level di data kompetensi (D3) sudah memenuhi."), testId: "meets-requirement" },
   // Retraining after a pass waits for the reassessment (interview 14 Oct, part 2, 00:53:31), so it is not offered here.
   { value: DECIDE_LATER, label: DECIDE_LATER, description: msg("Hasil Passed disimpan sekarang. Setelah kompetensinya dinilai ulang di Competency Gap, pilih Meets requirement atau Retraining dari Next step."), testId: "decide-later" },
 ];
 const NOT_PASSED_OPTIONS = [
-  { value: "Retraining", label: "Retraining", description: msg("Training ulang untuk requirement yang sama, dibuat dengan status Planned.") },
-  { value: "Other follow-up", label: "Other follow-up", description: msg("Coaching, rotasi, atau eskalasi ke atasan. Catatan wajib.") },
+  { value: "Retraining", label: msg("Retraining"), description: msg("Training ulang untuk requirement yang sama, dibuat dengan status Planned.") },
+  { value: "Other follow-up", label: msg("Other follow-up"), description: msg("Coaching, rotasi, atau eskalasi ke atasan. Catatan wajib.") },
 ];
 
 /**
@@ -221,7 +221,7 @@ export function BulkProgressModal({ trainings, onClose, onDone }: { trainings: r
         </SelectField>
         {result && <RadioField label={result === "Passed" ? t("Competency after training") : t("Follow-up")} testId={result === "Passed" ? "bulk-reassessment" : "bulk-follow-up"} required value={decision}
           helper={result === "Passed" ? t(PASSED_HELPER) : undefined}
-          onChange={(value) => { setDecision(value); setError(""); }} options={(result === "Passed" ? PASSED_OPTIONS : NOT_PASSED_OPTIONS).map((item) => ({ ...item, description: t(item.description) }))}
+          onChange={(value) => { setDecision(value); setError(""); }} options={(result === "Passed" ? PASSED_OPTIONS : NOT_PASSED_OPTIONS).map((item) => ({ ...item, label: t(item.label), description: t(item.description) }))}
           error={touched && !decision ? (result === "Passed" ? t("Hasil reassessment wajib dipilih.") : t("Pilih tindak lanjut.")) : undefined} />}
         {retraining && <div className="grid gap-4 sm:grid-cols-2">
           <TextField label={t("Retraining / activity")} testId="bulk-retraining-activity" required maxLength={200} value={activity} onChange={(event) => setActivity(event.target.value)} className="sm:col-span-2"
@@ -231,7 +231,7 @@ export function BulkProgressModal({ trainings, onClose, onDone }: { trainings: r
       </>}
       <TextAreaField label={t("Update notes")} testId="bulk-progress-notes" required={other} maxLength={NOTES_MAX} value={notes} onChange={(event) => setNotes(event.target.value)}
         error={touched && other && !notes.trim() ? t("Catatan wajib diisi.") : undefined}
-        helper={`${other ? `${t("Tulis langkahnya (coaching, rotasi, atau eskalasi ke atasan), siapa, dan kapan.")} ` : ""}${notes.length}/${NOTES_MAX}`} />
+        helper={other ? t("Tulis langkahnya (coaching, rotasi, atau eskalasi ke atasan), siapa, dan kapan.") : undefined} />
     </form>
   </FormModal>;
 }

@@ -2,7 +2,7 @@ import type { CompetencyAssessment, CompetencyFinding } from "../competency/type
 import type { DevelopmentNeedVersion, DevelopmentPriority, DevelopmentReassessment, DevelopmentSourceType, DevelopmentStatus } from "../development/types";
 import type { TrainingFollowUp, TrainingStatus, TrainingVersion } from "../training/types";
 import { ApiError } from "./errors";
-import { plainText, type Translate } from "./text";
+import { msg, plainText, type Translate } from "./text";
 
 /**
  * Integrity rules shared by the fixture source (browser preview) and the API handlers, so both
@@ -33,10 +33,28 @@ export function assertPicFilled(pic: string | undefined) {
   if (pic !== undefined && !pic.trim()) throw new ApiError("VALIDATION_FAILED", "PIC wajib diisi.");
 }
 
+/**
+ * Team review (30 Nov 2026): the employee a requirement is for does not follow it up as its own PIC. The PIC is stored
+ * by name. `kept`, the PIC saved before, stays allowed so an older requirement can still be edited.
+ */
+export function assertPicNotEmployee(pic: string | undefined, employeeName: string | undefined, kept = "") {
+  const name = pic?.trim().toLowerCase();
+  if (name && name !== kept.trim().toLowerCase() && name === employeeName?.trim().toLowerCase())
+    throw new ApiError("VALIDATION_FAILED", "PIC tidak boleh pegawai pemilik requirement ini; pilih orang lain yang menindaklanjutinya.");
+}
+
 /** A daily entry is for today or an earlier day of the running WIB period; the database enforces the same. */
 export function assertDailyDate(date: string, now = new Date()) {
   if (date > localToday(now)) throw new ApiError("VALIDATION_FAILED", "Tanggal Daily KPI tidak boleh lebih dari hari ini.");
   if (date.slice(0, 7) !== localMonth(now)) throw new ApiError("VALIDATION_FAILED", `Daily KPI hanya bisa diisi untuk hari di periode berjalan (${localMonth(now)}).`);
+}
+
+/**
+ * A day's Daily KPI is saved once and never changed (decision 29 Nov 2026, replacing the correction flow of 17 Nov): no
+ * correction row, not through the form, the API or the database (trigger in 20261129120000).
+ */
+export function assertDailyNotFilled(date: string, filled: boolean) {
+  if (filled) throw new ApiError("CONFLICT", `Daily KPI ${date} sudah diisi. Skor yang sudah disimpan tidak bisa diubah.`);
 }
 
 type PeriodRecord = { readonly id: string; readonly employeeId: string; readonly period: string; readonly createdAt: string };
@@ -267,6 +285,12 @@ export function assertGapAssessed(competency: readonly { employeeId: string; pos
     throw new ApiError("VALIDATION_FAILED", "Simpan penilaian kompetensi untuk posisi aktif sebelum membuat development requirement dari gap-nya.");
 }
 
+/** Christa, 4 Dec 2026: a position change assessed now takes effect today or later, never on a day that has passed. */
+export const EFFECTIVE_DATE_PAST = "Tanggal berlaku tidak boleh sebelum hari ini.";
+export function assertEffectiveDate(date: string, now = new Date()) {
+  if (date < localToday(now)) throw new ApiError("VALIDATION_FAILED", EFFECTIVE_DATE_PAST);
+}
+
 /**
  * A completed training already happened, so its date cannot be later than today. A planned one has not started, so it
  * cannot be before today (lecturer, 24 Nov 2026); In Progress may have started earlier.
@@ -274,6 +298,17 @@ export function assertGapAssessed(competency: readonly { employeeId: string; pos
 export function assertTrainingDate(status: TrainingStatus, date: string, now = new Date()) {
   if (status === "Completed") assertNotFutureDate(date, "Tanggal training yang sudah selesai");
   if (status === "Planned" && date < localToday(now)) throw new ApiError("VALIDATION_FAILED", "Tanggal training Planned tidak boleh sebelum hari ini.");
+}
+
+export const TRAINING_NOT_HELD = msg("Training ini belum berlangsung. Status Completed dan hasilnya baru bisa dicatat mulai tanggal training.");
+
+/**
+ * A training gets its result after it took place, so it becomes Completed on or after its date (team review, 30 Nov
+ * 2026: a training of 6 Dec was saved Not Passed on 30 Nov and its retraining was planned before it). A retraining is
+ * planned from today on, so it can then no longer fall before the training it repeats.
+ */
+export function assertTrainingHeld(from: TrainingStatus, to: TrainingStatus, date: string, now = new Date()) {
+  if (to === "Completed" && from !== "Completed" && date > localToday(now)) throw new ApiError("VALIDATION_FAILED", TRAINING_NOT_HELD);
 }
 
 /** The same training (name and date) twice on one requirement is a double entry (lecturer, 24 Nov 2026); a cancelled one no longer counts. */
@@ -465,6 +500,7 @@ export function planTrainingCompletion(input: TrainingCompletion, context: {
   if (latest.status === "Completed" && (TRAINING_RESULTS as readonly string[]).includes(latest.result) && !pendingDecision(context.history, context.need, context.needHistory))
     throw new ApiError("VALIDATION_FAILED", "Keputusan untuk hasil training ini sudah dicatat. Lihat riwayat training.");
   assertTrainingChange(latest.status, "Completed", input.notes);
+  assertTrainingHeld(latest.status, "Completed", latest.date, new Date(context.at));
   const saved = latest.status === "Completed" && latest.result === input.result;
   if (!passed) {
     const completed = saved ? context.history : [{ ...latest, revision: latest.revision + 1, status: "Completed" as const, result: "Not Passed", followUp: null }, ...context.history];

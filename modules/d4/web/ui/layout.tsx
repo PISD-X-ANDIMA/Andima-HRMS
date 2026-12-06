@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Inbox, Lock, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useD4 } from "../data/D4DataProvider";
 import { useLanguage } from "../i18n/LanguageProvider";
-import { Avatar, Button, cx, StatusBadge } from "./primitives";
+import { Avatar, Button, ClampedText, cx, StatusBadge } from "./primitives";
 import { pageTitleClass } from "@/components/ui/styles";
 
 /* ---------- Page header ---------- */
@@ -46,6 +47,42 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
   </nav>;
 }
 
+// Pages opened in this tab since the app loaded, oldest first. A full reload starts it again.
+const visited: string[] = [];
+
+/**
+ * Called by the app shell on every page change. Coming back to the page before the current one (this Back control or
+ * the browser's) removes the last step; any other page is a new step. Paths only: filters and the dashboard dialog
+ * change the query with replaceState, which adds no browser history entry.
+ */
+export function useVisitedPages() {
+  const pathname = usePathname();
+  useEffect(() => {
+    if (visited.at(-2) === pathname) visited.pop();
+    else if (visited.at(-1) !== pathname) visited.push(pathname);
+  }, [pathname]);
+}
+
+/**
+ * One Back control for every page, the detail headers and the not-found state alike (Show and Tell 27 Nov, item 7).
+ * Plain arrow without a border, like the class template; the 40 px box keeps it easy to tap on a phone. The detail
+ * header shows only the arrow (the breadcrumb beside it already names the place), the not-found state keeps its label.
+ * It returns to the page the user came from, with its filters and open dashboard dialog (team feedback, 30 Nov 2026:
+ * History went to the detail page first, and View Detail from a dashboard dialog went to a list). `href` is the way out
+ * when there is no such page: a link opened in a new tab, a reload, Cmd-click.
+ */
+function BackLink({ href, label, iconOnly = false }: { href: string; label: string; iconOnly?: boolean }) {
+  const router = useRouter();
+  return <Link href={href} data-testid="btn-back" aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined}
+    onClick={(event) => {
+      if (visited.length < 2 || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      router.back();
+    }}
+    className={cx("inline-flex h-10 items-center gap-1.5 rounded-lg text-sm font-semibold text-ink hover:bg-muted hover:text-primary-600 focus-visible:outline-2 focus-visible:outline-primary-500", iconOnly ? "w-10 justify-center" : "px-2")}>
+    <ArrowLeft aria-hidden="true" className="size-5" />{!iconOnly && label}</Link>;
+}
+
 export function DetailHeader({ crumbs, backHref, name, meta, status, actions }: {
   crumbs: Crumb[];
   /** Left out on a page that is itself a menu destination, where there is nothing to go back to. */
@@ -62,7 +99,7 @@ export function DetailHeader({ crumbs, backHref, name, meta, status, actions }: 
   }
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3">
-      {backHref && <Link href={backHref} data-testid="btn-back" className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 text-sm font-semibold text-ink hover:border-primary-500"><ArrowLeft aria-hidden="true" className="size-4" />{t("Back")}</Link>}
+      {backHref && <BackLink href={backHref} label={t("Back")} iconOnly />}
       <Breadcrumb items={crumbs} />
     </div>
     <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
@@ -70,7 +107,7 @@ export function DetailHeader({ crumbs, backHref, name, meta, status, actions }: 
       <div className="flex flex-wrap items-center gap-5 px-6 py-5">
         <Avatar name={name} size="lg" />
         <div className="min-w-[220px] flex-1">
-          <div className="flex flex-wrap items-center gap-3"><h1 data-testid="detail-name" className="font-display font-semibold text-2xl text-ink">{name}</h1>{status && <StatusBadge status={status} />}</div>
+          <div className="flex flex-wrap items-center gap-3"><h1 data-testid="detail-name" className="font-display text-2xl font-bold tracking-tight text-ink">{name}</h1>{status && <StatusBadge status={status} />}</div>
           <p className="mt-1 text-sm text-ink-2">{meta.filter(Boolean).join(" · ")}</p>
         </div>
         {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
@@ -95,7 +132,7 @@ export function Timeline({ entries, empty }: { entries: TimelineEntry[]; empty: 
           {entry.status && <StatusBadge status={entry.status} />}
         </div>
         <p className="mt-1.5 font-semibold text-ink">{entry.href ? <Link href={entry.href} className="hover:text-primary-600 hover:underline">{entry.title}</Link> : entry.title}</p>
-        {entry.body && <div className="mt-1.5 break-words text-sm text-ink-2">{entry.body}</div>}
+        {entry.body && <ClampedText lines={3} className="mt-1.5 text-sm text-ink-2">{entry.body}</ClampedText>}
         <p className="mt-2 text-xs text-ink-3">{t("Recorded by {actor}", { actor: entry.actor })}</p>
       </div>
     </li>)}
@@ -131,7 +168,7 @@ export function LoadingView() {
 export function NotFound({ what, backHref, backLabel }: { what: string; backHref: string; backLabel: string }) {
   const { t } = useLanguage();
   if (useIsEmployee() && employeeHref(backHref) === "/dashboard") { backHref = "/dashboard"; backLabel = t("Back to My Performance"); }
-  return <StateView kind="not-found" title={t("{what} not found", { what })} text={t("Data mungkin sudah tidak ada, atau akun ini tidak memiliki akses ke data tersebut.")} action={<Link href={backHref} className="text-sm font-semibold text-primary-600 hover:underline">{backLabel}</Link>} />;
+  return <StateView kind="not-found" title={t("{what} not found", { what })} text={t("Data mungkin sudah tidak ada, atau akun ini tidak memiliki akses ke data tersebut.")} action={<BackLink href={backHref} label={backLabel} />} />;
 }
 
 /** The app-wide 404 (app/not-found.tsx), in the chosen language like the D4 screens. */

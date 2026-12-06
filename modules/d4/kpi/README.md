@@ -6,7 +6,7 @@ Sumber kebutuhan: Docmost `FR-D4-002` (`LkehEZA51e`), `TR-D4-001` (`dPjb2IrYir`)
 |---|---|
 | Katalog V5.1 (10 role × 5 KPI) dan pemetaan position → role | `catalog.ts` |
 | Halaman list, detail, history, katalog | `modules/d4/web/features/kpi/KpiPages.tsx` |
-| Modal scorecard (880 px) | `modules/d4/web/features/kpi/KpiFormModal.tsx` |
+| Finalisasi dan revisi scorecard dari Daily KPI | `modules/d4/web/features/kpi/FinalizeDailyModal.tsx`; tampilan baris scorecard di `KpiFormModal.tsx` |
 | API | `modules/d4/server/kpi-assessments/index.ts`, `modules/d4/server/kpi-catalog/index.ts` |
 | Migrasi V5.1 (belum diterapkan ke DB bersama) | `supabase/migrations/20260929150000_d4_kpi_catalog_v51.sql` |
 

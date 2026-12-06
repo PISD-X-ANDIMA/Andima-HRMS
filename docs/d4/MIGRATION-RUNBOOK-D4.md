@@ -34,7 +34,7 @@ Tabel "Kondisi live" di bawah adalah kondisi sebelum penerapan.
 | `20261108130000_d4_kpi_daily_entries` | **Belum** (baru) | Tabel Daily KPI. |
 | `20261109120000_d4_director_kpi_role` | **Belum** (baru) | DIR-FAT dan DIR-GEN dipetakan ke peran KPI 2 "Director" (V5.1 dan V6). Cek live 9 Nov: keduanya belum punya peran KPI. |
 
-**Jangan pakai `supabase db push`.** Dua migrasi yang tidak tercatat akan dicoba diterapkan ulang dan gagal (katalog dan kolom sudah ada). Terapkan file satu per satu, sesuai urutan di bawah, lewat SQL editor atau `apply_migration` dengan nama file yang sama.
+**Jangan pakai `supabase db push`.** Dua migrasi yang tidak tercatat akan dicoba diterapkan ulang dan gagal (katalog dan kolom sudah ada). Pembaruan 30 Nov 2026: kedua migrasi itu kini sudah tercatat, tetapi `db push` tetap tidak aman karena beberapa file tercatat dengan timestamp berbeda dari nama filenya; lihat README bagian Database dan migrasi. Terapkan file satu per satu, sesuai urutan di bawah, lewat SQL editor atau `apply_migration` dengan nama file yang sama.
 
 ## Prasyarat
 
@@ -67,7 +67,7 @@ Langkah 6 bergantung pada langkah 1, karena trigger skor harus mengenal skala 1â
   - mengisi untuk tanggal besok ditolak;
   - mengisi untuk tanggal bulan lalu ditolak;
   - mengirim POST dengan `employeeId` orang lain tetap tersimpan atas nama diri sendiri.
-- **HR:** buka Add Performance Review untuk pegawai yang sudah mengisi Daily KPI. Actual harus terisi otomatis, dan Gap tampil.
+- **HR:** buka Finalisasi dari Daily KPI untuk pegawai yang sudah mengisi Daily KPI (form Add Performance Review dihapus 4 Des 2026). Skor harus terisi dari Daily KPI, dan Gap tampil.
 - **Director (DIR-GEN/DIR-FAT):** semua halaman bisa dibaca, label peran "Management", dan tidak ada tombol simpan untuk data orang lain. POST ke endpoint apa pun ditolak dengan 403, kecuali `POST /api/d4/kpi-daily` untuk Daily KPI miliknya sendiri (bila posisinya punya KPI).
 
 Perilaku RLS langkah 5 dan 6 sudah diuji di Postgres 16 lokal dengan stub auth, B2, dan D3 (8 Nov 2026).

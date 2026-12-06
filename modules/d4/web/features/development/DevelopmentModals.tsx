@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import type { DevelopmentNeedVersion, DevelopmentPriority, DevelopmentSourceType } from "../../../development/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
@@ -36,8 +37,6 @@ export function sourceOptions(snapshot: ReturnType<typeof useSnapshot>, employee
 
 // B12 (interview D4, 14 Oct 2026): internal/external training, certification, coaching. Free text stays allowed.
 const DEVELOPMENT_METHODS = ["Internal training", "External training", "Certification", "Coaching"];
-// TextAreaField's default limit, the server limit of notes.
-const NOTES_MAX = 2000;
 const OBJECTIVE_HINT = msg("Tulis kompetensi yang kurang, level targetnya, dan cara menutup gap.");
 const OBJECTIVE_EXAMPLE = msg("Contoh: Naikkan Perencanaan Strategi & Anggaran dari level 3 ke 4 melalui External training");
 
@@ -47,10 +46,10 @@ function MethodField({ value, onChange, helper }: { value: string; onChange: (va
 }
 
 /** Q13: the PIC (penanggung jawab) is picked from the employee list and stored by name. B13: it is required. */
-function PicField({ value, onChange, current, error }: { value: string; onChange: (value: string) => void; current?: string; error?: string }) {
+function PicField({ value, onChange, current, employeeId, error }: { value: string; onChange: (value: string) => void; current?: string; employeeId: string; error?: string }) {
   const snapshot = useSnapshot();
   const { t } = useLanguage();
-  return <SearchSelectField label="PIC" testId="pic" required value={value} onChange={onChange} placeholder={t("Select PIC")} options={picOptions(snapshot, current, t)} error={error}
+  return <SearchSelectField label="PIC" testId="pic" required value={value} onChange={onChange} placeholder={t("Select PIC")} options={picOptions(snapshot, current, t, employeeId)} error={error}
     helper={t("Penanggung jawab yang menindaklanjuti requirement ini, dipilih dari daftar pegawai.")} />;
 }
 
@@ -116,7 +115,7 @@ export function DevelopmentFormModal({ employeeId, sourceType, sourceRef, onClos
       <FormError message={error} />
       <div className="grid gap-4 sm:grid-cols-2">
         {employeeId ? <ReadOnlyField label={t("Employee")} testId="employee" value={`${selectedEmployee?.fullName ?? "—"} · ${selectedEmployee?.employeeId ?? ""}`} className="sm:col-span-2" />
-          : <SearchSelectField label={t("Employee")} testId="employee" required value={employee} onChange={(value) => { setEmployee(value); pickReference(""); setError(""); }} error={touched && !employee ? t("Employee wajib diisi.") : undefined} className="sm:col-span-2" placeholder={t("Select employee")}
+          : <SearchSelectField label={t("Employee")} testId="employee" required value={employee} onChange={(value) => { setEmployee(value); pickReference(""); setError(""); if (pic === employeeById(snapshot, value)?.fullName) setPic(""); }} error={touched && !employee ? t("Employee wajib diisi.") : undefined} className="sm:col-span-2" placeholder={t("Select employee")}
             options={assessableEmployees(snapshot).map((item) => ({ value: item.id, label: `${item.fullName} · ${item.employeeId}` }))} />}
         <ReadOnlyField label={t("Position")} testId="position" value={positionOf(snapshot, selectedEmployee)?.title ?? "—"} />
         {sourceType ? <ReadOnlyField label={t("Source type")} testId="source-type" value={t(sourceTypeLabel[type])} /> : <SelectField label={t("Source type")} testId="source-type" required value={type} onChange={(event) => { setType(event.target.value as DevelopmentSourceType); pickReference(""); }}>
@@ -129,17 +128,17 @@ export function DevelopmentFormModal({ employeeId, sourceType, sourceRef, onClos
         </SelectField>
         {employee && options.length > 0 && options.every((item) => item.covered) && <div className="sm:col-span-2"><Notice tone="warning">{t("Setiap gap kompetensi pegawai ini sudah memiliki development requirement yang belum selesai. Perbarui yang sudah ada di Development Requirement.")}</Notice></div>}
         {employee && !options.length && <div className="sm:col-span-2"><Notice tone="warning">{type === "competency_gap" && selectedEmployee && !latestCurrentPositionAssessment(snapshot, selectedEmployee)
-          ? t("Simpan dulu penilaian kompetensi untuk posisi aktif pegawai ini (Competency Gap → Save Assessment); development requirement dibuat dari gap yang sudah tersimpan.")
+          ? <>{t("Simpan dulu penilaian kompetensi untuk posisi aktif pegawai ini; development requirement dibuat dari gap yang sudah tersimpan.")} <Link href={`/competency/${employee}`} data-testid="link-assess-competency" className="font-semibold text-primary-600 underline">{t("Buka penilaian kompetensi pegawai ini")}</Link></>
           : t("Pegawai ini belum memiliki sumber bertipe {type}. Development tidak dibuat hanya karena waktu sudah berlalu.", { type: t(sourceTypeLabel[type]) })}</Notice></div>}
         <TextField label={t("Development objective")} testId="development-objective" required maxLength={500} value={objective} onChange={(event) => setObjective(event.target.value)} placeholder={t(OBJECTIVE_EXAMPLE)}
           error={touched && !objective.trim() ? t("Development objective wajib diisi.") : undefined} className="sm:col-span-2"
-          helper={`${suggested && objective === suggestion ? `${method.trim() ? t("Diisi dari gap kompetensi dan Method; boleh diubah.") : t("Diisi dari gap kompetensi; boleh diubah.")} ${t(OBJECTIVE_HINT)}` : `${t(OBJECTIVE_HINT)} ${t(OBJECTIVE_EXAMPLE)}.`} ${objective.length}/500`} />
+          helper={`${suggested && objective === suggestion ? `${method.trim() ? t("Diisi dari gap kompetensi dan Method; boleh diubah.") : t("Diisi dari gap kompetensi; boleh diubah.")} ${t(OBJECTIVE_HINT)}` : `${t(OBJECTIVE_HINT)} ${t(OBJECTIVE_EXAMPLE)}.`}`} />
         <PrioritySelect value={priority} onChange={setPriority} />
         <ReadOnlyField label={t("Created date")} testId="created-date" value={formatDate(today(), language)} />
         <MethodField value={method} onChange={chooseMethod} helper={t("Opsional, tetapi bila sudah diketahui akan ikut masuk ke objective sebagai cara menutup gap.")} />
-        <PicField value={pic} onChange={setPic} error={touched && !pic.trim() ? t("PIC wajib diisi.") : undefined} />
+        <PicField value={pic} onChange={setPic} employeeId={employee} error={touched && !pic.trim() ? t("PIC wajib diisi.") : undefined} />
       </div>
-      <TextAreaField label={t("Notes")} testId="notes" value={notes} onChange={(event) => setNotes(event.target.value)} helper={`${t("HR yang menentukan metode training akhir; gap tidak menentukannya secara otomatis.")} ${notes.length}/${NOTES_MAX}`} />
+      <TextAreaField label={t("Notes")} testId="notes" value={notes} onChange={(event) => setNotes(event.target.value)} helper={t("HR yang menentukan metode training akhir; gap tidak menentukannya secara otomatis.")} />
     </form>
   </FormModal>;
 }
@@ -205,10 +204,10 @@ export function DevelopmentEditModal({ needId, onClose, onSaved }: { needId: str
         <PrioritySelect value={priority} onChange={setPriority} />
         <ReadOnlyField label={t("Status")} testId="status" value={t(statusLabel(current.status))} />
         <MethodField value={method} onChange={setMethod} />
-        <PicField value={pic} onChange={setPic} current={current.pic} />
+        <PicField value={pic} onChange={setPic} current={current.pic} employeeId={current.employeeId} />
       </div>
       <TextAreaField label={t("Reason for change")} testId="alasan-perubahan" value={notes} onChange={(event) => setNotes(event.target.value)}
-        helper={`${unchanged ? t("Belum ada perubahan. Ubah Priority, Method, atau PIC untuk menyimpan.") : t("Opsional. Contoh: kebijakan pajak berubah, sertifikasi pajak dinaikkan ke High.")} ${notes.length}/${NOTES_MAX}`} />
+        helper={unchanged ? t("Belum ada perubahan. Ubah Priority, Method, atau PIC untuk menyimpan.") : t("Opsional. Contoh: kebijakan pajak berubah, sertifikasi pajak dinaikkan ke High.")} />
       <Notice>{t("Perubahan disimpan sebagai revisi baru; nilai sebelumnya tetap ada di riwayat.")}</Notice>
     </form>
   </FormModal>;
