@@ -98,7 +98,7 @@ function PeopleDashboard() {
   const profileHref = (row: Row) => `/dashboard/employee/${row.employee.id}${row.period ? `?period=${row.period}` : ""}`;
 
   return <>
-    <PageHeader title="People Dashboard" subtitle={t("KPI, performance, gap kompetensi, development, dan training per pegawai untuk periode yang sama.")} />
+    <PageHeader title={t("People Dashboard")} subtitle={t("KPI, performance, gap kompetensi, development, dan training per pegawai untuk periode yang sama.")} />
     {/* The dashboard always shows one period, so there is no "All" choice (decision 13 Nov 2026); it starts on the latest one that has started. */}
     <FilterBar canReset={Boolean(search || position || department || period || band || competency || training || sort || view || dayParam)} onReset={reset}
       search={<SearchInput value={search} onChange={set("q")} placeholder={t("Search name or position")} />}
@@ -395,7 +395,7 @@ export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = fals
   const target = (definitionVersion?: string | null) => scaleMaxOf(definitionVersion) === 100 ? `${t("Target")} ${KPI_TARGET} · ` : "";
 
   return <>
-    <DetailHeader crumbs={self ? [{ label: "HRMS" }, { label: t("My Performance") }] : [{ label: "HRMS" }, { label: "People Dashboard", href: "/dashboard" }, { label: t("Employee") }]} backHref={self ? undefined : "/dashboard"}
+    <DetailHeader crumbs={self ? [{ label: "HRMS" }, { label: t("My Performance") }] : [{ label: "HRMS" }, { label: t("People Dashboard"), href: "/dashboard" }, { label: t("Employee") }]} backHref={self ? undefined : "/dashboard"}
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)} />
     <FilterBar>
       <PeriodFilter testId="latest-period" emptyOption={false} value={shown ?? ""} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />
@@ -405,7 +405,7 @@ export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = fals
     <div className="grid gap-6 xl:grid-cols-2">
       {/* Full width on xl: KPI rows with six columns do not fit half a 1440 px layout. */}
       {/* An employee's compiled score comes from their own Daily KPI; the performance history has no entry for it yet (K10). */}
-      <Card title="Performance Review" className="xl:col-span-2" actions={<SourceLink href={scorecard ? `/performance/scorecard/${scorecard.id}` : compiled && self ? "/daily-kpi" : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />} padded={false}>
+      <Card title={t("Performance Review")} className="xl:col-span-2" actions={<SourceLink href={scorecard ? `/performance/scorecard/${scorecard.id}` : compiled && self ? "/daily-kpi" : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />} padded={false}>
         {scorecard ? <div className="overflow-x-auto"><table data-testid="dashboard-kpi-table" className="w-full min-w-[480px] text-left text-sm">
           <thead className="bg-app text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3"><tr><th className="py-2.5 pl-5 pr-2.5">Core KPI</th><th className="px-2.5 py-2.5">{t("Weight")}</th><th className="px-2.5 py-2.5">{t("Target")}</th><th className="px-2.5 py-2.5">{t("Actual")}</th><th className="px-2.5 py-2.5 text-right">{t("Weighted")}</th><th className="py-2.5 pl-2.5 pr-5">{t("Realisation")}</th></tr></thead>
           <tbody>{scorecard.lines.map((line) => <tr key={line.indicator_order} data-testid={`kpi-line-${line.indicator_order}`} className="border-t border-line"><td className="py-2.5 pl-5 pr-2.5 font-semibold">{line.kpi_name}</td><td className="px-2.5 py-2.5 tabular-nums">{line.weight_percent}%</td><td className="px-2.5 py-2.5">{targetLabel(line.target, scorecard.definitionVersion)}</td><td className="px-2.5 py-2.5 tabular-nums">{line.raw_score ?? "—"}</td><td className="px-2.5 py-2.5 text-right tabular-nums">{scoreText(weighted(line, scaleMaxOf(scorecard.definitionVersion)))}</td><td data-testid={`dashboard-kpi-comment-${line.indicator_order}`} className="min-w-[160px] py-2.5 pl-2.5 pr-5 text-ink-2"><ClampedText lines={2}><LineComment line={line} /></ClampedText></td></tr>)}</tbody>
@@ -427,7 +427,7 @@ export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = fals
           : evaluation ? <><p className="text-sm text-ink-2">{formatPeriod(evaluation.period, language)} · {formatDate(evaluation.evaluationDate, language)} · Evaluator {evaluation.evaluator || "—"}</p><ClampedText className="mt-3 text-sm text-ink">{evaluation.generalNotes || "—"}</ClampedText></>
           : <p className="text-sm text-ink-3">{t("Belum ada notes untuk periode ini.")}</p>}
       </Card>
-      <Card title="Competency Gap" testId="competency-gap" actions={<SourceLink href={`/competency/${employee.id}`} />}>
+      <Card title={t("Competency Gap")} testId="competency-gap" actions={<SourceLink href={`/competency/${employee.id}`} />}>
         {/* Same status as the dashboard table and Competency Gap list; the findings below are a live comparison with D3 skills. */}
         <p data-testid="profile-competency-status" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-ink-2">{t("Status")} <StatusBadge status={competencyStatus} /></p>
         {competencyStatus === "Not Evaluated" && gap?.findings.length ? <p className="mb-3 text-xs leading-5 text-ink-3">{t("Belum ada penilaian tersimpan untuk posisi ini. Daftar di bawah membandingkan data skill saat ini dengan persyaratan posisi.")}</p> : null}

@@ -33,7 +33,7 @@ export const performance = {
   "Related records": { id: "Data terkait" },
   "{count} saved review": { id: "{count} penilaian tersimpan" },
   "{count} saved reviews": { id: "{count} penilaian tersimpan", enOne: "{count} saved review" },
-  "Performance Review history": { id: "Riwayat Performance Review" },
+  "Performance Review history": { id: "Riwayat Penilaian Kinerja" },
   "Pegawai ini belum memiliki Performance Review.": { en: "This employee has no Performance Review yet." },
   "Catalog {version} · Evaluator {name}": { id: "Katalog {version} · Penilai {name}" },
   "Legacy Evaluation history (before the merge)": { id: "Riwayat evaluasi lama (sebelum digabung)" },

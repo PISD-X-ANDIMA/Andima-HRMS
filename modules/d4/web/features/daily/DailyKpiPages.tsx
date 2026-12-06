@@ -33,7 +33,7 @@ export function DailyKpiPage() {
   const { t } = useLanguage();
   const team = snapshot.role !== "EMPLOYEE";
   return <>
-    <PageHeader title="Daily KPI" subtitle={team
+    <PageHeader title={t("Daily KPI")} subtitle={team
       ? t("Skor harian Core KPI per pegawai. Compiled score periode menjadi titik awal Performance Review.")
       : t("Isi skor Core KPI Anda untuk hari ini. Compiled score sebulan menjadi titik awal Performance Review dari HR.")} />
     {!snapshot.kpiDaily ? <Notice tone="warning">{t(NOT_READY)}</Notice> : <div className="space-y-6">
@@ -382,7 +382,7 @@ function TeamDailyKpi() {
       columns={[
         { key: "employee", header: t("Employee"), cell: (row) => <PersonCell name={row.employee.fullName} code={row.employee.employeeId} /> },
         { key: "position", header: t("Position / Department"), wrap: true, secondary: true, cell: (row) => <><span className="block">{row.position}</span><span className="block text-xs text-ink-3">{departmentOf(snapshot, row.employee)?.name ?? "—"}</span></> },
-        { key: "days", header: t("Days filled (/{days})", { days: workingDays }), className: "tabular-nums", optional: true, cell: daysFilled },
+        { key: "days", header: t("Days filled (of {count} working days)", { count: workingDays }), className: "tabular-nums", optional: true, cell: daysFilled },
         // R1: who has not filled today is visible at laptop widths; a closed period shows its last entry instead.
         running
           ? { key: "today", header: t("Today"), cell: (row) => <>{row.last === today() ? <span data-testid="today-filled" className="text-ink-2">{t("Filled")}</span>
@@ -418,7 +418,7 @@ export function DailyKpiEmployeePage({ employeeId }: { employeeId: string }) {
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/daily-kpi" backLabel={t("Back to Daily KPI")} />;
   const entries = dailyEntriesOf(snapshot.kpiDaily ?? [], employeeId, period).reverse();
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Daily KPI", href: "/daily-kpi" }, { label: t("Entries") }]} backHref="/daily-kpi"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Daily KPI"), href: "/daily-kpi" }, { label: t("Entries") }]} backHref="/daily-kpi"
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(period, language) })]}
       actions={<ButtonLink href={`/daily-kpi/${employeeId}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>} />
     {!snapshot.kpiDaily ? <Notice tone="warning">{t(NOT_READY)}</Notice> : <Card title={t("Daily entries")} testId="daily-entries"
@@ -439,7 +439,7 @@ export function DailyKpiHistoryPage({ employeeId }: { employeeId: string }) {
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/daily-kpi" backLabel={t("Back to Daily KPI")} />;
   const items = dailyHistoryOf(snapshot.kpiDaily ?? [], employeeId, period);
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Daily KPI", href: "/daily-kpi" }, { label: t("History") }]} backHref={`/daily-kpi/${employeeId}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Daily KPI"), href: "/daily-kpi" }, { label: t("History") }]} backHref={`/daily-kpi/${employeeId}`}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(period, language) })]} />
     {!snapshot.kpiDaily ? <Notice tone="warning">{t(NOT_READY)}</Notice> : <Card title={t("Daily KPI history")} testId="daily-history"
       actions={<div className="w-48"><PeriodFilter testId="daily-period" value={period} onChange={(value) => setPeriod(value || periods[0])} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} /></div>}>

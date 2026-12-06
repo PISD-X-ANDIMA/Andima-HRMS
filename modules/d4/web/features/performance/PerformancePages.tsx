@@ -87,7 +87,7 @@ export function PerformanceListPage() {
   const org = orgFilters(snapshot, t, department, position, set("department"), set("position"));
 
   return <>
-    <PageHeader title="Performance Review" subtitle={t("Core KPI dan Notes per pegawai dan periode, dalam satu penilaian.")}
+    <PageHeader title={t("Performance Review")} subtitle={t("Core KPI dan Notes per pegawai dan periode, dalam satu penilaian.")}
       // No Add button: a review is only HR finalizing Daily KPI, from the row's Actions (Mas Bram, 1 Dec 2026).
       actions={snapshot.role === "HR" && <Button variant="secondary" icon={<CalendarClock className="size-4" />} onClick={() => setReopening(true)} data-testid="btn-reopen-period">{t("Reopen Period")}</Button>} />
     <CatalogNotice />
@@ -149,7 +149,7 @@ export function PerformanceDetailPage({ id }: { id: string }) {
   const needs = developmentNeeds(snapshot).filter((item) => item.sourceType === "performance_context" && item.sourceRef === evaluation.id);
 
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Performance Review", href: "/performance" }, { label: t("Legacy Evaluation") }]} backHref={`/performance/history/${employee.id}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Performance Review"), href: "/performance" }, { label: t("Legacy Evaluation") }]} backHref={`/performance/history/${employee.id}`}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(evaluation.period, language) })]}
       status={evaluationStatus(evaluation)}
       actions={<>
@@ -174,7 +174,7 @@ export function PerformanceDetailPage({ id }: { id: string }) {
         </Card>
         {needs.length > 0 && <Card title={t("Related records")} testId="related-records">
           <div className="flex flex-col items-start gap-2">
-            {needs.map((need) => <SourceChip key={need.needId} label="Development Requirement" reference={need.objective} href={`/development/${need.needId}`} />)}
+            {needs.map((need) => <SourceChip key={need.needId} label={t("Development Requirement")} reference={need.objective} href={`/development/${need.needId}`} />)}
           </div>
         </Card>}
       </div>
@@ -194,7 +194,7 @@ export function PerformanceHistoryPage({ employeeId }: { employeeId: string }) {
   const title = positionOf(snapshot, employee)?.title;
   const linkedNeeds = developmentNeeds(snapshot).filter((need) => need.employeeId === employee.id && need.sourceType === "performance_context");
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Performance Review", href: "/performance" }, { label: t("History") }]} backHref="/performance"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Performance Review"), href: "/performance" }, { label: t("History") }]} backHref="/performance"
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), scorecards.length === 1 ? t("{count} saved review", { count: scorecards.length }) : t("{count} saved reviews", { count: scorecards.length })]}
  />
     {title && catalogSet && !(catalog && roleForPosition(catalog, employee.positionId)) && <Notice tone="warning">{noKpiText(catalog?.version, t)}</Notice>}

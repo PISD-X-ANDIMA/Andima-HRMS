@@ -61,7 +61,7 @@ export const development = {
     en: "The requirement status follows Training Tracking: a created training makes it Planned, a running training In Progress. It becomes Completed only through a Passed training with Meets requirement, or through Close as Met when the level in the competency data is already met. A finished training does not close the gap by itself; the gap must still be reassessed.",
     id: "Status requirement mengikuti Training Tracking: training yang dibuat menjadi Direncanakan, training yang sedang dikerjakan menjadi Berjalan. Status Selesai hanya tercapai lewat training Lulus dengan Memenuhi requirement, atau lewat Tutup sebagai Terpenuhi saat level di data kompetensi sudah memenuhi. Training yang selesai tidak otomatis menutup gap; gap tetap harus dinilai ulang.",
   },
-  "Development Requirement history": { id: "Riwayat Development Requirement" },
+  "Development Requirement history": { id: "Riwayat Kebutuhan Pengembangan" },
   // Add, close and edit modals
   "{competency} · level {actual} of min. {required}": { id: "{competency} · level {actual} dari min. {required}" },
   "Tulis kompetensi yang kurang, level targetnya, dan cara menutup gap.": { en: "Name the competency that falls short, its target level and how to close the gap." },
