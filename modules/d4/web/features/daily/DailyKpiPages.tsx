@@ -146,81 +146,90 @@ function MyDailyKpi({ team }: { team: boolean }) {
   const finalization = scorecardsOf(snapshot, snapshot.actorEmployeeId).find((item) => item.period === period);
   const finalizedDays = new Set(finalization ? days.filter((entry) => entry.createdAt <= finalization.createdAt).map((entry) => entry.entryDate) : []);
   const missed = missedWorkingDays(period, today(), filledDays);
+  const calendar = missed.length > 0;
   const todayOpen = !savedFor(today());
   // Compact beside the calendar, where no field is an input; beside the Date input they keep its height.
   const roleFields = (compact: boolean) => <>
     <ReadOnlyField compact={compact} label={t("Position KPI")} testId="daily-role" value={indicators[0].role_name} />
     <ReadOnlyField compact={compact} label={t("Catalog")} testId="daily-catalog" value={catalogText(catalog, roleOrder, t)} />
   </>;
+  // One score form for both ways of picking the date: beside the month calendar, or under the Date field.
+  const scoreForm = <>
+    {existing && <div data-testid="daily-locked"><Notice>{t("Daily KPI {date} sudah tersimpan. Skor yang sudah disimpan tidak bisa diubah. Pilih tanggal lain yang belum diisi.", { date: formatDate(date, language) })}</Notice></div>}
+    {/* Its own container: beside the calendar the list is narrower than the screen, so a row lays out by the room it has. */}
+    <ol className="@container divide-y divide-line rounded-2xl border border-line">
+      {indicators.map((row, index) => {
+        const problem = touched && !existing ? problems[index] : "";
+        const comment = lines[index].comment;
+        const saved = existing?.lines[index];
+        const shown = existing ? saved?.raw_score ?? null : scores[index];
+        return <li key={row.indicator_order} data-testid={`daily-line-${row.indicator_order}`} className="grid grid-cols-[minmax(0,1fr)_72px] gap-3 p-4 @xl:grid-cols-[minmax(0,1fr)_96px_72px_minmax(0,220px)] @xl:items-center">
+          <div className="col-span-2 min-w-0 @xl:col-span-1">
+            <p className="text-sm font-semibold text-ink">{row.indicator_order}. {row.kpi_name}</p>
+            <p className="text-xs text-ink-3">{t("Weight {weight}% · Target {target}", { weight: row.weight_percent, target: targetOf(row) })}</p>
+          </div>
+          {/* A saved day shows its scores as text: there is no field to type in, so nothing can be changed by any means. */}
+          {existing
+            ? <p className="text-xs font-semibold text-ink-3">{t("Score")}<span data-testid={`daily-saved-score-${row.indicator_order}`} className="mt-1 block text-sm font-semibold tabular-nums text-ink">{saved?.raw_score ?? "—"}</span></p>
+            : <label className="block text-xs font-semibold text-ink-3">{t("Score")}
+              {/* Text, not type="number": the browser would read "1e2" as 100 and hide what was typed. */}
+              <input ref={(element) => { scoreInputs.current[index] = element; }} type="text" inputMode="numeric" autoComplete="off" data-testid={`input-daily-score-${row.indicator_order}`} aria-label={t("Score {kpi}", { kpi: row.kpi_name })}
+                aria-invalid={Boolean(problem)} aria-describedby={problem ? `daily-score-error-${row.indicator_order}` : undefined}
+                value={lines[index].score} onFocus={selectOnFocus} onChange={(event) => { const text = typedScore(event.target.value, max); if (text !== null) setLine(index, { score: text }); }} className={`mt-1 tabular-nums ${input}`} />
+            </label>}
+          <p className="text-xs font-semibold text-ink-3">Gap<span data-testid={`daily-gap-${row.indicator_order}`} className="mt-1 block text-sm tabular-nums text-ink-2">{shown !== null ? formatGap(shown, catalog.version, t) : "—"}</span></p>
+          {existing
+            ? <div className="col-span-2 text-xs font-semibold text-ink-3 @xl:col-span-1">{t("Comment")}<ClampedText lines={2} testId={`daily-saved-comment-${row.indicator_order}`} className="mt-1 text-sm font-normal text-ink-2">{saved?.comment || "—"}</ClampedText></div>
+            : <label className="col-span-2 block text-xs font-semibold text-ink-3 @xl:col-span-1">{t("Comment")}
+              <input data-testid={`input-daily-comment-${row.indicator_order}`} aria-label={`${t("Comment")} ${row.kpi_name}`} maxLength={COMMENT_MAX} placeholder={t("Catatan singkat (opsional)")} value={comment}
+                aria-describedby={`daily-comment-count-${row.indicator_order}`} onChange={(event) => setLine(index, { comment: event.target.value })} className={`mt-1 ${input}`} />
+              <CharCount id={`daily-comment-count-${row.indicator_order}`} testId={`daily-comment-count-${row.indicator_order}`} value={comment} max={COMMENT_MAX} className="mt-1 block text-right" />
+            </label>}
+          {problem && <p id={`daily-score-error-${row.indicator_order}`} data-testid={`daily-score-error-${row.indicator_order}`} className="col-span-2 text-xs text-danger @xl:col-span-4">KPI {row.indicator_order} {row.kpi_name}: {problem}</p>}
+        </li>;
+      })}
+    </ol>
+    {/* Next to Save, so the message is on screen where the button was pressed, also on a phone. */}
+    <FormError message={error} />
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <p data-testid="daily-total" className="text-sm text-ink-2">{t("Total")} <strong className="font-display text-lg font-semibold tabular-nums text-ink">{formatScore(shownTotal, max)}</strong>
+        {shownTotal !== null && max === 100 && <span className="ml-2 tabular-nums">{t("gap {gap} dari target {target}", { gap: formatGap(shownTotal, catalog.version, t), target: KPI_TARGET })}</span>}</p>
+      {!existing && <Button type="submit" disabled={busy} data-testid="btn-save-daily">{t("Save")}</Button>}
+    </div>
+  </>;
   return <>
     <Card title={t("My KPI today")} testId="my-daily-kpi">
       <form onSubmit={submit} noValidate className="space-y-5">
         {/* A forgotten day can still be filled until the month ends: each one opens that date in this form.
             One notice covers today too (B5, interview D4 14 Oct 2026: everyone scores their KPI every day before going home). */}
-        {missed.length > 0
-          ? <div data-testid="daily-missed" className="space-y-4">
-            <div className="rounded-xl bg-warning-bg px-4 py-3 text-xs leading-5 text-warning">
-              <p data-testid={todayOpen ? "daily-reminder" : undefined} className="font-semibold">{todayOpen ? t("Daily KPI hari ini dan {count} hari kerja lain bulan ini belum diisi.", { count: missed.length }) : t("{count} hari kerja bulan ini belum diisi.", { count: missed.length })}</p>
-              <p>{t("Pilih tanggal yang belum diisi untuk mengisinya, sampai akhir {period}. Lewati hari libur.", { period: formatPeriod(period, language) })}</p>
-            </div>
-            {/* Kei, 24 Nov 2026: the calendar alone left the right side empty. On a wide screen the fields it fills sit beside it,
-                so the picked date shows up in Date right next to where it was clicked. */}
-            <div className="grid gap-4 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-start">
-              <MonthDays period={period} missed={missed} filled={filledDays} finalized={finalizedDays} todayOpen={todayOpen} selected={date} onPick={chooseDate} />
-              {/* The calendar is the date picker here, so Date is plain text: a second calendar behind a Date field showed the
-                  same month twice (team feedback, 30 Nov 2026). */}
-              <div className="grid gap-4 sm:grid-cols-3 md:grid-cols-1">
+        {calendar
+          ? <div data-testid="daily-missed" className="rounded-xl bg-warning-bg px-4 py-3 text-xs leading-5 text-warning">
+            <p data-testid={todayOpen ? "daily-reminder" : undefined} className="font-semibold">{todayOpen ? t("Daily KPI hari ini dan {count} hari kerja lain bulan ini belum diisi.", { count: missed.length }) : t("{count} hari kerja bulan ini belum diisi.", { count: missed.length })}</p>
+            <p>{t("Pilih tanggal yang belum diisi untuk mengisinya, sampai akhir {period}. Lewati hari libur.", { period: formatPeriod(period, language) })}</p>
+          </div>
+          : date === today() && todayOpen && <div data-testid="daily-reminder"><Notice tone="warning">{t("Daily KPI hari ini belum diisi. Isi sebelum pulang.")}</Notice></div>}
+        {/* Team review 6 Dec 2026: Date and Position KPI alone beside the calendar left most of the row empty and pushed the
+            scores below the fold. When the card leaves the scores their four-column room (@xl of the list) beside the
+            calendar, the whole form sits there; on a narrower card the fields sit beside it and the scores run below.
+            The card's width decides, not the screen's, because the sidebar takes 260 px from 1024 px up. The score form
+            keeps its place in the tree in both branches, so it is not remounted when the last missed day is saved. Only the
+            calendar branch is a container: containment can make it the containing block of the fixed Date popup. */}
+        <div className={cx(calendar && "@container")}>
+          <div className={cx("grid gap-5", calendar && "@xl:grid-cols-[18rem_minmax(0,1fr)] @xl:items-start")}>
+            {calendar && <div className="@[55.5rem]:row-span-2"><MonthDays period={period} missed={missed} filled={filledDays} finalized={finalizedDays} todayOpen={todayOpen} selected={date} onPick={chooseDate} /></div>}
+            {/* The calendar is the date picker there, so Date is plain text: a second calendar behind a Date field showed the
+                same month twice (team feedback, 30 Nov 2026). Natural widths, so the long catalog line is not broken mid-value. */}
+            {calendar
+              ? <div className="flex flex-wrap gap-x-10 gap-y-4">
                 <ReadOnlyField compact label={t("Date")} testId="daily-date" value={formatDate(date, language)} />
                 {roleFields(true)}
               </div>
-            </div>
+              : <div className="grid gap-4 sm:grid-cols-3">
+                <DateField label={t("Date")} testId="daily-date" required min={`${period}-01`} max={today()} filled={filledDays} value={date} onChange={(event) => chooseDate(event.target.value)} />
+                {roleFields(false)}
+              </div>}
+            <div className={cx("min-w-0 space-y-5", calendar && "@xl:col-span-2 @[55.5rem]:col-span-1 @[55.5rem]:col-start-2")}>{scoreForm}</div>
           </div>
-          : <>
-            {date === today() && todayOpen && <div data-testid="daily-reminder"><Notice tone="warning">{t("Daily KPI hari ini belum diisi. Isi sebelum pulang.")}</Notice></div>}
-            <div className="grid gap-4 sm:grid-cols-3">
-              <DateField label={t("Date")} testId="daily-date" required min={`${period}-01`} max={today()} filled={filledDays} value={date} onChange={(event) => chooseDate(event.target.value)} />
-              {roleFields(false)}
-            </div>
-          </>}
-        {existing && <div data-testid="daily-locked"><Notice>{t("Daily KPI {date} sudah tersimpan. Skor yang sudah disimpan tidak bisa diubah. Pilih tanggal lain yang belum diisi.", { date: formatDate(date, language) })}</Notice></div>}
-        <ol className="divide-y divide-line rounded-2xl border border-line">
-          {indicators.map((row, index) => {
-            const problem = touched && !existing ? problems[index] : "";
-            const comment = lines[index].comment;
-            const saved = existing?.lines[index];
-            const shown = existing ? saved?.raw_score ?? null : scores[index];
-            return <li key={row.indicator_order} data-testid={`daily-line-${row.indicator_order}`} className="grid grid-cols-[minmax(0,1fr)_72px] gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_96px_72px_minmax(0,220px)] sm:items-center">
-              <div className="col-span-2 min-w-0 sm:col-span-1">
-                <p className="text-sm font-semibold text-ink">{row.indicator_order}. {row.kpi_name}</p>
-                <p className="text-xs text-ink-3">{t("Weight {weight}% · Target {target}", { weight: row.weight_percent, target: targetOf(row) })}</p>
-              </div>
-              {/* A saved day shows its scores as text: there is no field to type in, so nothing can be changed by any means. */}
-              {existing
-                ? <p className="text-xs font-semibold text-ink-3">{t("Score")}<span data-testid={`daily-saved-score-${row.indicator_order}`} className="mt-1 block text-sm font-semibold tabular-nums text-ink">{saved?.raw_score ?? "—"}</span></p>
-                : <label className="block text-xs font-semibold text-ink-3">{t("Score")}
-                  {/* Text, not type="number": the browser would read "1e2" as 100 and hide what was typed. */}
-                  <input ref={(element) => { scoreInputs.current[index] = element; }} type="text" inputMode="numeric" autoComplete="off" data-testid={`input-daily-score-${row.indicator_order}`} aria-label={t("Score {kpi}", { kpi: row.kpi_name })}
-                    aria-invalid={Boolean(problem)} aria-describedby={problem ? `daily-score-error-${row.indicator_order}` : undefined}
-                    value={lines[index].score} onFocus={selectOnFocus} onChange={(event) => { const text = typedScore(event.target.value, max); if (text !== null) setLine(index, { score: text }); }} className={`mt-1 tabular-nums ${input}`} />
-                </label>}
-              <p className="text-xs font-semibold text-ink-3">Gap<span data-testid={`daily-gap-${row.indicator_order}`} className="mt-1 block text-sm tabular-nums text-ink-2">{shown !== null ? formatGap(shown, catalog.version, t) : "—"}</span></p>
-              {existing
-                ? <div className="col-span-2 text-xs font-semibold text-ink-3 sm:col-span-1">{t("Comment")}<ClampedText lines={2} testId={`daily-saved-comment-${row.indicator_order}`} className="mt-1 text-sm font-normal text-ink-2">{saved?.comment || "—"}</ClampedText></div>
-                : <label className="col-span-2 block text-xs font-semibold text-ink-3 sm:col-span-1">{t("Comment")}
-                  <input data-testid={`input-daily-comment-${row.indicator_order}`} aria-label={`${t("Comment")} ${row.kpi_name}`} maxLength={COMMENT_MAX} placeholder={t("Catatan singkat (opsional)")} value={comment}
-                    aria-describedby={`daily-comment-count-${row.indicator_order}`} onChange={(event) => setLine(index, { comment: event.target.value })} className={`mt-1 ${input}`} />
-                  <CharCount id={`daily-comment-count-${row.indicator_order}`} testId={`daily-comment-count-${row.indicator_order}`} value={comment} max={COMMENT_MAX} className="mt-1 block text-right" />
-                </label>}
-              {problem && <p id={`daily-score-error-${row.indicator_order}`} data-testid={`daily-score-error-${row.indicator_order}`} className="col-span-2 text-xs text-danger sm:col-span-4">KPI {row.indicator_order} {row.kpi_name}: {problem}</p>}
-            </li>;
-          })}
-        </ol>
-        {/* Next to Save, so the message is on screen where the button was pressed, also on a phone. */}
-        <FormError message={error} />
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p data-testid="daily-total" className="text-sm text-ink-2">{t("Total")} <strong className="font-display text-lg font-semibold tabular-nums text-ink">{formatScore(shownTotal, max)}</strong>
-            {shownTotal !== null && max === 100 && <span className="ml-2 tabular-nums">{t("gap {gap} dari target {target}", { gap: formatGap(shownTotal, catalog.version, t), target: KPI_TARGET })}</span>}</p>
-          {!existing && <Button type="submit" disabled={busy} data-testid="btn-save-daily">{t("Save")}</Button>}
         </div>
       </form>
     </Card>

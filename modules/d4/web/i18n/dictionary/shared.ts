@@ -53,6 +53,7 @@ export const shared = {
   "days": { id: "hari", enOne: "day" },
   "requirements": { id: "requirement", enOne: "requirement" },
   "trainings": { id: "training", enOne: "training" },
+  "rows": { id: "baris", enOne: "row" },
   "{count} dari {total} requirement dipilih": { en: "{count} of {total} requirements selected" },
   "{count} dari {total} training dipilih": { en: "{count} of {total} trainings selected" },
   "Tidak ikut disimpan: {reason}": { en: "Not saved: {reason}" },

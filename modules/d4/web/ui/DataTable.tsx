@@ -38,6 +38,8 @@ export type Selection<T> = {
   /** Accessible name of a row's checkbox, e.g. the employee and the training. */
   rowLabel: (row: T) => string;
   actions: ReactNode;
+  /** What a ticked row is called, when the table also lists rows that cannot be ticked; defaults to the table's noun. */
+  noun?: string;
 };
 
 const PAGE_SIZES = PAGE_SIZE_OPTIONS;
@@ -97,6 +99,8 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
   const { t } = useLanguage();
   const rows = pinJustSaved(sorted, rowKey, justSaved);
   const things = t(noun);
+  const chosenNoun = selection?.noun ?? noun;
+  const chosenThings = t(chosenNoun);
   const tableLabel = label ?? things.charAt(0).toUpperCase() + things.slice(1);
   const phone = useSyncExternalStore(onPhoneChange, isPhone, () => false);
   const cards = phone && rows.length > 0;
@@ -148,12 +152,12 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
 
   return <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
     {selection && chosen.length > 0 && <div data-testid="selection-bar" className={cx("flex flex-wrap items-center gap-3 border-b border-line bg-primary-50 py-3", cellX)}>
-      <span data-testid="selection-count" className="text-sm font-semibold text-ink">{t("{count} {noun} selected", { count: chosen.length, noun: t(noun, { count: chosen.length }) })}</span>
+      <span data-testid="selection-count" className="text-sm font-semibold text-ink">{t("{count} {noun} selected", { count: chosen.length, noun: t(chosenNoun, { count: chosen.length }) })}</span>
       {selection.actions}
       <button type="button" data-testid="btn-clear-selection" onClick={() => selection.onChange(new Set())}
         className="ml-auto rounded-lg px-2 py-1.5 text-xs font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-primary-500">{t("Clear selection")}</button>
     </div>}
-    {cards && <PhoneRows rows={visible} columns={columns} rowKey={rowKey} actions={actions} pinned={pinned} things={things} label={tableLabel}
+    {cards && <PhoneRows rows={visible} columns={columns} rowKey={rowKey} actions={actions} pinned={pinned} things={chosenThings} label={tableLabel}
       selection={selection && { ...selection, toggle, toggleAll, allChosen, some, none: !selectableKeys.length }} />}
     {/* Stays while the table is wider than the screen, so it does not jump away as the user scrolls. */}
     {!cards && wide && <p data-testid="table-scroll-hint" className={cx("flex items-center gap-1.5 border-b border-line py-2 text-xs text-ink-2", cellX)}><MoveHorizontal aria-hidden="true" className="size-4 shrink-0" />{t("Scroll sideways to see all columns")}</p>}
@@ -162,7 +166,7 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
         <thead className="bg-app">
           <tr>{columns.map((column, index) => <th key={column.key} scope="col" className={cx(cellX, "py-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3", index === 0 && cx(stickyFirst, "bg-app"), secondaryCell(column), column.className)}>
             {index === 0 && selection ? <span className="flex items-center gap-3">
-              <SelectBox testId="checkbox-select-all" label={t("Select all {noun}", { noun: things })} checked={allChosen} indeterminate={some} disabled={!selectableKeys.length} onChange={toggleAll} />{column.header}
+              <SelectBox testId="checkbox-select-all" label={t("Select all {noun}", { noun: chosenThings })} checked={allChosen} indeterminate={some} disabled={!selectableKeys.length} onChange={toggleAll} />{column.header}
             </span> : column.header}</th>)}
             {actions && <th scope="col" className={cx(stickyAction, cellX, "w-16 bg-app py-3 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3")}>{t("Actions")}</th>}</tr>
         </thead>

@@ -19,7 +19,7 @@ import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 import { ReassessmentBadge } from "../development/DevelopmentPages";
 import { BulkProgressModal, BulkTrainingModal } from "./BulkModals";
 import { LevelLine, TrainingFormModal, TrainingProgressModal } from "./TrainingModals";
-import { isTrainingArchived } from "./rows";
+import { isNeedRow, isTrainingArchived, trainingListNoun } from "./rows";
 
 /** Open requirements a training can be added to, by employee name; when joining, not those already on that training (same name and date). */
 function openNeedChoices(snapshot: ReturnType<typeof useSnapshot>, join?: TrainingVersion) {
@@ -41,7 +41,6 @@ const NEED_RANK = 5;
  * dashboard's Need training tile counted it. It is listed here too (NO_TRAINING), waiting for its first training.
  */
 type Row = TrainingVersion | DevelopmentNeedVersion;
-const isNeedRow = (row: Row): row is DevelopmentNeedVersion => !("trainingId" in row);
 const rowKey = (row: Row) => isNeedRow(row) ? `need-${row.needId}` : row.trainingId;
 
 export function TrainingListPage() {
@@ -118,10 +117,10 @@ export function TrainingListPage() {
     </p>}
     {/* Update Progress closes before the refresh; until it lands the notice would name the old status. */}
     {saved && !busy && <SavedNotice text={t("Training \"{activity}\" untuk {name} tersimpan ({status}).", { activity: saved.activity, name: employeeById(snapshot, saved.employeeId)?.fullName ?? "", status: t(statusLabel(saved.status)) })} href={`/training/${saved.trainingId}`} />}
-    <DataTable<Row> rows={rows} noun="trainings" rowKey={rowKey} justSaved={saved}
-      emptyTitle={filtered ? t("Tidak ada training yang cocok") : archived.length ? t("Semua training sudah selesai") : t("Belum ada training")}
+    <DataTable<Row> rows={rows} noun={trainingListNoun(saved ? [...rows, saved] : rows)} label={t("Training")} rowKey={rowKey} justSaved={saved}
+      emptyTitle={status === NO_TRAINING ? t("Tidak ada requirement yang cocok") : filtered ? t("Tidak ada training yang cocok") : archived.length ? t("Semua training sudah selesai") : t("Belum ada training")}
       emptyText={filtered ? t("Ubah kata kunci atau reset filter.") : archived.length ? t("Pilih Status Completed atau Cancelled di Filter untuk melihatnya.") : canWrite(snapshot) ? t("Buat dengan Add Training: pilih requirement setiap pegawai yang ikut.") : t("Belum ada training yang tercatat.")}
-      selection={canWrite(snapshot) ? { selected, onChange: setSelected, selectable, rowLabel,
+      selection={canWrite(snapshot) ? { selected, onChange: setSelected, selectable, rowLabel, noun: "trainings",
         // While any training is checked this is the only Update Progress: a row's menu drops its own (user's call, 30 Nov
         // 2026, after Pak Emanuel and the team asked why it showed twice). The count says how many trainings it changes.
         actions: <Button variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => setBulkOpen(true)} data-testid="btn-bulk-update-progress">{t("Update Progress ({count} selected)", { count: bulkTrainings.length })}</Button> } : undefined}
