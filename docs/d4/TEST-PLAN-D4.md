@@ -299,6 +299,7 @@ Keputusan 8 Nov 2026: pegawai mengisi skornya sendiri per hari; skor periode dik
 | TC-D4-008-34 | Test Revisi dari Daily KPI di halaman detail: isian versi pertama terisi, simpan membuat versi 2, lalu tombol hilang karena batas satu revisi | Positif | Not Run | Staging: O5 |
 | TC-D4-008-35 | Test kalender Daily KPI menandai hari yang masuk finalisasi dengan "Difinalisasi HR" (`finalized-YYYY-MM-DD`), dan hari yang disimpan setelah finalisasi tetap bertanda Sudah diisi | Positif | Not Run | Staging: O7 |
 | TC-D4-008-36 | Test People Dashboard Tampilan performa Per hari: kolom menjadi Daily KPI, pilihan Tanggal hanya berisi tanggal yang punya entri, kategori dan filter Kinerja dihitung dari skor hari itu, tile tetap per periode | Positif | Not Run | Staging: O7 |
+| TC-D4-008-37 | Test peran HR Manager (`HCC-HR-MGR`) di situs gabungan: akun HR Manager mendapat Finalisasi dari Daily KPI untuk pegawai lain dan tidak untuk dirinya sendiri. Tax Manager tetap tanpa aksi itu dan dijawab 403 "Hanya HR yang dapat memfinalisasi Performance Review dari Daily KPI.". Associate Officer HR dan staf HR `HCC-*` lain tetap HR. Buka Kembali Periode tidak diuji sampai tabel `d4_period_reopenings` ada di Neon | Positif | Not Run | Setelah PR ini di-merge |
 
 ### TC-D4-SEC · TR-D4-002 Security & audit
 

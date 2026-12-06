@@ -6,7 +6,7 @@
 //   D3 Manajemen Karyawan             -> semua karyawan, KECUALI Presensi & Produktivitas (HR + Manager);
 //                                        isi dibatasi aturan baris D3: HR semua, Manager diri + bawahan, Employee diri sendiri
 //   D4 Performance & Training         -> semua karyawan; isi & hak tulis mengikuti aturan D4 sendiri
-//                                        (role D4 dari jabatan: DIR-* Management, *-MGR Manager, staf HR, sisanya Employee; lihat lib/neon/d4-rules.ts)
+//                                        (role D4 dari jabatan: DIR-* Management, HR Manager + staf HR HR, *-MGR lainnya Manager, sisanya Employee; lihat lib/neon/d4-rules.ts)
 //
 // Role D1–D3 diambil dari b2_register.app_role (HR, MANAGER, EMPLOYEE).
 
