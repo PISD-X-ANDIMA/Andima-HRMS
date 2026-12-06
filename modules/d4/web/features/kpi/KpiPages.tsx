@@ -58,7 +58,7 @@ export function KpiDetailPage({ id }: { id: string }) {
   const revisable = canFinalize(snapshot, employee.id) && Boolean(compiled) && latestForPeriod(records, employee.id, scorecard.period)?.id === scorecard.id
     && revisionsLeft(records, employee.id, scorecard.period) > 0 && periodState(scorecard.period, snapshot.periodReopenings ?? []) === "open";
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Performance Review", href: "/performance" }, { label: t("Detail") }]} backHref={`/performance/history/${employee.id}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Performance Review"), href: "/performance" }, { label: t("Detail") }]} backHref={`/performance/history/${employee.id}`}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(scorecard.period, language) })]} status={scorecardStatus(scorecard)}
       actions={<><ButtonLink href={`/performance/history/${employee.id}`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>
         {revisable && <Button icon={<RefreshCw className="size-4" />} onClick={() => setRevising(true)} data-testid="btn-revise-from-daily">{t("Revise from Daily KPI")}</Button>}</>} />
@@ -94,7 +94,7 @@ export function KpiDetailPage({ id }: { id: string }) {
           <DetailField label={t("Reference")} testId="reference"><p className="[overflow-wrap:anywhere]">{scorecard.evidenceReference || evaluation?.evidenceReference || "—"}</p></DetailField>
           {(needs.length > 0 || (!scorecard.generalNotes && evaluation)) && <div className="mt-4 flex flex-col items-start gap-2">
             {!scorecard.generalNotes && evaluation && <SourceChip label={t("Legacy Evaluation")} reference={formatPeriod(evaluation.period, language)} href={`/performance/${evaluation.id}`} />}
-            {needs.map((need) => <SourceChip key={need.needId} label="Development Requirement" reference={need.objective} href={`/development/${need.needId}`} />)}
+            {needs.map((need) => <SourceChip key={need.needId} label={t("Development Requirement")} reference={need.objective} href={`/development/${need.needId}`} />)}
           </div>}
         </Card>
       </div>

@@ -162,7 +162,7 @@ export function DevelopmentListPage() {
   const savedName = savedNeed ? employeeById(snapshot, savedNeed.employeeId)?.fullName : "";
 
   return <>
-    <PageHeader title="Development Requirement" subtitle={t("Kebutuhan development dan training dengan alasan dan sumber yang dapat ditelusuri.")}
+    <PageHeader title={t("Development Requirement")} subtitle={t("Kebutuhan development dan training dengan alasan dan sumber yang dapat ditelusuri.")}
       actions={writer && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} data-testid="btn-add-requirement">{t("Add Requirement")}</Button>} />
     <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setDepartment(""); setPosition(""); setSourceType(""); setStatus(""); setPeriod(""); setCompetency(""); setPriority(""); setSort(""); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}
@@ -258,7 +258,7 @@ export function DevelopmentDetailPage({ needId }: { needId: string }) {
   const open = openTrainingOf(snapshot, need.needId);
   const history = developmentHistory(snapshot, need.needId);
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Development Requirement", href: "/development" }, { label: t("Detail") }]} backHref="/development"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Development Requirement"), href: "/development" }, { label: t("Detail") }]} backHref="/development"
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)} status={need.status}
       actions={<>
         <ButtonLink href={`/development/${need.needId}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>
@@ -311,7 +311,7 @@ export function DevelopmentHistoryPage({ needId }: { needId: string }) {
   const employee = need && employeeById(snapshot, need.employeeId);
   if (!need || !employee || !visibleEmployees(snapshot).some((item) => item.id === employee.id)) return <NotFound what="Development requirement" backHref="/development" backLabel={t("Back to Development Requirement")} />;
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Development Requirement", href: "/development" }, { label: t("History") }]} backHref={`/development/${need.needId}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Development Requirement"), href: "/development" }, { label: t("History") }]} backHref={`/development/${need.needId}`}
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)} status={need.status} />
     <Card title={t("Development Requirement history")} testId="revision-history">
       <Timeline empty={t("Belum ada revisi.")} entries={developmentHistory(snapshot, need.needId).map((item, index, all) => ({

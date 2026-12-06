@@ -84,7 +84,7 @@ export function CompetencyListPage() {
   const scopeRule = t("pegawai probation atau intern, yang punya development requirement terbuka, atau yang perubahan posisinya dinilai dalam {months} bulan terakhir", { months: POSITION_CHANGE_SCOPE_MONTHS });
 
   return <>
-    <PageHeader title="Competency Gap" subtitle={t("Bandingkan kemampuan pegawai dengan persyaratan posisinya.")} />
+    <PageHeader title={t("Competency Gap")} subtitle={t("Bandingkan kemampuan pegawai dengan persyaratan posisinya.")} />
     {/* N2: the list is scoped, so its count differs from the People Dashboard; say who is listed and why. */}
     {snapshot.role !== "EMPLOYEE" && <div data-testid="competency-scope"><Notice>{t("Daftar ini memuat {count} dari {total} pegawai: {rule}. {next}", { count: inScope, total: all.length, rule: scopeRule, next: outOfScope })}</Notice></div>}
     <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setPosition(""); setDepartment(""); setStatus(""); setCompetency(""); setSort(""); }}
@@ -186,7 +186,7 @@ export function CompetencyDetailPage({ employeeId }: { employeeId: string }) {
   const saveSnapshot = () => employee.positionId && void run((source) => source.saveCompetency({ employeeId: employee.id, positionId: employee.positionId!, effectiveDate: today(), assessedWith }), t("Penilaian kompetensi tersimpan ke riwayat."));
 
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Competency Gap", href: "/competency" }, { label: t("Detail") }]} backHref="/competency"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Competency Gap"), href: "/competency" }, { label: t("Detail") }]} backHref="/competency"
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)}
       status={currentCompetencyStatus(snapshot, employee)}
       actions={<>
@@ -258,7 +258,7 @@ export function CompetencyHistoryPage({ employeeId }: { employeeId: string }) {
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/competency" backLabel={t("Back to Competency Gap")} />;
   const saved = snapshot.competency.filter((item) => item.employeeId === employee.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Competency Gap", href: "/competency" }, { label: t("History") }]} backHref={`/competency/${employee.id}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Competency Gap"), href: "/competency" }, { label: t("History") }]} backHref={`/competency/${employee.id}`}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), saved.length === 1 ? t("{count} saved assessment", { count: saved.length }) : t("{count} saved assessments", { count: saved.length })]} />
     <Card title={t("Competency Gap history")} testId="assessment-history">
       <Timeline empty={t("Belum ada penilaian kompetensi yang tersimpan untuk pegawai ini.")} entries={saved.map((item) => ({
