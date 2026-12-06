@@ -12,8 +12,8 @@ Panduan ini menjelaskan urutan kerja D4 dari awal sampai akhir: siapa mengisi ap
 
 | Peran | Siapa | Bisa menulis | Halaman awal |
 |---|---|---|---|
-| HR | Posisi HR | Semua data D4, kecuali penilaian untuk dirinya sendiri | People Dashboard |
-| Manager | Posisi `*-MGR` (termasuk HR Manager) | Sama dengan HR | People Dashboard |
+| HR | Posisi HR (`POS-HR`, staf HR `HCC-*`) dan HR Manager (`HCC-HR-MGR`, sejak 6 Des 2026) | Semua data D4, kecuali penilaian untuk dirinya sendiri | People Dashboard |
+| Manager | Posisi `*-MGR` selain HR Manager | Sama dengan HR, kecuali Finalisasi dari Daily KPI dan Buka Kembali Periode | People Dashboard |
 | Management | Direktur (`DIR-*`) | Tidak ada. Hanya membaca, termasuk KPI-nya sendiri | People Dashboard |
 | Employee | Pegawai lain | Hanya Daily KPI miliknya sendiri | My Performance (profilnya sendiri) |
 

@@ -1035,3 +1035,22 @@ Tim menilai kartu KPI saya hari ini terlalu kosong. Di samping kalender bulan ha
 - **Form tetap terpasang:** daftar skor dan tombol Simpan kini berada di posisi yang sama di kedua cabang (dengan dan tanpa kalender), sehingga tidak dibuat ulang saat hari terlewat terakhir disimpan. Pada pengecekan di pratinjau, fokus keyboard setelah menyimpan jatuh ke `body`, baik saat kalender masih tampil maupun setelah cabang berganti. Penyebab yang paling mungkin adalah tombol Simpan dinonaktifkan selama proses simpan; hal ini belum diperbaiki.
 - **Katalon:** testid `readonly-daily-date`, `readonly-daily-role`, `readonly-daily-catalog`, `daily-line-N`, `input-daily-score-N`, dan `btn-save-daily` tidak berubah, begitu pula teksnya. `daily-missed` kini hanya membungkus pemberitahuan kuning, tidak lagi kalender dan kolom di sampingnya; tidak ada tes atau objek Katalon yang memakainya. Objek Daily KPI di `~/Katalon Studio` (HRMS_D4 dan Show and Tell) memakai testid dan teks, bukan posisi elemen, dan urutan isian teks tidak berubah, sehingga tidak ada skrip yang terdampak.
 - **Figma:** frame D12 belum diperbarui dan masih menunjukkan tata letak lama.
+
+## HR Manager mendapat peran HR · 6 Des 2026
+
+Pengguna tidak dapat memfinalisasi Daily KPI dengan akun HR Manager, karena pola `*-MGR` menjadikan HR Manager sebagai Manager, sedangkan sejak 4 Des hanya HR yang memfinalisasi Performance Review dari Daily KPI. Atas permintaan pengguna, HR Manager kini diperlakukan sebagai HR.
+
+- **Kode:** `D4_ROLE_SQL` di `lib/neon/d4-rules.ts` menaruh `HCC-HR-MGR` di cabang HR sebelum pola `*-MGR`. Perubahan berlaku tanpa migrasi Neon setelah PR ini di-merge. Komentar peran di `lib/access-rules.ts` ikut diperbarui.
+- **Tabel keputusan:**
+
+  | Jabatan | Peran | Finalisasi dari Daily KPI | Tulis lainnya |
+  |---|---|---|---|
+  | `POS-HR`, `DEMO-D3-HR`, staf HR `HCC-*` | HR | Ya, kecuali untuk diri sendiri | Ya |
+  | `HCC-HR-MGR` | HR (sebelumnya Manager) | Ya (sebelumnya 403) | Ya |
+  | `*-MGR` lainnya | Manager | Tidak, 403 | Ya |
+  | `DIR-*` | Management | Tidak | Tidak |
+  | lainnya | Employee | Tidak | Hanya Daily KPI miliknya |
+
+- **Belum dapat dipakai:** Buka Kembali Periode, yang juga khusus HR, belum berfungsi di situs gabungan karena tabel `d4_period_reopenings` belum ada di Neon (dicek read-only 6 Des 2026). Masalah ini sudah ada sebelum perubahan ini.
+- **Sandbox:** aturan yang sama dibawa oleh migrasi Supabase `20261206120000_d4_hr_manager_is_hr.sql`, yang disalin ke `supabase/migrations-d4` sebagai rujukan; situs gabungan tidak menjalankan file itu.
+- **Pengecekan:** ekspresi peran lama dan baru dibandingkan read-only terhadap data Neon, dan hanya 11 akun `HCC-HR-MGR` yang berubah dari Manager ke HR. TC-D4-008-37 ditambahkan ke TEST-PLAN-D4. Repo ini tidak memiliki tes otomatis untuk `D4_ROLE_SQL`.
