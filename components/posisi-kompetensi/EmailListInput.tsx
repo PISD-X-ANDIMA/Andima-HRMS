@@ -14,14 +14,33 @@ type Props = {
   disabled?: boolean;
 };
 
-/** Pastikan selalu ada tepat satu field kosong di akhir. */
+function hasAnyEmailError(list: string[]): boolean {
+  const seen = new Set<string>();
+  for (const raw of list) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (!EMAIL_FORMAT.test(trimmed)) return true;
+    const lower = trimmed.toLowerCase();
+    if (seen.has(lower)) return true;
+    seen.add(lower);
+  }
+  return false;
+}
+
+/** Pastikan ada tepat satu field kosong di akhir hanya jika semua email saat ini valid. */
 export function withTrailingEmpty(list: string[]) {
   const filled = list.filter((value, index) => value.trim() !== "" || index === list.length - 1);
   const trimmedEnd = [...filled];
   while (trimmedEnd.length > 1 && trimmedEnd[trimmedEnd.length - 1].trim() === "" && trimmedEnd[trimmedEnd.length - 2].trim() === "") {
     trimmedEnd.pop();
   }
-  if (trimmedEnd.length === 0 || trimmedEnd[trimmedEnd.length - 1].trim() !== "") trimmedEnd.push("");
+  const hasError = hasAnyEmailError(trimmedEnd);
+  if (hasError && trimmedEnd.length > 1 && trimmedEnd[trimmedEnd.length - 1].trim() === "") {
+    trimmedEnd.pop();
+  }
+  if (trimmedEnd.length === 0 || (!hasError && trimmedEnd[trimmedEnd.length - 1].trim() !== "")) {
+    trimmedEnd.push("");
+  }
   return trimmedEnd;
 }
 
@@ -32,8 +51,13 @@ export default function EmailListInput({ values, onChange, disabled = false }: P
   const update = (index: number, value: string) => {
     const next = [...values];
     next[index] = value;
-    // Field terakhir mulai diisi -> tambahkan field kosong baru di bawahnya.
-    if (index === values.length - 1 && value.trim() !== "") next.push("");
+    const hasError = hasAnyEmailError(next);
+    if (hasError && next.length > 1 && next[next.length - 1].trim() === "") {
+      next.pop();
+    } else if (!hasError && next[next.length - 1].trim() !== "") {
+      // Semua email sudah valid -> tampilkan field kosong baru di bawahnya.
+      next.push("");
+    }
     onChange(next);
   };
 
@@ -69,7 +93,7 @@ export default function EmailListInput({ values, onChange, disabled = false }: P
                   hasError ? "border-[#d64545] focus:border-[#d64545]" : "border-[#becabd]/60 focus:border-[#069494]"
                 }`}
               />
-              {!isLast && !disabled && (
+              {!(isLast && trimmed === "") && !disabled && (
                 <button
                   type="button"
                   onClick={() => remove(index)}
