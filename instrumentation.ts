@@ -4,5 +4,8 @@ export async function register() {
     // Kode D2 memanggil fetch(`${SUPABASE_URL}/rest/v1/...`) langsung; arahkan ke Neon.
     const { installGlobalNeonFetch } = await import("@/lib/neon/server-fetch");
     installGlobalNeonFetch();
+
+    const { startD1ReportScheduler } = await import("@/utils/d1ReportMailer");
+    startD1ReportScheduler();
   }
 }

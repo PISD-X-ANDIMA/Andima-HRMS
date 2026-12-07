@@ -3,6 +3,7 @@
 import { confirmAction, confirmDelete, notifyAuto } from "@/utils/d1Alert";
 import { useState, useMemo, useEffect, FormEvent } from "react";
 import { Pagination, type PageSize } from "@/components/d1/Pagination";
+import D1Select from "@/components/posisi-kompetensi/D1Select";
 import {
   usePosisiKompetensiRole,
 } from "@/components/posisi-kompetensi/PosisiKompetensiShell";
@@ -595,41 +596,37 @@ function PosisiContent() {
 
         {/* Filter Dropdowns & Reset Action */}
         {/* Departemen Dropdown */}
-        <div className="flex w-full min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-[#becabd]/60 bg-[#f7f8ff] px-3 py-2 text-xs text-[#4d5f81] transition focus-within:border-[#069494] focus-within:bg-white sm:w-56">
-          <Filter size={13} className="text-[#4d5f81]/80 shrink-0" />
-          <select
-            value={departmentFilter}
-            onChange={(e) => {
-              setDepartmentFilter(e.target.value);
-              setCurrentPage(1);
-            }}
-            title={departmentFilterLabel}
-            className="min-w-0 max-w-full flex-1 truncate bg-transparent font-semibold text-[#1e3765] outline-none cursor-pointer"
-          >
-            <option value="ALL">{t("Semua Departemen")}</option>
-            {departments.map((department) => (
-              <option key={department.id} value={department.id}>{department.nama_departemen}</option>
-            ))}
-          </select>
-        </div>
+        <D1Select
+          className="w-full sm:w-56"
+          ariaLabel={t("Semua Departemen")}
+          leadingIcon={<Filter size={13} />}
+          value={departmentFilter}
+          onChange={(val) => {
+            setDepartmentFilter(val);
+            setCurrentPage(1);
+          }}
+          options={[
+            { value: "ALL", label: t("Semua Departemen") },
+            ...departments.map((department) => ({ value: department.id, label: department.nama_departemen })),
+          ]}
+        />
 
         {/* Status Dropdown */}
-        <div className="flex w-full min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-[#becabd]/60 bg-[#f7f8ff] px-3 py-2 text-xs text-[#4d5f81] transition focus-within:border-[#069494] focus-within:bg-white sm:w-40">
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setCurrentPage(1);
-            }}
-            title={statusFilter === "ALL" ? t("Semua Status") : statusFilter}
-            className="min-w-0 max-w-full flex-1 truncate bg-transparent font-semibold text-[#1e3765] outline-none cursor-pointer"
-          >
-            <option value="ALL">{t("Semua Status")}</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-            <option value="Deleted">Deleted</option>
-          </select>
-        </div>
+        <D1Select
+          className="w-full sm:w-40"
+          ariaLabel={t("Semua Status")}
+          value={statusFilter}
+          onChange={(val) => {
+            setStatusFilter(val);
+            setCurrentPage(1);
+          }}
+          options={[
+            { value: "ALL", label: t("Semua Status") },
+            { value: "Active", label: "Active", dotClass: "bg-emerald-500" },
+            { value: "Inactive", label: "Inactive", dotClass: "bg-amber-500" },
+            { value: "Deleted", label: "Deleted", dotClass: "bg-rose-500" },
+          ]}
+        />
 
         {/* Reset Filter Button */}
         <button
@@ -1066,45 +1063,39 @@ function PositionFormModal({
             <label className="block font-bold text-[#3f4940] mb-1">
               {t("Departemen")} <span className="text-[#d64545]">*</span>
             </label>
-            <select
+            <D1Select
               value={departmentId}
-              onChange={(e) => setDepartmentId(e.target.value)}
-              className="w-full rounded-lg border border-[#becabd]/60 bg-white px-3 py-2.5 outline-none focus:border-[#069494]"
-            >
-              {departments.map((department) => (
-                <option key={department.id} value={department.id}>{department.nama_departemen}</option>
-              ))}
-            </select>
+              onChange={setDepartmentId}
+              triggerClassName="py-2.5"
+              options={departments.map((department) => ({ value: department.id, label: department.nama_departemen }))}
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block font-bold text-[#3f4940] mb-1">
                 {t("Level Jabatan")} <span className="text-[#d64545]">*</span>
               </label>
-              <select
+              <D1Select
                 value={levelJabatan}
-                onChange={(e) => setLevelJabatan(e.target.value)}
-                className="w-full rounded-lg border border-[#becabd]/60 bg-white px-3 py-2.5 outline-none focus:border-[#069494]"
-              >
-                {POSITION_LEVELS.map((level) => (
-                  <option key={level} value={level}>{level}</option>
-                ))}
-              </select>
+                onChange={setLevelJabatan}
+                triggerClassName="py-2.5"
+                options={POSITION_LEVELS.map((level) => ({ value: level, label: level }))}
+              />
             </div>
             <div>
               <label className="block font-bold text-[#3f4940] mb-1">{t("Atasan Langsung")}</label>
-              <select
+              <D1Select
                 value={reportsToStillValid ? reportsTo : ""}
-                onChange={(e) => setReportsTo(e.target.value)}
-                className="w-full rounded-lg border border-[#becabd]/60 bg-white px-3 py-2.5 outline-none focus:border-[#069494]"
-              >
-                <option value="">{t("— Tidak ada / puncak hierarki —")}</option>
-                {managerOptions.map((pos) => (
-                  <option key={pos.id} value={pos.id}>
-                    {getNamaPosisi(pos)}{pos.level_jabatan ? ` (${pos.level_jabatan})` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={setReportsTo}
+                triggerClassName="py-2.5"
+                options={[
+                  { value: "", label: t("— Tidak ada / puncak hierarki —") },
+                  ...managerOptions.map((pos) => ({
+                    value: pos.id,
+                    label: `${getNamaPosisi(pos)}${pos.level_jabatan ? ` (${pos.level_jabatan})` : ""}`,
+                  })),
+                ]}
+              />
               {!reportsToStillValid && (
                 <p className="mt-1 text-[11px] font-semibold text-[#a16207]">{t("Atasan sebelumnya tidak lagi berlevel lebih tinggi; pilih ulang.")}</p>
               )}
@@ -1429,15 +1420,12 @@ function PositionRequirementChecklist({ positionId, canEdit, canDelete }: { posi
       )}
       {isAdding && (
         <form onSubmit={handleAdd} className="mt-2 space-y-2 rounded-lg border border-[#d9e2fc] p-3">
-          <select
+          <D1Select
             value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value as RequirementCategory })}
-            className="w-full rounded border border-[#becabd]/60 bg-white px-2.5 py-1.5 outline-none focus:border-[#069494]"
-          >
-            {REQUIREMENT_CATEGORIES.map((category) => (
-              <option key={category} value={category}>{t(category)}</option>
-            ))}
-          </select>
+            onChange={(val) => setForm({ ...form, category: val as RequirementCategory })}
+            triggerClassName="py-1.5"
+            options={REQUIREMENT_CATEGORIES.map((category) => ({ value: category, label: t(category) }))}
+          />
           <textarea
             value={form.requirement}
             onChange={(e) => setForm({ ...form, requirement: e.target.value })}

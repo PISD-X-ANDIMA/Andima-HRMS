@@ -16,8 +16,11 @@ import { translate, useLanguage } from "@/utils/i18n/d1Language";
 import { fetchAllPositions } from "@/utils/fetchAllPositions";
 import { LaporanPageSkeleton } from "@/components/posisi-kompetensi/PageSkeletons";
 import { NumberSkeleton, Skeleton } from "@/components/posisi-kompetensi/Skeleton";
+import D1Select from "@/components/posisi-kompetensi/D1Select";
 
 type Frequency = "HARIAN" | "MINGGUAN" | "BULANAN";
+type ReportTypeOption = "POSITIONS" | "KPI" | "GAP";
+type EmailExportFormat = "CSV" | "EXCEL" | "PDF";
 
 interface ReportSettings {
   enabled: boolean;
@@ -26,12 +29,26 @@ interface ReportSettings {
   day_of_month: number;
   send_time: string;
   recipients: string[];
+  report_types: ReportTypeOption[];
+  export_formats: EmailExportFormat[];
   updated_by?: string | null;
   changed_by_name?: string | null;
   updated_at?: string | null;
 }
 
 const DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+
+const REPORT_TYPE_OPTIONS: { value: ReportTypeOption; label: string }[] = [
+  { value: "POSITIONS", label: "Posisi Pekerjaan" },
+  { value: "KPI", label: "Laporan KPI" },
+  { value: "GAP", label: "Gap Analysis" },
+];
+
+const EXPORT_FORMAT_OPTIONS: { value: EmailExportFormat; label: string }[] = [
+  { value: "CSV", label: "CSV" },
+  { value: "EXCEL", label: "Excel (.xlsx)" },
+  { value: "PDF", label: "PDF" },
+];
 
 const DEFAULT_SETTINGS: ReportSettings = {
   enabled: false,
@@ -40,6 +57,8 @@ const DEFAULT_SETTINGS: ReportSettings = {
   day_of_month: 1,
   send_time: "08:00",
   recipients: [],
+  report_types: ["POSITIONS", "KPI", "GAP"],
+  export_formats: ["CSV"],
 };
 
 type ExportFormat = "csv" | "excel" | "pdf";
@@ -103,6 +122,114 @@ function SettingRow({ label, children, alignTop = false }: { label: string; chil
     <div className={`flex flex-col gap-1.5 border-b border-[#becabd]/25 py-3 last:border-b-0 sm:flex-row sm:justify-between ${alignTop ? "sm:items-start" : "sm:items-center"}`}>
       <span className={`text-xs font-bold text-[#3f4940] ${alignTop ? "sm:pt-2" : ""}`}>{label}</span>
       <div className="w-full sm:w-72">{children}</div>
+    </div>
+  );
+}
+
+function ChecklistPills<T extends string>({
+  options,
+  selected,
+  disabled,
+  onToggle,
+}: {
+  options: { value: T; label: string }[];
+  selected: T[];
+  disabled: boolean;
+  onToggle: (value: T) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((opt) => {
+        const checked = selected.includes(opt.value);
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="checkbox"
+            aria-checked={checked}
+            disabled={disabled}
+            onClick={() => onToggle(opt.value)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              checked
+                ? "border-[#069494] bg-[#069494]/10 text-[#066868]"
+                : "border-[#becabd]/60 bg-white text-[#4d5f81] hover:bg-[#f7f8ff]"
+            }`}
+          >
+            <span
+              className={`inline-flex size-3.5 items-center justify-center rounded border text-[10px] leading-none ${
+                checked
+                  ? "border-[#069494] bg-[#069494] text-white"
+                  : "border-[#becabd] bg-white text-transparent"
+              }`}
+            >
+              ✓
+            </span>
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function TimePickerWib({
+  value,
+  disabled,
+  onChange,
+  fieldClass,
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (nextTime: string) => void;
+  fieldClass: string;
+}) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || "08:00").slice(0, 5));
+  const hour24 = match ? Number(match[1]) : 8;
+  const minute = match ? Number(match[2]) : 0;
+  const period: "AM" | "PM" = hour24 >= 12 ? "PM" : "AM";
+
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  const handleHourChange = (nextHour: number) => {
+    onChange(`${pad(nextHour)}:${pad(minute)}`);
+  };
+
+  const handleMinuteChange = (nextMinute: number) => {
+    onChange(`${pad(hour24)}:${pad(nextMinute)}`);
+  };
+
+  const handlePeriodChange = (nextPeriod: "AM" | "PM") => {
+    if (nextPeriod === period) return;
+    const adjustedHour = nextPeriod === "PM" ? (hour24 < 12 ? hour24 + 12 : hour24) : (hour24 >= 12 ? hour24 - 12 : hour24);
+    onChange(`${pad(adjustedHour)}:${pad(minute)}`);
+  };
+
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <D1Select
+        ariaLabel="Jam (00-23)"
+        value={String(hour24)}
+        disabled={disabled}
+        onChange={(val) => handleHourChange(Number(val))}
+        options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: pad(h) }))}
+      />
+      <D1Select
+        ariaLabel="Menit (00-59)"
+        value={String(minute)}
+        disabled={disabled}
+        onChange={(val) => handleMinuteChange(Number(val))}
+        options={Array.from({ length: 60 }, (_, m) => ({ value: String(m), label: pad(m) }))}
+      />
+      <D1Select
+        ariaLabel="AM / PM"
+        value={period}
+        disabled={disabled}
+        onChange={(val) => handlePeriodChange(val as "AM" | "PM")}
+        options={[
+          { value: "AM", label: "AM" },
+          { value: "PM", label: "PM" },
+        ]}
+      />
     </div>
   );
 }
@@ -225,7 +352,13 @@ function LaporanContent() {
       const data = { ...DEFAULT_SETTINGS, ...json.data, send_time: String(json.data.send_time || "08:00").slice(0, 5) };
       setSettings(data);
       setRecipientInputs(withTrailingEmpty(data.recipients || []));
-      notify("success", t("Pengaturan ekspor otomatis tersimpan."));
+      if (json.warning) {
+        notify("error", translateMessage(json.warning));
+      } else if (json.emailQueued || json.emailSent) {
+        notify("success", t("Pengaturan tersimpan dan laporan sedang dikirim ke email penerima."));
+      } else {
+        notify("success", t("Pengaturan ekspor otomatis tersimpan."));
+      }
     } catch (err) {
       notify("error", translateMessage(err instanceof Error ? err.message : "Gagal menyimpan pengaturan."));
     } finally {
@@ -333,29 +466,25 @@ function LaporanContent() {
               </div>
             </SettingRow>
             <SettingRow label={t("Frekuensi")}>
-              <select
+              <D1Select
                 value={settings.frequency}
                 disabled={disabled}
-                onChange={(e) => setSettings((s) => ({ ...s, frequency: e.target.value as Frequency }))}
-                className={fieldClass}
-              >
-                <option value="HARIAN">{t("Harian")}</option>
-                <option value="MINGGUAN">{t("Mingguan")}</option>
-                <option value="BULANAN">{t("Bulanan")}</option>
-              </select>
+                onChange={(val) => setSettings((s) => ({ ...s, frequency: val as Frequency }))}
+                options={[
+                  { value: "HARIAN", label: t("Harian") },
+                  { value: "MINGGUAN", label: t("Mingguan") },
+                  { value: "BULANAN", label: t("Bulanan") },
+                ]}
+              />
             </SettingRow>
             {settings.frequency === "MINGGUAN" && (
               <SettingRow label={t("Hari Pengiriman")}>
-                <select
-                  value={settings.day_of_week}
+                <D1Select
+                  value={String(settings.day_of_week)}
                   disabled={disabled}
-                  onChange={(e) => setSettings((s) => ({ ...s, day_of_week: Number(e.target.value) }))}
-                  className={fieldClass}
-                >
-                  {DAYS.map((day, index) => (
-                    <option key={day} value={index + 1}>{t(day)}</option>
-                  ))}
-                </select>
+                  onChange={(val) => setSettings((s) => ({ ...s, day_of_week: Number(val) }))}
+                  options={DAYS.map((day, index) => ({ value: String(index + 1), label: t(day) }))}
+                />
               </SettingRow>
             )}
             {settings.frequency === "BULANAN" && (
@@ -368,12 +497,41 @@ function LaporanContent() {
               </SettingRow>
             )}
             <SettingRow label={t("Waktu Pengiriman (WIB)")}>
-              <input
-                type="time"
+              <TimePickerWib
                 value={settings.send_time}
                 disabled={disabled}
-                onChange={(e) => setSettings((s) => ({ ...s, send_time: e.target.value }))}
-                className={fieldClass}
+                onChange={(nextTime) => setSettings((s) => ({ ...s, send_time: nextTime }))}
+                fieldClass={fieldClass}
+              />
+            </SettingRow>
+            <SettingRow label={t("Jenis Laporan")} alignTop>
+              <ChecklistPills
+                options={REPORT_TYPE_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))}
+                selected={settings.report_types}
+                disabled={disabled}
+                onToggle={(val) =>
+                  setSettings((s) => ({
+                    ...s,
+                    report_types: s.report_types.includes(val)
+                      ? s.report_types.filter((item) => item !== val)
+                      : [...s.report_types, val],
+                  }))
+                }
+              />
+            </SettingRow>
+            <SettingRow label={t("Format Lampiran")} alignTop>
+              <ChecklistPills
+                options={EXPORT_FORMAT_OPTIONS}
+                selected={settings.export_formats}
+                disabled={disabled}
+                onToggle={(val) =>
+                  setSettings((s) => ({
+                    ...s,
+                    export_formats: s.export_formats.includes(val)
+                      ? s.export_formats.filter((item) => item !== val)
+                      : [...s.export_formats, val],
+                  }))
+                }
               />
             </SettingRow>
             <SettingRow label={t("Email Penerima")} alignTop>

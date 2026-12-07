@@ -7,6 +7,7 @@ import { useLanguage } from "@/utils/i18n/d1Language";
 import { LogPageSkeleton } from "@/components/posisi-kompetensi/PageSkeletons";
 import { TableSkeleton } from "@/components/posisi-kompetensi/Skeleton";
 import { useDialogA11y } from "@/utils/useDialogA11y";
+import D1Select from "@/components/posisi-kompetensi/D1Select";
 
 type EntityType = "kpi" | "position" | "department" | "certification" | "competency" | "requirement" | "report";
 type Action = "create" | "update" | "delete" | "restore";
@@ -134,28 +135,26 @@ function LogAktivitasContent() {
             className="w-full rounded-lg border border-[#becabd]/60 bg-[#f7f8ff] py-2 pl-9 pr-3 outline-none focus:border-[#069494]"
           />
         </div>
-        <select
+        <D1Select
+          className="w-full sm:w-44 sm:shrink-0"
+          ariaLabel={t("Filter jenis data")}
           value={entityFilter}
-          onChange={(e) => { setEntityFilter(e.target.value as "ALL" | EntityType); setCurrentPage(1); }}
-          aria-label={t("Filter jenis data")}
-          className="w-full min-w-0 shrink-0 truncate rounded-lg border border-[#becabd]/60 bg-[#f7f8ff] px-3 py-2 font-semibold text-[#1e3765] outline-none sm:w-44"
-        >
-          <option value="ALL">{t("Semua Data")}</option>
-          {(Object.keys(ENTITY_LABEL) as EntityType[]).map((type) => (
-            <option key={type} value={type}>{t(ENTITY_LABEL[type])}</option>
-          ))}
-        </select>
-        <select
+          onChange={(val) => { setEntityFilter(val as "ALL" | EntityType); setCurrentPage(1); }}
+          options={[
+            { value: "ALL", label: t("Semua Data") },
+            ...(Object.keys(ENTITY_LABEL) as EntityType[]).map((type) => ({ value: type, label: t(ENTITY_LABEL[type]) })),
+          ]}
+        />
+        <D1Select
+          className="w-full sm:w-44 sm:shrink-0"
+          ariaLabel={t("Filter aksi")}
           value={actionFilter}
-          onChange={(e) => { setActionFilter(e.target.value as "ALL" | Action); setCurrentPage(1); }}
-          aria-label={t("Filter aksi")}
-          className="w-full min-w-0 shrink-0 truncate rounded-lg border border-[#becabd]/60 bg-[#f7f8ff] px-3 py-2 font-semibold text-[#1e3765] outline-none sm:w-44"
-        >
-          <option value="ALL">{t("Semua Aksi")}</option>
-          {(Object.keys(ACTION_STYLE) as Action[]).map((action) => (
-            <option key={action} value={action}>{t(ACTION_STYLE[action].label)}</option>
-          ))}
-        </select>
+          onChange={(val) => { setActionFilter(val as "ALL" | Action); setCurrentPage(1); }}
+          options={[
+            { value: "ALL", label: t("Semua Aksi") },
+            ...(Object.keys(ACTION_STYLE) as Action[]).map((action) => ({ value: action, label: t(ACTION_STYLE[action].label) })),
+          ]}
+        />
       </div>
 
       {error && (

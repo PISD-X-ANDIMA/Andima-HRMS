@@ -2,6 +2,7 @@
 
 import { notifyAuto } from "@/utils/d1Alert";
 import { useD1Departments } from "@/utils/useD1Departments";
+import D1Select from "@/components/posisi-kompetensi/D1Select";
 import { useState, useEffect, useMemo, useRef } from "react";
 import Pagination, { type PageSize } from "@/components/d1/Pagination";
 import {
@@ -306,39 +307,28 @@ function GapAnalysisContent() {
         {/* Lebar filter tetap (tidak ikut panjang opsi / bahasa); min-w-0 + max-w-full supaya opsi
             departemen yang panjang tidak melebarkan halaman di layar HP. */}
         <div className="flex min-w-0 max-w-full flex-col gap-2 sm:flex-row">
-          <div className="flex w-full min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-[#becabd]/60 bg-[#f7f8ff] px-2.5 py-1.5 text-[#4d5f81] sm:w-56">
-            <Filter size={14} className="shrink-0" />
-            <select
-              value={selectedDept}
-              onChange={(e) => setSelectedDept(e.target.value)}
-              title={selectedDept === "ALL" ? t("Semua Departemen") : selectedDept}
-              className="w-full min-w-0 max-w-full flex-1 truncate bg-transparent font-semibold text-[#1e3765] outline-none"
-            >
-              <option value="ALL">{t("Semua Departemen")}</option>
-              {departments.map((department) => (
-                <option key={department} value={department}>
-                  {department}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex w-full min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-[#becabd]/60 bg-[#f7f8ff] px-2.5 py-1.5 text-[#4d5f81] sm:w-44">
-            <BarChart3 size={14} className="shrink-0" />
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              title={selectedStatus === "ALL" ? t("Semua Status") : t(KPI_STATUS_LABEL[selectedStatus as KpiStatus] ?? selectedStatus)}
-              className="w-full min-w-0 max-w-full flex-1 truncate bg-transparent font-semibold text-[#1e3765] outline-none"
-            >
-              <option value="ALL">{t("Semua Status")}</option>
-              {KPI_STATUS_ORDER.map((status) => (
-                <option key={status} value={status}>
-                  {t(KPI_STATUS_LABEL[status])}
-                </option>
-              ))}
-            </select>
-          </div>
+          <D1Select
+            className="w-full sm:w-56"
+            ariaLabel={t("Semua Departemen")}
+            leadingIcon={<Filter size={14} />}
+            value={selectedDept}
+            onChange={setSelectedDept}
+            options={[
+              { value: "ALL", label: t("Semua Departemen") },
+              ...departments.map((department) => ({ value: department, label: department })),
+            ]}
+          />
+          <D1Select
+            className="w-full sm:w-44"
+            ariaLabel={t("Semua Status")}
+            leadingIcon={<BarChart3 size={14} />}
+            value={selectedStatus}
+            onChange={setSelectedStatus}
+            options={[
+              { value: "ALL", label: t("Semua Status") },
+              ...KPI_STATUS_ORDER.map((status) => ({ value: status, label: t(KPI_STATUS_LABEL[status]) })),
+            ]}
+          />
         </div>
       </div>
 

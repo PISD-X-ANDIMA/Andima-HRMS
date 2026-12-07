@@ -84,6 +84,7 @@ model D1JobPosition {
   d1_kpi_scores_dummy        D1KpiScoreDummy[]
   d1_position_certifications D1PositionCertification[]
   d1_position_requirements   D1PositionRequirement[]
+  d2_job_openings            d2_job_openings?
 
   @@index([reports_to_position_id], map: "d1_job_positions_reports_to_idx")
   @@map("d1_job_positions")
@@ -194,10 +195,12 @@ model D1ReportSetting {
   frequency    String   @default("MINGGUAN")
   day_of_week  Int      @default(1) @db.SmallInt
   day_of_month Int      @default(1) @db.SmallInt
-  send_time    DateTime @default(dbgenerated("'08:00:00'::time without time zone")) @db.Time(6)
-  recipients   String[]
-  updated_by   String?
-  updated_at   DateTime @default(now()) @db.Timestamptz(6)
+  send_time      DateTime @default(dbgenerated("'08:00:00'::time without time zone")) @db.Time(6)
+  recipients     String[]
+  report_types   String[] @default(["POSITIONS", "KPI", "GAP"])
+  export_formats String[] @default(["CSV"])
+  updated_by     String?
+  updated_at     DateTime @default(now()) @db.Timestamptz(6)
 
   @@map("d1_report_settings")
   @@schema("public")
@@ -347,6 +350,19 @@ model d2_job_posts {
   updated_at   DateTime? @default(now()) @db.Timestamptz(6)
 
   @@index([status], map: "idx_d2_job_posts_status")
+  @@schema("public")
+}
+
+model d2_job_openings {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  job_id           String        @unique @db.Uuid
+  is_open          Boolean       @default(false)
+  updated_by       String?       @db.VarChar(150)
+  created_at       DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime      @default(now()) @db.Timestamptz(6)
+  d1_job_positions D1JobPosition @relation(fields: [job_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([is_open], map: "idx_d2_job_openings_is_open")
   @@schema("public")
 }
 

@@ -8,14 +8,15 @@ export function getPool() {
   if (!g.__neonPool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error("DATABASE_URL belum diisi di .env.local");
+    const disableSsl = /[?&]sslmode=disable\b/i.test(connectionString);
+    const cleanedConnectionString = connectionString
+      .replace(/([?&])channel_binding=[^&]*&?/, "$1")
+      .replace(/sslmode=(require|prefer|verify-ca)/, "sslmode=verify-full")
+      .replace(/[?&]$/, "");
     g.__neonPool = new Pool({
-      // Hapus parameter libpq yang tidak dipahami node-postgres; SSL tetap wajib.
-      // sslmode=require di pg sudah berarti verify-full; tulis eksplisit supaya tidak muncul SECURITY WARNING.
-      connectionString: connectionString
-        .replace(/([?&])channel_binding=[^&]*&?/, "$1")
-        .replace(/sslmode=(require|prefer|verify-ca)/, "sslmode=verify-full")
-        .replace(/[?&]$/, ""),
-      ssl: { rejectUnauthorized: true },
+      // Hapus parameter libpq yang tidak dipahami node-postgres; SSL aktif kecuali sslmode=disable (PostgreSQL lokal/Tailscale).
+      connectionString: cleanedConnectionString,
+      ssl: disableSsl ? false : { rejectUnauthorized: true },
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 15_000,

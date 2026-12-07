@@ -5,13 +5,16 @@ import { canDo } from '@/utils/d1AccessRules';
 import { diffFields, getActorEmail, logActivity } from '@/utils/d1ActivityLog';
 import { withActorNames } from '@/utils/d1ActorNames';
 import { friendlyErrorMessage } from '@/utils/d1ApiError';
+import { sendD1ReportEmail } from '@/utils/d1ReportMailer';
 
 // Pengaturan ekspor otomatis (satu baris, id = 1) untuk halaman Laporan & Ekspor.
 const FREQUENCIES = ['HARIAN', 'MINGGUAN', 'BULANAN'] as const;
+const REPORT_TYPES = ['POSITIONS', 'KPI', 'GAP'] as const;
+const EXPORT_FORMATS = ['CSV', 'EXCEL', 'PDF'] as const;
 // Email standar ASCII saja (tanpa huruf bertumpuk/karakter aneh).
 const MAX_RECIPIENTS = 100;
 const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
-const LOG_FIELDS = ['enabled', 'frequency', 'day_of_week', 'day_of_month', 'send_time', 'recipients'];
+const LOG_FIELDS = ['enabled', 'frequency', 'day_of_week', 'day_of_month', 'send_time', 'recipients', 'report_types', 'export_formats'];
 
 function settingsError(message: string, status = 400) {
   return NextResponse.json({ success: false, error: { code: 'VALIDATION_ERROR', message } }, { status });
@@ -73,6 +76,26 @@ export async function PUT(request: Request) {
       .map((email: unknown) => String(email).trim().toLowerCase())
       .filter(Boolean);
     const uniqueRecipients = [...new Set(recipients)];
+    const rawReportTypes: unknown[] = Array.isArray(body.report_types) ? body.report_types : ['POSITIONS', 'KPI', 'GAP'];
+    const uniqueReportTypes: string[] = [
+      ...new Set(
+        rawReportTypes
+          .map((item) => String(item).trim().toUpperCase())
+          .filter((item): item is (typeof REPORT_TYPES)[number] =>
+            (REPORT_TYPES as readonly string[]).includes(item)
+          )
+      ),
+    ];
+    const rawExportFormats: unknown[] = Array.isArray(body.export_formats) ? body.export_formats : ['CSV'];
+    const uniqueExportFormats: string[] = [
+      ...new Set(
+        rawExportFormats
+          .map((item) => String(item).trim().toUpperCase())
+          .filter((item): item is (typeof EXPORT_FORMATS)[number] =>
+            (EXPORT_FORMATS as readonly string[]).includes(item)
+          )
+      ),
+    ];
 
     if (!(FREQUENCIES as readonly string[]).includes(frequency)) return settingsError('Frekuensi harus Harian, Mingguan, atau Bulanan.');
     if (!Number.isInteger(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 7) return settingsError('Hari pengiriman tidak valid.');
@@ -83,6 +106,8 @@ export async function PUT(request: Request) {
     const invalid = uniqueRecipients.find((email) => !EMAIL_PATTERN.test(email));
     if (invalid) return settingsError(`Email tidak valid: ${invalid}`);
     if (enabled && uniqueRecipients.length === 0) return settingsError('Isi minimal satu email penerima untuk mengaktifkan pengiriman.');
+    if (enabled && uniqueReportTypes.length === 0) return settingsError('Pilih minimal satu jenis laporan yang akan dikirim.');
+    if (enabled && uniqueExportFormats.length === 0) return settingsError('Pilih minimal satu format lampiran (CSV, Excel, atau PDF).');
 
     const { data: before, error: beforeError } = await supabase.from('d1_report_settings').select('*').eq('id', 1).maybeSingle();
     if (tableMissing(beforeError)) return missingResponse();
@@ -97,6 +122,8 @@ export async function PUT(request: Request) {
       day_of_month: dayOfMonth,
       send_time: sendTime,
       recipients: uniqueRecipients,
+      report_types: uniqueReportTypes,
+      export_formats: uniqueExportFormats,
       updated_by: actor,
       updated_at: new Date().toISOString(),
     };
@@ -118,8 +145,17 @@ export async function PUT(request: Request) {
       });
     }
 
+    const emailQueued = enabled && uniqueRecipients.length > 0;
+    if (emailQueued) {
+      // Jalankan pengiriman email di background agar Save Settings langsung merespons cepat (< 1 detik).
+      void sendD1ReportEmail(next).catch((mailErr: unknown) => {
+        const mailMessage = mailErr instanceof Error ? mailErr.message : String(mailErr);
+        console.warn('[D1 Report Settings] Gagal mengirim email laporan di background:', mailMessage);
+      });
+    }
+
     const [withName] = await withActorNames(supabase, [{ ...data, changed_by: data.updated_by }]);
-    return NextResponse.json({ success: true, data: withName, ...(warning ? { warning } : {}) });
+    return NextResponse.json({ success: true, data: withName, emailQueued, ...(warning ? { warning } : {}) });
   } catch (err: unknown) {
     const message = friendlyErrorMessage(err);
     return NextResponse.json({ success: false, error: { code: 'INTERNAL_SERVER_ERROR', message } }, { status: 500 });

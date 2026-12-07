@@ -3,6 +3,7 @@
 import { confirmAction, confirmDelete, notifyAuto } from "@/utils/d1Alert";
 import { KPI_DRAFT_DEBOUNCE_MS, clearKpiDraft, loadKpiDraft, purgeExpiredKpiDrafts, saveKpiDraft, toDraftRows } from "@/utils/kpiDraft";
 import { useD1Departments } from "@/utils/useD1Departments";
+import D1Select from "@/components/posisi-kompetensi/D1Select";
 import { useState, useEffect, useMemo, useRef, FormEvent } from "react";
 import {
   usePosisiKompetensiRole,
@@ -363,18 +364,16 @@ function KpiContent() {
               </button>
             )}
           </div>
-          <select
+          <D1Select
+            className="w-full sm:w-56 sm:shrink-0"
+            ariaLabel={t("Filter departemen")}
             value={selectedDepartment}
-            onChange={(e) => setSelectedDepartment(e.target.value)}
-            aria-label={t("Filter departemen")}
-            title={selectedDepartment === "ALL" ? t("Semua Departemen") : selectedDepartment}
-            className="w-full min-w-0 max-w-full truncate rounded-lg border border-[#becabd]/60 bg-[#f7f8ff] px-3 py-2 text-xs font-semibold text-[#1e3765] outline-none sm:w-56 sm:shrink-0"
-          >
-            <option value="ALL">{t("Semua Departemen")}</option>
-            {DEPARTMENTS.map((dept) => (
-              <option key={dept} value={dept} title={dept}>{shortLabel(dept)}</option>
-            ))}
-          </select>
+            onChange={setSelectedDepartment}
+            options={[
+              { value: "ALL", label: t("Semua Departemen") },
+              ...DEPARTMENTS.map((dept) => ({ value: dept, label: shortLabel(dept) })),
+            ]}
+          />
         </div>
       </div>
 
