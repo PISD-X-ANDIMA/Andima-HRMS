@@ -1,4 +1,4 @@
-import { assertNotSelf } from "../../shared/rules";
+import { assertEffectiveDate, assertNotSelf } from "../../shared/rules";
 import { employeeFilter, enforce, field, readJson } from "../_lib/http";
 import { d4Session, requireWriter } from "../_lib/session";
 
@@ -16,5 +16,6 @@ export async function createCompetency(request: Request) {
   const input = { employeeId: field.uuid(body, "employeeId"), positionId: field.uuid(body, "positionId"), effectiveDate: field.date(body, "effectiveDate"),
     assessedWith: field.text(body, "assessedWith", { required: false, max: 200 }).trim() };
   enforce(() => assertNotSelf(access.employeeId, input.employeeId));
+  enforce(() => assertEffectiveDate(input.effectiveDate));
   return { id: await repository.saveCompetency(input, await repository.loadReferenceData()) };
 }

@@ -1,6 +1,6 @@
 import { catalogFor, indicatorsFor, roleForPosition, scorableSet, targetOf } from "../../kpi/catalog";
 import { scaleMaxOf } from "../../kpi/scale";
-import { assertDailyDate, canFillDaily } from "../../shared/rules";
+import { assertDailyDate, assertDailyNotFilled, canFillDaily } from "../../shared/rules";
 import type { KpiAssessmentLine } from "../../supabase/types";
 import { ApiError, employeeFilter, enforce, field, readJson } from "../_lib/http";
 import { d4Access, d4Session } from "../_lib/session";
@@ -17,6 +17,7 @@ export async function listDailyEntries(request: Request) {
  * POST /api/d4/kpi-daily — the signed-in employee scores their own day. Unlike every other D4 write this is not
  * HR-only, so nothing about the subject comes from the body: the employee, KPI role and indicators follow the
  * session and the catalog in force for the day. The database checks the same (policy "D4 KPI daily insert own entry").
+ * A day already filled is refused: saved scores are never changed.
  */
 export async function createDailyEntry(request: Request) {
   const session = await d4Session();
@@ -26,6 +27,7 @@ export async function createDailyEntry(request: Request) {
   const body = await readJson(request);
   const entryDate = field.date(body, "entryDate");
   enforce(() => assertDailyDate(entryDate));
+  assertDailyNotFilled(entryDate, await session.repository.hasKpiDailyEntry(access.employeeId, entryDate));
   const period = entryDate.slice(0, 7);
   const catalog = catalogFor(await loadCatalogSet(session.client), period);
   if (!catalog) throw new ApiError("VALIDATION_FAILED", `Belum ada katalog KPI yang berlaku untuk periode ${period}.`);

@@ -18,7 +18,7 @@ Cara memakai: tanyakan per kelompok ke pihak yang disebut, tulis jawaban dan tan
 |---|---|---|---|---|
 | A1.1 | Apakah direktur mengisi Daily KPI untuk dirinya sendiri? | Tidak. Direktur (posisi `DIR-*`) hanya membaca D4, termasuk KPI-nya. Ini berbeda dari contoh Mas Bram di wawancara 14 Okt 00:33:23 | Buka kembali Daily KPI untuk peran Management (aturan `canFillDaily`, API, dan policy database) | |
 | A1.2 | Apakah Manager hanya boleh melihat dan menilai timnya sendiri? | Tidak dibatasi: Manager melihat dan bisa menilai semua pegawai, karena data atasan di D3 baru 3 baris | Butuh data atasan lengkap dari D3, lalu filter per tim di semua halaman | |
-| A1.3 | Apakah HR Manager diperlakukan sebagai Manager (bisa menilai pegawai lain)? | Ya. Posisi `*-MGR` menjadi peran Manager | Ubah pemetaan peran di database | |
+| A1.3 | Apakah HR Manager diperlakukan sebagai Manager (bisa menilai pegawai lain)? | Ya. Posisi `*-MGR` menjadi peran Manager | Ubah pemetaan peran di database | Diganti 6 Des 2026 atas permintaan pengguna: HR Manager menjadi HR agar dapat memfinalisasi Daily KPI (`lib/neon/d4-rules.ts`; Buka Kembali Periode menunggu tabel `d4_period_reopenings` di Neon; di sandbox lewat migrasi `20261206120000`) |
 | A1.4 | Apa saja yang boleh dilihat Employee? | Hanya data miliknya sendiri: My Performance (profil) dan Daily KPI. Tidak bisa menulis selain Daily KPI | Tambah atau kurangi menu Employee | |
 | A1.5 | Apakah penilaian harus dilakukan bersama atasan (bukan hanya HR)? | Tidak wajib. Kolom "dinilai bersama" hanya ada di penilaian perubahan posisi dan opsional | Jadikan wajib di form dan API | |
 | A1.6 | "Informasi untuk HR staff, HR manager, dan HR director" (B20, 00:59:37) maksudnya apa? | Dibaca sebagai siapa yang melihat, dipenuhi lewat peran. Filter Levels yang dulu dibuat dari tafsiran lain sudah dihapus 13 Nov | Bila maksudnya laporan terpisah per jenjang, perlu kolom level resmi di master posisi D3 | |
@@ -41,7 +41,7 @@ Cara memakai: tanyakan per kelompok ke pihak yang disebut, tulis jawaban dan tan
 | No | Pertanyaan | Anggapan sekarang | Kalau jawabannya beda | Jawaban |
 |---|---|---|---|---|
 | A3.1 | Apakah Actual diisi dari rata-rata Daily KPI lalu ditinjau HR, atau HR menilai dari nol? | Diisi dari rata-rata Daily KPI (Compiled), HR meninjau sebelum menyimpan (K9, belum diuji ke HR) | Tampilkan nilai diri terpisah dari isian HR | |
-| A3.2 | Skor tepat 85 masuk Average atau High? Skor tepat 80? | 85 masuk Average, 80 masuk Average. Di bawah 80 Under, di atas 85 High | Ubah batas di `performanceBand` | |
+| A3.2 | Skor tepat 85 masuk Average atau High? Skor tepat 80? | 85 masuk Average, 80 masuk Average. Di bawah 80 Under, di atas 85 High | Ubah batas di `performanceBand` | Mas Bram, 1 Des 2026: Average adalah 80 sampai 85, bukan hanya 85 (sesuai anggapan sekarang). |
 | A3.3 | Apakah nama Core KPI boleh diubah penilai di form? | Boleh; bobot dan target tidak bisa diubah | Kunci nama KPI | |
 | A3.4 | Siapa yang boleh merevisi Performance Review, dan sampai kapan? | HR atau Manager mana pun (kecuali yang dinilai), tanpa batas waktu; harus mencentang Save as revision | Batasi ke HR atau penilai asli (usulan K8) dan/atau beri batas waktu | |
 | A3.5 | Apakah revisi wajib menyertakan alasan? | Tidak; belum ada kolom alasan | Migrasi kolom alasan (K5) | |

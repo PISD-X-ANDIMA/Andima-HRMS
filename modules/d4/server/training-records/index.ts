@@ -1,6 +1,6 @@
 import { compareCompetencies } from "../../competency/service";
 import type { TrainingFollowUp, TrainingStatus } from "../../training/types";
-import { assertNeedOpen, assertNoDuplicateTraining, assertNotSelf, assertTrainingChange, trainingSyncRevision, assertTrainingDate, assertTrainingFollowUp, lastAssessedAt, localToday, planTrainingCompletion, retrainingNotes, TRAINING_DECISIONS, TRAINING_FOLLOW_UPS, TRAINING_RESULTS } from "../../shared/rules";
+import { assertNeedOpen, assertNoDuplicateTraining, assertNotSelf, assertTrainingChange, trainingSyncRevision, assertTrainingDate, assertTrainingFollowUp, assertTrainingHeld, lastAssessedAt, localToday, planTrainingCompletion, retrainingNotes, TRAINING_DECISIONS, TRAINING_FOLLOW_UPS, TRAINING_RESULTS } from "../../shared/rules";
 import { latestDevelopment, latestTraining, type D4LiveSnapshot } from "../../supabase/types";
 import { ApiError, employeeFilter, enforce, field, readJson, toApiError } from "../_lib/http";
 import { d4Session, requireWriter } from "../_lib/session";
@@ -79,6 +79,7 @@ async function versionOne({ repository, access, snapshot }: WriteContext, id: st
   if (!current) throw new ApiError("NOT_FOUND", "Training tidak ditemukan.");
   enforce(() => assertNotSelf(access.employeeId, current.employeeId));
   enforce(() => assertTrainingChange(current.status, status, notes));
+  enforce(() => assertTrainingHeld(current.status, status, current.date));
   await repository.updateTraining(id, status, result, notes);
   await syncDevelopment(repository, current.developmentNeedId);
   return { trainingId: id, status };
@@ -107,6 +108,7 @@ export async function recordTrainingFollowUp(request: Request, id: string) {
   if (!history.length) throw new ApiError("NOT_FOUND", "Training tidak ditemukan.");
   enforce(() => assertNotSelf(access.employeeId, history[0].employeeId));
   enforce(() => assertTrainingFollowUp(history, input, latestDevelopment(snapshot).find((item) => item.needId === history[0].developmentNeedId)));
+  if (followUp === "Retraining") enforce(() => assertTrainingDate("Planned", input.date ?? ""));
   const retrainingId = await repository.recordTrainingFollowUp(id, input, snapshot);
   await syncDevelopment(repository, history[0].developmentNeedId);
   return { trainingId: id, followUp, retrainingId };
@@ -185,6 +187,7 @@ export async function bulkTraining(request: Request) {
   if (!Array.isArray(items) || !items.length || items.length > BULK_MAX) throw new ApiError("VALIDATION_FAILED", `Field items wajib berisi 1 sampai ${BULK_MAX} baris.`);
   let snapshot = await writer.repository.loadSnapshot();
   const written = new Set<string>();
+  const createdOn = new Set<string>();
   const results: BulkRowResult[] = [];
   for (const item of items) {
     let employeeId: string | undefined;
@@ -195,10 +198,12 @@ export async function bulkTraining(request: Request) {
       const trainingId = op === "create" ? "" : field.text(row, "trainingId", { max: 100 });
       employeeId = op === "create" ? field.uuid(row, "employeeId") : latestTraining(snapshot).find((entry) => entry.trainingId === trainingId)?.employeeId;
       // Only completion reads what an earlier row of the same employee can change (the requirement, the latest trainings,
-      // the last competency assessment); create and version rows check their own requirement or training.
-      if (op === "complete" && employeeId && written.has(employeeId)) snapshot = await writer.repository.loadSnapshot();
+      // the last competency assessment). A create row checks for a duplicate on its own requirement, so it reloads only
+      // when an earlier row created on that requirement (team review 5 Dec 2026: the same training listed several times).
+      const needId = op === "create" ? String(row.developmentNeedId ?? "") : "";
+      if ((op === "complete" && employeeId && written.has(employeeId)) || (needId && createdOn.has(needId))) snapshot = await writer.repository.loadSnapshot();
       const context = { ...writer, snapshot };
-      if (op === "create") await createOne(context, parseCreate(row));
+      if (op === "create") { await createOne(context, parseCreate(row)); createdOn.add(needId); }
       else if (op === "version") await versionOne(context, trainingId, parseVersion(row));
       else await completeOne(context, trainingId, parseComplete(row));
       results.push({ ok: true });

@@ -11,6 +11,7 @@ import { includesText, today } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { DateField, FormError, FormModal, ModalActions, RadioField, SelectField, TextAreaField, TextField } from "../../ui/forms";
 import { cx, Notice, statusLabel } from "../../ui/primitives";
+import { DUPLICATE_TRAINING, SessionHint, useSessionNeeds } from "./SessionParts";
 import { BACKGROUND, PASSED_HELPER } from "./TrainingModals";
 
 // TextAreaField's default limit, the server limit of notes.
@@ -32,10 +33,16 @@ function TargetList({ items, noun, picked, onChange, issues }: { items: readonly
       {items.map((item) => <li key={item.key}><label className="flex cursor-pointer items-start gap-2.5 px-3 py-2.5 text-sm hover:bg-muted">
         <input type="checkbox" checked={picked.has(item.key)} onChange={() => toggle(item.key)} data-testid={`bulk-target-${item.key}`} className="mt-0.5 size-4 shrink-0 accent-primary-600" />
         <span className="min-w-0 break-words text-ink">{item.label}{item.detail && <span className="block text-xs text-ink-3">{item.detail}</span>}
-          {picked.has(item.key) && issues?.get(item.key) && <span data-testid={`bulk-issue-${item.key}`} className="mt-1 block text-xs font-semibold text-warning">{t("Tidak ikut disimpan: {reason}", { reason: t(issues.get(item.key)!) })}</span>}</span>
+          {picked.has(item.key) && <IssueNote id={item.key} reason={issues?.get(item.key)} />}</span>
       </label></li>)}
     </ul>
   </fieldset>;
+}
+
+/** Why a ticked row will not be saved, under its label in TargetList and NeedPicker. */
+function IssueNote({ id, reason }: { id: string; reason?: string }) {
+  const { t } = useLanguage();
+  return reason ? <span data-testid={`bulk-issue-${id}`} className="mt-1 block text-xs font-semibold text-warning">{t("Tidak ikut disimpan: {reason}", { reason: t(reason) })}</span> : null;
 }
 
 /** Rows a bulk save refused, with the reason the single-row save gives; they stay selected for another try. */
@@ -53,7 +60,7 @@ function FailureList({ failures }: { failures: readonly BulkFailure[] }) {
  * Participants on a training (PST 2, "kalau temennya mau ikut"). A training always belongs to a requirement, so a
  * colleague without an open one is not listed and needs Add Requirement first.
  */
-function NeedPicker({ choices, picked, onChange, error }: { choices: readonly BulkNeed[]; picked: ReadonlySet<string>; onChange: (picked: Set<string>) => void; error?: string }) {
+function NeedPicker({ choices, picked, onChange, error, issues }: { choices: readonly BulkNeed[]; picked: ReadonlySet<string>; onChange: (picked: Set<string>) => void; error?: string; issues?: ReadonlyMap<string, string> }) {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const shown = choices.filter((item) => includesText(item.label, query));
@@ -65,13 +72,15 @@ function NeedPicker({ choices, picked, onChange, error }: { choices: readonly Bu
     <ul className="mt-2 max-h-56 divide-y divide-line overflow-y-auto rounded-xl border border-line">
       {shown.map((item) => <li key={item.key}><label className="flex cursor-pointer items-start gap-2.5 px-3 py-2.5 text-sm hover:bg-muted">
         <input type="checkbox" checked={picked.has(item.key)} onChange={() => toggle(item.key)} data-testid={`pick-need-${item.key}`} className="mt-0.5 size-4 shrink-0 accent-primary-600" />
-        <span className="min-w-0 break-words text-ink">{item.label}</span>
+        <span className="min-w-0 break-words text-ink">{item.label}{picked.has(item.key) && <IssueNote id={item.key} reason={issues?.get(item.key)} />}</span>
       </label></li>)}
       {!shown.length && <li className="px-3 py-2.5 text-sm text-ink-3">{t("Tidak ada requirement yang cocok.")}</li>}
     </ul>
     <p className={cx("mt-1.5 text-xs", error ? "text-danger" : "text-ink-3")}>{error ?? t("{count} dipilih. Pegawai tanpa requirement terbuka tidak ada di daftar; buat dulu lewat Add Requirement.", { count: picked.size })}</p>
   </fieldset>;
 }
+
+const ALL_ON_SESSION = msg("Semua requirement yang dipilih sudah punya training dengan nama dan tanggal ini.");
 
 /**
  * Add Training for several requirements at once: one training each, with the same activity and date. The requirements
@@ -93,11 +102,16 @@ export function BulkTrainingModal({ needs, choices, initial, title = "Add Traini
   const [error, setError] = useState("");
   const [failures, setFailures] = useState<BulkFailure[]>([]);
   const [touched, setTouched] = useState(false);
-  const targets = (needs ?? choices ?? []).filter((item) => picked.has(item.key));
+  const joined = useSessionNeeds(activity, date);
+  const issues = new Map([...joined].map((key) => [key, DUPLICATE_TRAINING]));
+  const targets = (needs ?? choices ?? []).filter((item) => picked.has(item.key) && !joined.has(item.key));
+  // Everything picked is already on the typed session: say that, not "choose a requirement" (review 6 Dec 2026).
+  const allJoined = picked.size > 0 && !targets.length && [...picked].every((key) => joined.has(key));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setTouched(true);
+    if (allJoined) { setError(t(ALL_ON_SESSION)); return; }
     const missing = [!targets.length && "requirement", !activity.trim() && t("training/activity"), !date && t("date")].filter(Boolean);
     if (missing.length) { setError(t("Lengkapi {fields} sebelum menyimpan.", { fields: missing.join(", ") })); return; }
     setError("");
@@ -124,30 +138,31 @@ export function BulkTrainingModal({ needs, choices, initial, title = "Add Traini
     <form id="d4-modal-form" onSubmit={submit} noValidate className="space-y-5">
       <FormError message={error} />
       <FailureList failures={failures} />
-      {choices ? <NeedPicker choices={choices} picked={picked} onChange={setPicked} error={touched && !targets.length ? t("Pilih minimal satu requirement.") : undefined} />
-        : <TargetList items={needs ?? []} noun={msg("{count} dari {total} requirement dipilih")} picked={picked} onChange={setPicked} />}
+      {choices ? <NeedPicker choices={choices} picked={picked} onChange={setPicked} issues={issues} error={touched && !targets.length ? t(allJoined ? ALL_ON_SESSION : "Pilih minimal satu requirement.") : undefined} />
+        : <TargetList items={needs ?? []} noun={msg("{count} dari {total} requirement dipilih")} picked={picked} onChange={setPicked} issues={issues} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label={t("Training / activity")} testId="bulk-training-activity" required maxLength={200} value={activity} onChange={(event) => setActivity(event.target.value)}
+        <TextField label={t("Training / activity")} testId="bulk-training-activity" list="session-names-bulk" required maxLength={200} value={activity} onChange={(event) => setActivity(event.target.value)}
           error={touched && !activity.trim() ? t("Nama aktivitas wajib diisi.") : undefined} className="sm:col-span-2" />
         <DateField label={t("Date")} testId="bulk-training-date" required min={status === "Planned" ? today() : undefined} value={date} onChange={(event) => setDate(event.target.value)} error={touched && !date ? t("Tanggal wajib diisi.") : undefined} />
+        <SessionHint listId="session-names-bulk" activity={activity} date={date} min={status === "Planned" ? today() : undefined} blocked={allJoined} onPickDate={setDate} />
         <SelectField label={t("Status")} testId="bulk-training-status" required value={status} onChange={(event) => setStatus(event.target.value as TrainingStatus)}
           helper={t("Completed dicatat per training lewat Update Progress, karena hasil dan keputusannya per orang.")}>
           {(["Planned", "In Progress"] as const).map((item) => <option key={item} value={item}>{t(statusLabel(item))}</option>)}
         </SelectField>
       </div>
-      <TextAreaField label={t("Notes")} testId="bulk-training-notes" maxLength={NOTES_MAX} value={notes} onChange={(event) => setNotes(event.target.value)} helper={`${notes.length}/${NOTES_MAX}`} />
+      <TextAreaField label={t("Notes")} testId="bulk-training-notes" maxLength={NOTES_MAX} value={notes} onChange={(event) => setNotes(event.target.value)} />
     </form>
   </FormModal>;
 }
 
 const PASSED_OPTIONS = [
-  { value: "Meets requirement", label: "Gap closed: Meets requirement", description: msg("Gap tertutup. Untuk requirement dari Competency Gap, hanya tersimpan bila level di data kompetensi (D3) sudah memenuhi."), testId: "meets-requirement" },
+  { value: "Meets requirement", label: msg("Gap closed: Meets requirement"), description: msg("Gap tertutup. Untuk requirement dari Competency Gap, hanya tersimpan bila level di data kompetensi (D3) sudah memenuhi."), testId: "meets-requirement" },
   // Retraining after a pass waits for the reassessment (interview 14 Oct, part 2, 00:53:31), so it is not offered here.
   { value: DECIDE_LATER, label: DECIDE_LATER, description: msg("Hasil Passed disimpan sekarang. Setelah kompetensinya dinilai ulang di Competency Gap, pilih Meets requirement atau Retraining dari Next step."), testId: "decide-later" },
 ];
 const NOT_PASSED_OPTIONS = [
-  { value: "Retraining", label: "Retraining", description: msg("Training ulang untuk requirement yang sama, dibuat dengan status Planned.") },
-  { value: "Other follow-up", label: "Other follow-up", description: msg("Coaching, rotasi, atau eskalasi ke atasan. Catatan wajib.") },
+  { value: "Retraining", label: msg("Retraining"), description: msg("Training ulang untuk requirement yang sama, dibuat dengan status Planned.") },
+  { value: "Other follow-up", label: msg("Other follow-up"), description: msg("Coaching, rotasi, atau eskalasi ke atasan. Catatan wajib.") },
 ];
 
 /**
@@ -221,17 +236,18 @@ export function BulkProgressModal({ trainings, onClose, onDone }: { trainings: r
         </SelectField>
         {result && <RadioField label={result === "Passed" ? t("Competency after training") : t("Follow-up")} testId={result === "Passed" ? "bulk-reassessment" : "bulk-follow-up"} required value={decision}
           helper={result === "Passed" ? t(PASSED_HELPER) : undefined}
-          onChange={(value) => { setDecision(value); setError(""); }} options={(result === "Passed" ? PASSED_OPTIONS : NOT_PASSED_OPTIONS).map((item) => ({ ...item, description: t(item.description) }))}
+          onChange={(value) => { setDecision(value); setError(""); }} options={(result === "Passed" ? PASSED_OPTIONS : NOT_PASSED_OPTIONS).map((item) => ({ ...item, label: t(item.label), description: t(item.description) }))}
           error={touched && !decision ? (result === "Passed" ? t("Hasil reassessment wajib dipilih.") : t("Pilih tindak lanjut.")) : undefined} />}
         {retraining && <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label={t("Retraining / activity")} testId="bulk-retraining-activity" required maxLength={200} value={activity} onChange={(event) => setActivity(event.target.value)} className="sm:col-span-2"
+          <TextField label={t("Retraining / activity")} testId="bulk-retraining-activity" list="session-names-bulk-retraining" required maxLength={200} value={activity} onChange={(event) => setActivity(event.target.value)} className="sm:col-span-2"
             error={touched && !activity.trim() ? t("Nama training wajib diisi.") : undefined} />
           <DateField label={t("Date")} testId="bulk-retraining-date" required min={today()} value={date} onChange={(event) => setDate(event.target.value)} error={touched && !date ? t("Tanggal wajib diisi.") : undefined} />
+          <SessionHint listId="session-names-bulk-retraining" activity={activity} date={date} min={today()} onPickDate={setDate} />
         </div>}
       </>}
       <TextAreaField label={t("Update notes")} testId="bulk-progress-notes" required={other} maxLength={NOTES_MAX} value={notes} onChange={(event) => setNotes(event.target.value)}
         error={touched && other && !notes.trim() ? t("Catatan wajib diisi.") : undefined}
-        helper={`${other ? `${t("Tulis langkahnya (coaching, rotasi, atau eskalasi ke atasan), siapa, dan kapan.")} ` : ""}${notes.length}/${NOTES_MAX}`} />
+        helper={other ? t("Tulis langkahnya (coaching, rotasi, atau eskalasi ke atasan), siapa, dan kapan.") : undefined} />
     </form>
   </FormModal>;
 }
