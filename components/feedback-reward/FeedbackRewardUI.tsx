@@ -58,20 +58,25 @@ export function NotificationPanel({ notifications, unreadCount }: { notification
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
-  function markRead(id: string) {
+  // Marks a notification read. With `openHref` (an unread notification that was
+  // clicked) the detail page opens afterwards, so it already shows the new
+  // status; if marking fails, the page still opens.
+  function markRead(id: string, openHref?: string) {
     const form = new FormData();
     form.set("id", id);
     setMessage("");
     startTransition(async () => {
       try {
         const result = await markNotificationRead(form);
-        if ("error" in result) {
+        if ("error" in result && !openHref) {
           setMessage(language === "id" ? result.error : "Could not mark the notification as read. Please try again.");
           return;
         }
         window.dispatchEvent(new Event("d3:feedback-notifications-changed"));
-        router.refresh();
+        if (openHref) router.push(openHref);
+        else router.refresh();
       } catch {
+        if (openHref) { router.push(openHref); return; }
         setMessage(language === "id" ? "Notifikasi belum dapat diperbarui. Silakan coba lagi." : "Could not update the notification. Please try again.");
       }
     });
@@ -79,7 +84,7 @@ export function NotificationPanel({ notifications, unreadCount }: { notification
   return <section className={`${cardClass} p-5`}>
     <div className="flex items-center justify-between gap-3"><div><p className={pageTitleClass.eyebrow}>{t("notifications")}</p><h2 className="mt-1 font-[family-name:var(--font-poppins)] text-base font-bold text-slate-900">{unreadCount ? `${unreadCount} ${t("unread")}` : language === "id" ? "Semua terbaca" : "All caught up"}</h2></div><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600"><Bell size={18} /></span></div>
     {message && <p role="alert" className="mt-3 text-sm text-red-700">{message}</p>}
-    {notifications.length ? <div className="mt-4 divide-y divide-slate-100">{notifications.slice(0, 4).map((item) => <div key={item.id} className="py-3 first:pt-0"><Link href={`/feedback-reward/${item.entity_type === "FEEDBACK" ? "feedback" : "reward"}/${item.entity_id}`} className={`block text-sm leading-5 hover:underline ${item.read_at ? "text-slate-500" : "font-semibold text-slate-800"}`}>{item.message}</Link><div className="mt-1 flex flex-wrap items-center gap-3"><span className="text-xs text-slate-400">{dateLabel(item.created_at, true, language)}</span>{!item.read_at && <button type="button" disabled={pending} onClick={() => markRead(item.id)} className="text-xs font-semibold text-blue-700 hover:underline disabled:opacity-50">{language === "id" ? "Tandai sudah dibaca" : "Mark as read"}</button>}</div></div>)}</div> : <p className="mt-4 text-sm text-slate-500">{t("noNotifications")}</p>}
+    {notifications.length ? <div className="mt-4 divide-y divide-slate-100">{notifications.slice(0, 4).map((item) => { const href = `/feedback-reward/${item.entity_type === "FEEDBACK" ? "feedback" : "reward"}/${item.entity_id}`; return <div key={item.id} className="py-3 first:pt-0"><Link href={href} onClick={(event) => { if (item.read_at || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return; event.preventDefault(); markRead(item.id, href); }} aria-disabled={pending} className={`block text-sm leading-5 hover:underline ${item.read_at ? "text-slate-500" : "font-semibold text-slate-800"}`}>{item.message}</Link><div className="mt-1 flex flex-wrap items-center gap-3"><span className="text-xs text-slate-400">{dateLabel(item.created_at, true, language)}</span>{!item.read_at && <button type="button" disabled={pending} onClick={() => markRead(item.id)} className="text-xs font-semibold text-blue-700 hover:underline disabled:opacity-50">{language === "id" ? "Tandai sudah dibaca" : "Mark as read"}</button>}</div></div>; })}</div> : <p className="mt-4 text-sm text-slate-500">{t("noNotifications")}</p>}
   </section>;
 }
 

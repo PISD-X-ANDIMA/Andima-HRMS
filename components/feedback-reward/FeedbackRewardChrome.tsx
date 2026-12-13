@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Award, ClipboardCheck, Gift, MessageSquareText } from "lucide-react";
 import type { ReactNode } from "react";
-import { TranslatedText } from "@/components/i18n/LocalizedText";
+import { LocalizedText, TranslatedText } from "@/components/i18n/LocalizedText";
 import BackLink from "@/components/ui/BackLink";
 import { UrlPaginationInfo } from "@/components/ui/PaginationInfo";
 import { paginationClass as p } from "@/components/ui/pagination";
@@ -70,5 +70,29 @@ export function FeedbackPagination({ page, totalPages, pageParam = "page", pageS
       <UrlPaginationInfo page={page} totalPages={totalPages} pageSize={pageSize ?? 10} withPageSize={withPageSize} />
       <UrlPageCapsule page={page} totalPages={totalPages} pageParam={pageParam} />
     </div>
+  );
+}
+
+// BUG-D3-045: footer for the Feedback & Reward tables, the same as the other D3
+// tables in the combined app: "Showing 1–10 of 24 feedback" and, below it, the
+// shared "Page x of y | per page [10]" bar with the page capsule. The page and
+// page size stay in the URL (?page=, ?page_size=).
+export function FeedbackTableFooter({ page, pageSize, totalItems, itemLabel, rowHint, pageParam = "page", withPageSize = true }: { page: number; pageSize: number; totalItems: number; itemLabel: { id: string; en: string }; rowHint?: { id: string; en: string }; pageParam?: string; withPageSize?: boolean }) {
+  if (totalItems <= 0) return null;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const current = Math.min(Math.max(page, 1), totalPages);
+  const first = (current - 1) * pageSize + 1;
+  const last = Math.min(current * pageSize, totalItems);
+  return (
+    <>
+      <div className="flex flex-col gap-1 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+        <span><LocalizedText id="Menampilkan" en="Showing" /> <b className="font-semibold text-slate-800">{first}–{last}</b> <LocalizedText id="dari" en="of" /> <b className="font-semibold text-slate-800">{totalItems}</b> <LocalizedText id={itemLabel.id} en={itemLabel.en} />.</span>
+        {rowHint && <span><LocalizedText id={rowHint.id} en={rowHint.en} /></span>}
+      </div>
+      <div className={`${p.nav} border-t border-slate-200 bg-white px-4 py-3`}>
+        <UrlPaginationInfo page={current} totalPages={totalPages} pageSize={pageSize} withPageSize={withPageSize} />
+        <UrlPageCapsule page={current} totalPages={totalPages} pageParam={pageParam} />
+      </div>
+    </>
   );
 }

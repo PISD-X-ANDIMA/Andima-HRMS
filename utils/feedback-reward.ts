@@ -142,10 +142,23 @@ export async function getOverview(params: SearchParams = {}) {
   return { feedback: feedback.data ?? [], rewards: rewards.data ?? [], feedbackCount: feedback.count ?? 0, rewardCount: rewards.count ?? 0, followUps, feedbackPage, rewardPage, feedbackPageSize, rewardPageSize };
 }
 
+// BUG-D3-043: an employee only ever sees their own records, and the D3 row
+// rules (lib/neon/ported-functions.ts, D3_POLICIES) already limit feedback and
+// rewards to employee_id = pg_temp.d3_feedback_employee_uuid(). The extra
+// filters did not use that same id: the B2 source list is readable through the
+// email-matched employee row, and access.employee_id is the email match too.
+// When an account's B2 source row and email row differ, the list came back
+// empty and every notification link opened a 404. So for employees the rules
+// alone decide; HR and managers keep the B2 source filter.
+function ownRowsOnly(access: { app_role: string }) {
+  return access.app_role === "EMPLOYEE";
+}
+
 export async function getRecords(kind: "feedback" | "reward", params: SearchParams) {
   const { supabase, access } = await getFeedbackContext();
-  const b2EmployeeIds = await getB2EmployeeIds(supabase);
-  if (!b2EmployeeIds.length) return { records: [], count: 0, page: pageNumber(params), pageSize: pageSizeParam(params) };
+  const ownOnly = ownRowsOnly(access);
+  const b2EmployeeIds = ownOnly ? [] : await getB2EmployeeIds(supabase);
+  if (!ownOnly && !b2EmployeeIds.length) return { records: [], count: 0, page: pageNumber(params), pageSize: pageSizeParam(params) };
   const page = pageNumber(params);
   const bounds = periodBounds(param(params, "period"));
   const search = param(params, "search").trim().slice(0, 100);
@@ -158,8 +171,7 @@ export async function getRecords(kind: "feedback" | "reward", params: SearchPara
   const searchFields = search ? feedbackFields.replace("d3_employee_feedback_employee_id_fkey(", "d3_employee_feedback_employee_id_fkey!inner(") : feedbackFields;
   if (kind === "feedback") query = supabase.from("d3_employee_feedback").select(searchFields, { count: "exact" }).order("date", { ascending: false }).order("id", { ascending: false });
   else query = supabase.from("d3_employee_rewards").select(rewardFields, { count: "exact" }).order("date", { ascending: false }).order("id", { ascending: false });
-  query = query.in("employee_id", b2EmployeeIds);
-  if (access.app_role === "EMPLOYEE") query = query.eq("employee_id", access.employee_id);
+  if (!ownOnly) query = query.in("employee_id", b2EmployeeIds);
   if (bounds) query = query.gte("date", bounds.start).lt("date", bounds.end);
   if (search) {
     const safeSearch = search.replace(/[,\%_()*"\\]/g, "").trim();
@@ -197,14 +209,15 @@ export async function getRecords(kind: "feedback" | "reward", params: SearchPara
 export async function getRecord(kind: "feedback" | "reward", id: string) {
   if (!/^[1-9]\d*$/.test(id)) notFound();
   const { supabase, access } = await getFeedbackContext();
-  const b2EmployeeIds = await getB2EmployeeIds(supabase);
-  if (!b2EmployeeIds.length) notFound();
+  const ownOnly = ownRowsOnly(access);
+  const b2EmployeeIds = ownOnly ? [] : await getB2EmployeeIds(supabase);
+  if (!ownOnly && !b2EmployeeIds.length) notFound();
   // Keep the two shaped selects separate from the generated union type.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const query: any = kind === "feedback"
-    ? supabase.from("d3_employee_feedback").select(feedbackFields).eq("id", id).in("employee_id", b2EmployeeIds)
-    : supabase.from("d3_employee_rewards").select(rewardFields).eq("id", id).in("employee_id", b2EmployeeIds);
-  if (access.app_role === "EMPLOYEE") query.eq("employee_id", access.employee_id);
+  let query: any = kind === "feedback"
+    ? supabase.from("d3_employee_feedback").select(feedbackFields).eq("id", id)
+    : supabase.from("d3_employee_rewards").select(rewardFields).eq("id", id);
+  if (!ownOnly) query = query.in("employee_id", b2EmployeeIds);
   const { data, error } = await query.maybeSingle();
   if (error) queryError(`${kind} detail`, error);
   if (!data) notFound();

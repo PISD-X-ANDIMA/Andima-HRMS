@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getFeedbackContext } from "@/utils/feedback-reward";
+import { createClient } from "@/utils/supabase/server";
 import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_LIMITS,
@@ -174,13 +175,68 @@ export async function updateRewardStatus(form: FormData): Promise<ActionResult> 
   return { success: true };
 }
 
+type ReadNotification = { id: string; entity_type: "FEEDBACK" | "REWARD"; entity_id: number };
+
+// BUG-D3-043: when an employee reads a notification, HR sees it too. Each
+// recipient has their own notification row, so HR follows an employee's reading
+// through the feedback status: feedback of the employee's that is still NEW
+// moves to READ ("Sudah dibaca" on HR's lists). No employee_id filter here: the
+// D3 row rules only let an employee update their own feedback. The status change
+// can send an "updated" notification; the employee caused it, so their unread
+// notifications about the same items are marked read with the ones they read.
+async function markReadAndSync(supabase: Awaited<ReturnType<typeof createClient>>, appRole: string, read: ReadNotification[], readAt: string): Promise<ActionResult | null> {
+  const feedbackIds = [...new Set(read.filter((item) => item.entity_type === "FEEDBACK").map((item) => item.entity_id))];
+  if (appRole === "EMPLOYEE" && feedbackIds.length) {
+    const seen = await supabase.from("d3_employee_feedback").update({ follow_up_status: "READ" }).in("id", feedbackIds).eq("follow_up_status", "NEW").select("id");
+    if (seen.error) return fail(seen.error, "mark_feedback_read");
+  }
+  for (const kind of ["FEEDBACK", "REWARD"] as const) {
+    const ids = [...new Set(read.filter((item) => item.entity_type === kind).map((item) => item.entity_id))];
+    if (!ids.length) continue;
+    const sameItems = await supabase.from("d3_feedback_reward_notifications").update({ read_at: readAt }).eq("entity_type", kind).in("entity_id", ids).is("read_at", null);
+    if (sameItems.error) return fail(sameItems.error, "mark_related_notifications_read");
+  }
+  return null;
+}
+
+// The notification actions are also called from the combined header bell on
+// every page, so they only need a signed-in account (no Feedback & Reward page
+// guard that would redirect or show a 404). The D3 row rules still decide which
+// notifications and feedback rows the account can change.
+async function notificationContext() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data } = await supabase.from("b2_register").select("app_role").eq("auth_user_id", user.id).eq("is_active", true).maybeSingle<{ app_role: string }>();
+  return { supabase, appRole: data?.app_role ?? "" };
+}
+
 export async function markNotificationRead(form: FormData): Promise<ActionResult> {
-  const { supabase } = await getFeedbackContext();
+  const context = await notificationContext();
+  if (!context) return reject("forbidden", "Silakan login ulang.");
+  const { supabase, appRole } = context;
   const id = line(form, "id");
   if (!uuid(id)) return reject("invalid_input", "Notifikasi tidak valid.");
-  const result = await supabase.from("d3_feedback_reward_notifications").update({ read_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle();
+  const readAt = new Date().toISOString();
+  const result = await supabase.from("d3_feedback_reward_notifications").update({ read_at: readAt }).eq("id", id).select("id, entity_type, entity_id").maybeSingle<ReadNotification>();
   if (result.error) return fail(result.error, "mark_notification_read");
   if (!result.data) return reject("not_found", "Notifikasi tidak ditemukan atau tidak dapat diakses.");
+  const synced = await markReadAndSync(supabase, appRole, [result.data], readAt);
+  if (synced) return synced;
+  revalidatePath("/feedback-reward", "layout");
+  return { success: true };
+}
+
+// "Mark all as read" in the combined header bell, with the same HR sync.
+export async function markAllNotificationsRead(): Promise<ActionResult> {
+  const context = await notificationContext();
+  if (!context) return reject("forbidden", "Silakan login ulang.");
+  const { supabase, appRole } = context;
+  const readAt = new Date().toISOString();
+  const result = await supabase.from("d3_feedback_reward_notifications").update({ read_at: readAt }).is("read_at", null).select("id, entity_type, entity_id");
+  if (result.error) return fail(result.error, "mark_all_notifications_read");
+  const synced = await markReadAndSync(supabase, appRole, (result.data ?? []) as ReadNotification[], readAt);
+  if (synced) return synced;
   revalidatePath("/feedback-reward", "layout");
   return { success: true };
 }

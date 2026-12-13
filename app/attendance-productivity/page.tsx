@@ -18,7 +18,6 @@ import { useLanguage } from "@/components/i18n/LanguageProvider";
 import LocationMapPreview from "@/components/attendance/LocationMapPreview";
 import TablePagination, { DEFAULT_TABLE_PAGE_SIZE } from "@/components/hrms/TablePagination";
 import DatePicker from "@/components/ui/DatePicker";
-import { useStableTableHeight } from "@/components/hrms/useStableTableHeight";
 import { badgeClass, buttonClass, cardClass, inputClass, labelClass, pageTitleClass, searchInputClass, tableClass, type BadgeTone, pageBgClass, pageContainerClass } from "@/components/ui/styles";
 
 // Small caption above a card title or stat value.
@@ -329,7 +328,6 @@ export default function AttendanceProductivityPage() {
   const totalPages = Math.max(1, Math.ceil(filteredData.length / tablePageSize));
   const currentPage = Math.min(tablePage, totalPages);
   const paginatedData = filteredData.slice((currentPage - 1) * tablePageSize, currentPage * tablePageSize);
-  const tableAreaAttach = useStableTableHeight({ pageSize: tablePageSize, rowCount: paginatedData.length, ready: !loading, fallbackRowHeight: 69 });
 
   const summary = useMemo(() => {
     const present = filteredData.filter(
@@ -637,7 +635,7 @@ export default function AttendanceProductivityPage() {
               </div>
             </div>
 
-            <div ref={tableAreaAttach} className="flex flex-col">
+            <div className="flex flex-col">
             {loading ? (
               <SkeletonTable rows={tablePageSize} columns={6} />
             ) : filteredData.length === 0 ? (

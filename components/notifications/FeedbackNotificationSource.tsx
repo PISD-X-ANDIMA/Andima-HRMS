@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { useNotificationSource, type NotificationTone } from "@/components/notifications/NotificationCenter";
 import { createClient } from "@/utils/supabase/client";
+import { markAllNotificationsRead, markNotificationRead } from "@/app/feedback-reward/actions";
 
 // Sumber "feedback" untuk lonceng gabungan: notifikasi Feedback & Reward D3 yang belum dibaca
 // (tabel d3_feedback_reward_notifications; aturan baris D3 hanya memberi notifikasi milik penerimanya).
@@ -60,17 +61,31 @@ export default function FeedbackNotificationSource() {
     return () => { window.clearTimeout(first); window.clearInterval(interval); window.removeEventListener("d3:feedback-notifications-changed", changed); };
   }, [refresh, pathname]);
 
+  // BUG-D3-043: read through the Feedback & Reward server action, which also
+  // moves the employee's NEW feedback to READ so HR sees it was read. If the
+  // action is unavailable for this account, only the notification is marked.
   const markRead = useCallback(async (ids: string[]) => {
     if (!ids.length) return;
-    const { error } = await createClient().from("d3_feedback_reward_notifications").update({ read_at: new Date().toISOString() }).in("id", ids);
-    if (error) return;
+    const synced = await Promise.all(ids.map(async (id) => {
+      const form = new FormData();
+      form.set("id", id);
+      try { return !("error" in await markNotificationRead(form)); } catch { return false; }
+    }));
+    if (synced.some((ok) => !ok)) {
+      const { error } = await createClient().from("d3_feedback_reward_notifications").update({ read_at: new Date().toISOString() }).in("id", ids);
+      if (error) return;
+    }
     window.dispatchEvent(new Event("d3:feedback-notifications-changed"));
     router.refresh();
   }, [router]);
 
   const markAllRead = useCallback(async () => {
-    const { error } = await createClient().from("d3_feedback_reward_notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
-    if (error) return;
+    let synced = false;
+    try { synced = !("error" in await markAllNotificationsRead()); } catch { synced = false; }
+    if (!synced) {
+      const { error } = await createClient().from("d3_feedback_reward_notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
+      if (error) return;
+    }
     window.dispatchEvent(new Event("d3:feedback-notifications-changed"));
     router.refresh();
   }, [router]);
@@ -86,8 +101,8 @@ export default function FeedbackNotificationSource() {
       tone: tone(item.entity_type),
       actionLabel: language === "id" ? "Buka Feedback & Reward" : "Open Feedback & Reward",
       onSelect: () => {
-        void markRead([item.id]);
-        router.push(`/feedback-reward/${isReward(item.entity_type) ? "reward" : "feedback"}/${item.entity_id}`);
+        // Mark first, then open, so the detail page already shows the new status.
+        void markRead([item.id]).finally(() => router.push(`/feedback-reward/${isReward(item.entity_type) ? "reward" : "feedback"}/${item.entity_id}`));
       },
     })),
     isLoading,
