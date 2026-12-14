@@ -8,16 +8,17 @@ import type { D4LiveSnapshot, KpiAssessment, KpiDailyEntry } from "../../../supa
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { catalogFor, KPI_TARGET, type KpiCatalog } from "../../../kpi/catalog";
 import { NO_TRAINING, orgFilters, periodOptions, byProgress, byRecent, canAssess, canFinalize, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScore, formatScorecard, includesText, lastSavedBy, listScore, pendingCompilation, positionOf, scorecardsOf, trainingHistory, trainings, trainingsOf, visibleEmployees } from "../../data/selectors";
-import { DataTable, PersonCell } from "../../ui/DataTable";
+import { DataTable, PagedList, PersonCell } from "../../ui/DataTable";
 import { FilterBar, FormModal, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
-import { Button, Card, ClampedText, Notice, SavedNotice, slug, statusLabel, StatusBadge } from "../../ui/primitives";
+import { Button, ButtonLink, Card, ClampedText, Notice, SavedNotice, slug, statusLabel, StatusBadge } from "../../ui/primitives";
 import { LineComment, targetLabel, weighted } from "../kpi/KpiFormModal";
 import { dailyEntriesOf, type DailyCompilation } from "../../../kpi/daily";
 import { HIGH_ABOVE, performanceBand, scaleMaxOf, scoreText, UNDER_BELOW } from "../../../kpi/scale";
-import { averageScores, BANDS, COMPETENCY_ORDER, competencySlices, dashboardAlerts, defaultPeriod, employeeHistory, gapRanking, matchesDashboardFilters, needsWithoutTrainingOf, openNeedCount, performanceSlices, profilePeriod, reviewCounts, trainingsInProgress, validScorecard, withoutKpiRole, type AlertTarget, type DashboardAlert, type Slice } from "./summary";
+import { averageScores, BANDS, COMPETENCY_ORDER, competencySlices, dashboardAlerts, defaultPeriod, employeeHistory, gapRanking, matchesDashboardFilters, needsWithoutTrainingOf, openNeedCount, performanceDays, performanceSlices, profilePeriod, reviewCounts, trainingsInProgress, validScorecard, withoutKpiRole, type AlertTarget, type DashboardAlert, type Slice } from "./summary";
 import { SummaryTiles, type SummaryRow } from "./SummaryTiles";
+import { D3FeedbackCard } from "./D3FeedbackCard";
 import { DevelopmentFormModal } from "../development/DevelopmentModals";
 import { FinalizeDailyModal } from "../kpi/FinalizeDailyModal";
 import { useLanguage } from "../../i18n/LanguageProvider";
@@ -49,6 +50,17 @@ export function DashboardPage() {
   return snapshot.role === "EMPLOYEE" ? <EmployeeProfilePage employeeId={snapshot.actorEmployeeId} own /> : <PeopleDashboard />;
 }
 
+function PerformanceFilters({ daily, day, dayOptions, set }: {
+  daily: boolean; day: string; dayOptions: string[]; set: (key: "view" | "day") => (value: string) => void;
+}) {
+  const { t, language } = useLanguage();
+  return <>
+    <SelectFilter label={t("Performance view")} testId="performance-view" emptyOption={false} value={daily ? "daily" : "period"} onChange={(value) => set("view")(value === "daily" ? value : "")}
+      options={[{ value: "period", label: t("Per period") }, { value: "daily", label: t("Per day") }]} />
+    {daily && day && <SelectFilter label={t("Date")} testId="performance-day" emptyOption={false} value={day} onChange={set("day")} options={dayOptions.map((item) => ({ value: item, label: formatDate(item, language) }))} />}
+  </>;
+}
+
 function PeopleDashboard() {
   const snapshot = useSnapshot();
   const { catalog: catalogSet } = useD4();
@@ -62,11 +74,8 @@ function PeopleDashboard() {
   const shown = period || defaultPeriod([...new Set([...(snapshot.kpiAssessments ?? []), ...snapshot.performance, ...(snapshot.kpiDaily ?? [])].map((item) => item.period))].sort().reverse());
   const catalog = useMemo(() => catalogSet && shown ? catalogFor(catalogSet, shown) : null, [catalogSet, shown]);
   const listScale = scaleMaxOf(catalog?.version);
-  // Mas Bram (1 Dec 2026): Performance Review figures per period (finalized) or per day (that day's Daily KPI). The day
-  // list holds only dates with entries in the period, newest first, so a chosen day is never empty by construction.
   const daily = view === "daily";
-  const dayOptions = useMemo(() => [...new Set((snapshot.kpiDaily ?? []).filter((entry) => entry.period === shown).map((entry) => entry.entryDate))].sort().reverse(), [snapshot, shown]);
-  const day = daily ? (dayOptions.includes(dayParam) ? dayParam : dayOptions[0] ?? "") : "";
+  const { dayOptions, day } = useMemo(() => performanceDays(snapshot.kpiDaily ?? [], shown, dayParam), [snapshot, shown, dayParam]);
 
   const rows = useMemo<Row[]>(() => visibleEmployees(snapshot).map((employee) => {
     // Every row shows the same period: the chosen one, else the latest period that has started (bug 20).
@@ -95,7 +104,13 @@ function PeopleDashboard() {
 
   const noKpi = withoutKpiRole(snapshot, rows, catalog);
   const org = orgFilters(snapshot, t, department, position, set("department"), set("position"));
-  const profileHref = (row: Row) => `/dashboard/employee/${row.employee.id}${row.period ? `?period=${row.period}` : ""}`;
+  const profileHref = (row: Row) => {
+    const query = new URLSearchParams();
+    if (row.period) query.set("period", row.period);
+    if (daily) query.set("view", "daily");
+    if (daily && day) query.set("day", day);
+    return `/dashboard/employee/${row.employee.id}${query.size ? `?${query}` : ""}`;
+  };
 
   return <>
     <PageHeader title={t("People Dashboard")} subtitle={t("KPI, performance, gap kompetensi, development, dan training per pegawai untuk periode yang sama.")} />
@@ -105,9 +120,7 @@ function PeopleDashboard() {
       period={<PeriodFilter testId="latest-period" emptyOption={false} value={shown} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
       {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.department} />}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.position} />}
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Performance view")} testId="performance-view" emptyOption={false} value={daily ? "daily" : "period"} onChange={(value) => set("view")(value === "daily" ? value : "")}
-        options={[{ value: "period", label: t("Per period") }, { value: "daily", label: t("Per day (Daily KPI)") }]} />}
-      {daily && <SelectFilter label={t("Date")} testId="performance-day" emptyOption={false} value={day} onChange={set("day")} options={dayOptions.map((item) => ({ value: item, label: formatDate(item, language) }))} />}
+      <PerformanceFilters daily={daily} day={day} dayOptions={dayOptions} set={set} />
       {/* FR-D4-004 B: performance category (1–100 scorecards only); the Katalon id keeps the old "categories" name. */}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Performance")} testId="all-categories" value={band} onChange={set("band")} options={BANDS.map((item) => ({ value: item, label: t(item) }))} />}
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Competency status")} testId="all-competency-status" value={competency} onChange={set("competency")} options={COMPETENCY_ORDER.map((item) => ({ value: item, label: t(item) }))} />}
@@ -132,7 +145,7 @@ function PeopleDashboard() {
         // Position and department share one column so the nine summary columns fit at 1440px.
         { key: "position", header: t("Position / Department"), wrap: true, secondary: true, cell: (row) => <><span className="block">{row.position}</span><span className="block text-xs text-ink-3">{departmentOf(snapshot, row.employee)?.name ?? "—"}</span></> },
         // No Period column: every row shows the period chosen in the filter, which the filter bar already says (24 Nov 2026).
-        { key: "kpi", header: daily ? `Daily KPI (/${listScale})` : `Total KPI (/${listScale})`, className: "tabular-nums", cell: (row) => <ScoreCell scorecard={row.scorecard} compiled={row.compiled} listScale={listScale} /> },
+        { key: "kpi", header: daily ? `${t("Daily KPI")} (/${listScale})` : `Total KPI (/${listScale})`, className: "tabular-nums", cell: (row) => <ScoreCell scorecard={row.scorecard} compiled={row.compiled} listScale={listScale} /> },
         { key: "gap", header: t("Competency"), cell: (row) => <StatusBadge status={row.gap} /> },
         { key: "needs", header: t("Open dev."), className: "tabular-nums", secondary: true, cell: (row) => row.openNeeds || "—" },
         // Wraps so "Completed, awaiting follow-up" takes two lines; on one line the table scrolled sideways at 1024 and 768 px.
@@ -231,7 +244,8 @@ function PerformanceCard({ rows, catalog, noKpi, daily }: { rows: readonly Row[]
         <span className="text-sm text-ink-2">{t("/ {scale} rata-rata Total KPI · {count} scorecard", { scale: item.scaleMax, count: item.count })}</span>
       </p>)}
       <p className="mt-2 text-sm text-ink-2">{t("{missing} dari {total} pegawai belum punya Performance Review pada periode ini.", { missing, total })}{unscored ? ` ${t("{count} scorecard tidak dihitung dalam rata-rata karena datanya tidak valid.", { count: unscored })}` : ""}</p>
-    </div> : <p className="text-sm text-ink-3">{t("Belum ada Performance Review pada periode ini.")} <Link href="/performance" className="font-semibold text-primary-600 hover:underline">{t("Buka Performance Review")}</Link></p>}
+    </div> : <p className="text-sm text-ink-3">{t("Belum ada Performance Review pada periode ini.")}</p>}
+    {missing >= total && <ButtonLink href="/performance" size="sm" testId="kpi-open-performance" className="mt-3">{t("Buka Performance Review")}</ButtonLink>}
     {compiledNote}
     {noKpiNote}
     <p className="mt-4 text-xs leading-5 text-ink-3">{t("Kategori Under / Average / High berlaku mulai scorecard skala 1–100 (V6, Nov 2026).")}</p>
@@ -270,13 +284,10 @@ function GapRankingCard({ snapshot, rows }: { snapshot: D4LiveSnapshot; rows: re
 type AlertForm = { kind: "assign" | "finalize"; target: AlertTarget };
 
 const ALERT_PAGES: Record<string, string> = { performance: "Performance Review", "daily-kpi": "Daily KPI", competency: "Competency Gap", training: "Training Tracking" };
-// Text links as on the group site: a 40 px button made the names row twice as tall and pushed the names away from the
-// count above them (user request, 30 Nov 2026).
-const ALERT_LINK = "rounded text-sm font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500";
 
 /**
  * Alerts that ask HR or a manager to act (29 Nov 2026), laid out as on the group site andima-hrms-pi (user request,
- * 30 Nov 2026): the title, one sentence with the count, the first names right under it, and text links. HR and managers
+ * 30 Nov 2026): the title, one sentence with the count, the first names right under it, and small buttons (text links until 7 Dec 2026). HR and managers
  * get Assign training or Finalize, which opens its form here for one person, or for several a list of the people with
  * the button for each. Everyone gets Open at the top right: the page of the one person, or the list showing only the
  * alert's rows. A row about the user themself only links, and says why.
@@ -289,7 +300,7 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
   const [saved, setSaved] = useState<{ text: string; href: string } | null>(null);
   const [peopleFor, setPeopleFor] = useState<DashboardAlert | null>(null);
   const start = (alert: DashboardAlert, target: AlertTarget) => { setPeopleFor(null); setForm({ kind: alert.kind as AlertForm["kind"], target }); };
-  // Finalizing is HR's alone (Mas Bram, 1 Dec 2026); assigning training stays with HR and managers.
+  // Finalizing is HR's alone (D4 notes, 4 Dec 2026); assigning training stays with HR and managers.
   const canAct = (alert: DashboardAlert) => (target: AlertTarget) => alert.kind === "finalize" ? canFinalize(snapshot, target.employeeId) : writer && canAssess(snapshot, target.employeeId);
   const compiled = form?.kind === "finalize" && form.target.period ? pendingCompilation(snapshot, form.target.employeeId, form.target.period) : null;
   // A writer's own row only links (assertNotSelf), so the row says why instead of leaving a lone Open link.
@@ -312,7 +323,7 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
                 the follow-up below in the tab order. */}
             <div className="flex items-start justify-between gap-3">
               <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-ink">{alert.title}{alert.label && <span data-testid={`alert-label-${alert.key}`} className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning">{alert.label}</span>}</p>
-              <AlertLink href={alert.href} testId={one ? `link-alert-${alert.key}-${one.employeeId}` : `link-alert-${alert.key}`} />
+              <AlertLink href={alert.href} testId={one ? `alert-${alert.key}-${one.employeeId}` : `alert-${alert.key}`} />
             </div>
             <p className="mt-0.5 text-sm text-ink-2"><span className="font-semibold tabular-nums">{alert.count}</span> {alert.detail}</p>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
@@ -321,8 +332,8 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
                 {one && ownNote(alert, one)}
                 {/* Christa, 4 Dec 2026: a manager found only Open here and asked where Finalize went; it is HR's alone. */}
                 {alert.kind === "finalize" && snapshot.role !== "HR" && <p data-testid={`alert-note-${alert.key}`} className="mt-0.5 text-xs text-ink-3">{alert.action}</p>}</div>
-              {alert.button && (one ? canAct(alert)(one) : alert.targets.some(canAct(alert))) && <button type="button" data-testid={one ? `btn-alert-${alert.key}-${one.employeeId}` : `btn-alert-people-${alert.key}`}
-                onClick={() => one ? start(alert, one) : setPeopleFor(alert)} className={`${ALERT_LINK} ml-auto`}>{alert.button}</button>}
+              {alert.button && (one ? canAct(alert)(one) : alert.targets.some(canAct(alert))) && <Button variant="secondary" size="sm" data-testid={one ? `btn-alert-${alert.key}-${one.employeeId}` : `btn-alert-people-${alert.key}`}
+                onClick={() => one ? start(alert, one) : setPeopleFor(alert)} className="ml-auto">{alert.button}</Button>}
             </div>
           </div>
         </li>;
@@ -330,10 +341,11 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
     </ul> : <p data-testid="alerts-empty" className="text-sm text-ink-3">{t("Tidak ada alert untuk daftar ini.")}</p>}
     {peopleFor && <FormModal title={peopleFor.title} description={[`${peopleFor.count} ${peopleFor.detail}`, writer && peopleFor.action].filter(Boolean).join(" ")} onClose={() => setPeopleFor(null)}
       footer={<Button data-testid="btn-close-alert-people" onClick={() => setPeopleFor(null)}>{t("Close")}</Button>}>
-      <ul data-testid="alert-people" className="divide-y divide-line">{peopleFor.targets.map((target) => <li key={target.href} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
+      <PagedList id="alert-people" items={peopleFor.targets} itemKey={(target) => target.href} noun="employees">{(visible) =>
+      <ul data-testid="alert-people" className="divide-y divide-line">{visible.map((target) => <li key={target.href} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
         <span className="min-w-0"><span className="block truncate text-sm text-ink">{target.name}</span>{ownNote(peopleFor, target)}</span>
         <AlertActions alert={peopleFor} target={target} canAct={canAct(peopleFor)(target)} onStart={start} />
-      </li>)}</ul>
+      </li>)}</ul>}</PagedList>
     </FormModal>}
     {form?.kind === "assign" && form.target.scorecardId && <DevelopmentFormModal employeeId={form.target.employeeId} sourceType="performance_context" sourceRef={form.target.scorecardId} onClose={() => setForm(null)}
       onSaved={(needId) => setSaved({ text: t("Development requirement untuk {name} tersimpan.", { name: form.target.name }), href: `/development/${needId}` })} />}
@@ -345,18 +357,19 @@ function AlertsCard({ snapshot, rows, period }: { snapshot: D4LiveSnapshot; rows
 /** One person's follow-up, for HR and managers when it is done on the dashboard, and the Open link to their page. */
 function AlertActions({ alert, target, canAct, onStart }: { alert: DashboardAlert; target: AlertTarget; canAct: boolean; onStart: (alert: DashboardAlert, target: AlertTarget) => void }) {
   const id = `${alert.key}-${target.employeeId}`;
-  return <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-    {canAct && alert.button && <button type="button" data-testid={`btn-alert-${id}`} onClick={() => onStart(alert, target)} className={ALERT_LINK}>{alert.button}</button>}
-    <AlertLink href={target.href} testId={`link-alert-${id}`} />
+  return <span className="flex flex-wrap items-center justify-end gap-2">
+    {canAct && alert.button && <Button variant="secondary" size="sm" data-testid={`btn-alert-${id}`} onClick={() => onStart(alert, target)}>{alert.button}</Button>}
+    <AlertLink href={target.href} testId={`alert-${id}`} />
   </span>;
 }
 
 /** A bare "Open", as in the user's photo (30 Nov 2026): at 320 px "Open Performance Review" took 200 of the title row's
- *  210 px. The page name stays in the accessible name, so a screen reader's list of links does not repeat "Open". */
+ *  210 px. The page name stays in the accessible name, so a screen reader's list of links does not repeat "Open". A small
+ *  button since 7 Dec 2026, like every action (no text links); its testid gets the "link-" prefix from ButtonLink. */
 function AlertLink({ href, testId }: { href: string; testId: string }) {
   const { t } = useLanguage();
-  return <Link href={href} data-testid={testId} aria-label={t("Buka {page}", { page: ALERT_PAGES[href.split(/[/?]/)[1]] ?? "" })}
-    className={`${ALERT_LINK} inline-flex shrink-0 items-center gap-1 whitespace-nowrap`}>{t("Buka")}<ArrowUpRight aria-hidden="true" className="size-4 shrink-0" /></Link>;
+  return <ButtonLink href={href} size="sm" testId={testId} label={t("Buka {page}", { page: t(ALERT_PAGES[href.split(/[/?]/)[1]] ?? "") })}
+    icon={<ArrowUpRight aria-hidden="true" className="order-last size-4 shrink-0" />}>{t("Buka")}</ButtonLink>;
 }
 
 function ScoreCell({ scorecard, compiled, listScale }: { scorecard?: KpiAssessment; compiled?: DailyCompilation | null; listScale: number }) {
@@ -370,20 +383,27 @@ function ScoreCell({ scorecard, compiled, listScale }: { scorecard?: KpiAssessme
 
 function SourceLink({ href, children }: { href: string; children?: ReactNode }) {
   const { t } = useLanguage();
-  return <Link href={href} data-testid="link-view-source" className="inline-flex items-center gap-1 text-sm font-semibold text-primary-600 hover:underline">{children ?? t("View source")}<ArrowUpRight aria-hidden="true" className="size-4" /></Link>;
+  return <ButtonLink href={href} size="sm" testId="view-source" icon={<ArrowUpRight aria-hidden="true" className="order-last size-4" />}>{children ?? t("View source")}</ButtonLink>;
 }
 
-export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = false }: { employeeId: string; initialPeriod?: string; own?: boolean }) {
+export function EmployeeProfilePage({ employeeId, own = false }: { employeeId: string; own?: boolean }) {
   const snapshot = useSnapshot();
   const { t, language } = useLanguage();
-  const [period, setPeriod] = useState(initialPeriod);
+  const { values: { period, view, day: dayParam }, set } = useUrlFilters(["period", "view", "day"]);
   const employee = employeeById(snapshot, employeeId);
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/dashboard" backLabel={t("Back to People Dashboard")} />;
   // Periods with Daily KPI count too, so a row the dashboard shows as Compiled opens on the same period here.
   const periods = [...new Set([...[...scorecardsOf(snapshot, employee.id), ...evaluationsOf(snapshot, employee.id)].filter((item) => item.status === "completed").map((item) => item.period),
     ...(snapshot.kpiDaily ?? []).filter((item) => item.employeeId === employee.id).map((item) => item.period)])].sort().reverse();
-  const { period: shown, scorecard, evaluation } = periodData(snapshot, employee.id, period || defaultPeriod(periods));
-  const compiled = !scorecard && shown ? pendingCompilation(snapshot, employee.id, shown) : null;
+  const selected = /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? period : defaultPeriod(periods);
+  if (selected && !periods.includes(selected)) periods.unshift(selected);
+  const { period: shown, scorecard: monthly, evaluation } = periodData(snapshot, employee.id, selected);
+  const daily = view === "daily";
+  const entries = snapshot.kpiDaily ?? [];
+  const { dayOptions, day } = performanceDays(snapshot.role === "EMPLOYEE" ? entries.filter((item) => item.employeeId === employee.id) : entries, shown ?? "", dayParam);
+  const entry = daily && day && shown ? dailyEntriesOf(entries, employee.id, shown).find((item) => item.entryDate === day) : undefined;
+  const scorecard = daily ? entry && dayRecord(entry) : monthly;
+  const compiled = !daily && !scorecard && shown ? pendingCompilation(snapshot, employee.id, shown) : null;
   const gap = currentGap(snapshot, employee);
   const competencyStatus = currentCompetencyStatus(snapshot, employee);
   const needs = developmentNeeds(snapshot).filter((item) => item.employeeId === employee.id);
@@ -395,38 +415,46 @@ export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = fals
   const target = (definitionVersion?: string | null) => scaleMaxOf(definitionVersion) === 100 ? `${t("Target")} ${KPI_TARGET} · ` : "";
 
   return <>
-    <DetailHeader crumbs={self ? [{ label: "HRMS" }, { label: t("My Performance") }] : [{ label: "HRMS" }, { label: t("People Dashboard"), href: "/dashboard" }, { label: t("Employee") }]} backHref={self ? undefined : "/dashboard"}
+    <DetailHeader crumbs={self ? [{ label: "HRMS" }, { label: t("My Performance") }] : [{ label: "HRMS" }, { label: t("People Dashboard"), href: "/dashboard" }, { label: t("Employee") }]}
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)} />
-    <FilterBar>
-      <PeriodFilter testId="latest-period" emptyOption={false} value={shown ?? ""} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />
-      <p className="text-sm text-ink-3">{showing[0]}<strong className="text-ink">{formatPeriod(shown, language)}</strong>{showing[1]}</p>
+    <FilterBar period={<PeriodFilter testId="latest-period" emptyOption={false} value={shown ?? ""} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
+      <PerformanceFilters daily={daily} day={day} dayOptions={dayOptions} set={set} />
+      {!daily && <p className="text-sm text-ink-3">{showing[0]}<strong className="text-ink">{formatPeriod(shown, language)}</strong>{showing[1]}</p>}
     </FilterBar>
     {scorecard && !validScorecard(scorecard) && <Notice tone="warning">{t("Total bobot KPI di scorecard periode ini tidak 100%.")}{canWrite(snapshot) ? ` ${t("Periksa datanya di halaman Performance Review sebelum digunakan.")}` : ""}</Notice>}
     <div className="grid gap-6 xl:grid-cols-2">
       {/* Full width on xl: KPI rows with six columns do not fit half a 1440 px layout. */}
       {/* An employee's compiled score comes from their own Daily KPI; the performance history has no entry for it yet (K10). */}
-      <Card title={t("Performance Review")} className="xl:col-span-2" actions={<SourceLink href={scorecard ? `/performance/scorecard/${scorecard.id}` : compiled && self ? "/daily-kpi" : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />} padded={false}>
-        {scorecard ? <div className="overflow-x-auto"><table data-testid="dashboard-kpi-table" className="w-full min-w-[480px] text-left text-sm">
-          <thead className="bg-app text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3"><tr><th className="py-2.5 pl-5 pr-2.5">Core KPI</th><th className="px-2.5 py-2.5">{t("Weight")}</th><th className="px-2.5 py-2.5">{t("Target")}</th><th className="px-2.5 py-2.5">{t("Actual")}</th><th className="px-2.5 py-2.5 text-right">{t("Weighted")}</th><th className="py-2.5 pl-2.5 pr-5">{t("Realisation")}</th></tr></thead>
-          <tbody>{scorecard.lines.map((line) => <tr key={line.indicator_order} data-testid={`kpi-line-${line.indicator_order}`} className="border-t border-line"><td className="py-2.5 pl-5 pr-2.5 font-semibold">{line.kpi_name}</td><td className="px-2.5 py-2.5 tabular-nums">{line.weight_percent}%</td><td className="px-2.5 py-2.5">{targetLabel(line.target, scorecard.definitionVersion)}</td><td className="px-2.5 py-2.5 tabular-nums">{line.raw_score ?? "—"}</td><td className="px-2.5 py-2.5 text-right tabular-nums">{scoreText(weighted(line, scaleMaxOf(scorecard.definitionVersion)))}</td><td data-testid={`dashboard-kpi-comment-${line.indicator_order}`} className="min-w-[160px] py-2.5 pl-2.5 pr-5 text-ink-2"><ClampedText lines={2}><LineComment line={line} /></ClampedText></td></tr>)}</tbody>
-          <tfoot className="border-t border-line bg-app"><tr><td colSpan={4} className="py-2.5 pl-5 pr-2.5 font-semibold">{t("Total")} ({formatPeriod(scorecard.period, language)})</td><td className="whitespace-nowrap px-2.5 py-2.5 text-right font-display font-semibold tabular-nums">{formatScorecard(scorecard)}<span data-testid="dashboard-kpi-gap" className="block font-sans text-xs font-normal text-ink-3">{target(scorecard.definitionVersion)}Gap {formatGap(scorecard.overallScore, scorecard.definitionVersion, t)}</span></td><td /></tr></tfoot>
-        </table></div> : compiled ? <div data-testid="dashboard-kpi-compiled" className="px-6 pb-6">
+      <Card title={daily ? t("Daily KPI") : t("Performance Review")} className="xl:col-span-2" actions={<SourceLink href={daily ? (self ? "/daily-kpi" : `/daily-kpi/${employee.id}?period=${shown ?? ""}`) : scorecard ? `/performance/scorecard/${scorecard.id}` : compiled && self ? "/daily-kpi" : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />} padded={false}>
+        {scorecard ? <div className="overflow-x-auto"><table data-testid="dashboard-kpi-table" className="w-full max-sm:block sm:min-w-[480px] text-left text-sm">
+          <thead className="max-sm:sr-only bg-app text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3"><tr><th className="py-2.5 pl-5 pr-2.5">Core KPI</th><th className="px-2.5 py-2.5">{t("Weight")}</th><th className="px-2.5 py-2.5">{t("Target")}</th><th className="px-2.5 py-2.5">{t("Actual")}</th><th className="px-2.5 py-2.5 text-right">{t("Weighted")}</th><th className="py-2.5 pl-2.5 pr-5">{daily ? t("Comment") : t("Realisation")}</th></tr></thead>
+          <tbody className="max-sm:block">{scorecard.lines.map((line) => <tr key={line.indicator_order} data-testid={`kpi-line-${line.indicator_order}`} className="border-t border-line max-sm:grid max-sm:grid-cols-4 max-sm:gap-y-2 max-sm:px-4 max-sm:py-3">
+            <td className="col-span-4 font-semibold sm:py-2.5 sm:pl-5 sm:pr-2.5">{line.kpi_name}</td>
+            <td className="tabular-nums sm:p-2.5"><span aria-hidden className="block text-xs text-ink-3 sm:hidden">{t("Weight")}</span>{line.weight_percent}%</td>
+            <td className="sm:p-2.5"><span aria-hidden className="block text-xs text-ink-3 sm:hidden">{t("Target")}</span>{targetLabel(line.target, scorecard.definitionVersion)}</td>
+            <td className="tabular-nums sm:p-2.5"><span aria-hidden className="block text-xs text-ink-3 sm:hidden">{t("Actual")}</span>{line.raw_score ?? "—"}</td>
+            <td className="text-right tabular-nums sm:p-2.5"><span aria-hidden className="block text-xs text-ink-3 sm:hidden">{t("Weighted")}</span>{scoreText(weighted(line, scaleMaxOf(scorecard.definitionVersion)))}</td>
+            <td data-testid={`dashboard-kpi-comment-${line.indicator_order}`} className="col-span-4 text-ink-2 sm:min-w-[160px] sm:py-2.5 sm:pl-2.5 sm:pr-5"><span aria-hidden className="block text-xs text-ink-3 sm:hidden">{daily ? t("Comment") : t("Realisation")}</span><ClampedText lines={2}><LineComment line={line} /></ClampedText></td>
+          </tr>)}</tbody>
+          <tfoot className="border-t border-line bg-app max-sm:block"><tr className="max-sm:flex max-sm:items-center max-sm:justify-between"><td colSpan={4} className="py-2.5 pl-5 pr-2.5 font-semibold">{t("Total")} ({daily ? formatDate(day, language) : formatPeriod(scorecard.period, language)})</td><td className="whitespace-nowrap px-2.5 py-2.5 text-right font-display font-semibold tabular-nums">{formatScorecard(scorecard)}<span data-testid="dashboard-kpi-gap" className="block font-sans text-xs font-normal text-ink-3">{target(scorecard.definitionVersion)}Gap {formatGap(scorecard.overallScore, scorecard.definitionVersion, t)}</span></td><td className="max-sm:hidden" /></tr></tfoot>
+        </table></div> : daily ? <p data-testid="profile-daily-empty" className="px-6 pb-6 text-sm text-ink-3">{day ? t("No daily entry for this date.") : t("Belum ada Daily KPI pada periode ini, jadi tampilan per hari masih kosong. Pilih periode lain atau tampilan per periode.")}</p>
+          : compiled ? <div data-testid="dashboard-kpi-compiled" className="px-6 pb-6">
           {/* Same number and badge as the dashboard row; not final, so the charts and the completion count leave it out. */}
           <p className="font-display text-lg font-semibold tabular-nums text-ink">{formatScore(compiled.total, scaleMaxOf(compiled.definitionVersion))}</p>
           <div className="mt-1"><StatusBadge status="Compiled" /></div>
           {/* R5: the employee sees the target and how far the score is from it. */}
           {target(compiled.definitionVersion) && <p data-testid="dashboard-kpi-compiled-gap" className="mt-2 text-sm text-ink-2">{target(compiled.definitionVersion)}Gap {formatGap(compiled.total, compiled.definitionVersion, t)}</p>}
-          <p className="mt-2 text-sm text-ink-3">{self ? t("Dikompilasi dari {count} entri Daily KPI: rata-rata tiap KPI dibulatkan, lalu dibobot. Belum difinalisasi HR/Manager.", { count: compiled.days.length })
-            : t("Dikompilasi dari {count} entri Daily KPI: rata-rata tiap KPI dibulatkan, lalu dibobot. Belum difinalisasi HR/Manager, jadi belum dihitung di grafik dan Performance Review complete.", { count: compiled.days.length })}</p>
+          <p className="mt-2 text-sm text-ink-3">{self ? t("Dikompilasi dari {count} entri Daily KPI: rata-rata tiap KPI dibulatkan, lalu dibobot. Belum difinalisasi HR.", { count: compiled.days.length })
+            : t("Dikompilasi dari {count} entri Daily KPI: rata-rata tiap KPI dibulatkan, lalu dibobot. Belum difinalisasi HR, jadi belum dihitung di grafik dan Performance Review complete.", { count: compiled.days.length })}</p>
         </div> : evaluation ? <p data-testid="dashboard-kpi-legacy" className="px-6 pb-6 text-sm text-ink-3">{t("Periode ini punya evaluasi lama, dicatat sebelum KPI dan Notes digabung, jadi tanpa skor KPI. Isinya ada di kartu Evaluation & Recommendation.")}</p>
           : <p className="px-6 pb-6 text-sm text-ink-3">{t("Belum ada Performance Review untuk periode ini.")}</p>}
       </Card>
       {/* FR-04.3: the evaluation card shows the notes of the Performance Review (older records: the separate evaluation). */}
-      <Card title={t("Evaluation & Recommendation")} testId="performance-evaluation" actions={<SourceLink href={scorecard ? `/performance/scorecard/${scorecard.id}` : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />}>
+      {!daily && <Card title={t("Evaluation & Recommendation")} testId="performance-evaluation" actions={<SourceLink href={scorecard ? `/performance/scorecard/${scorecard.id}` : evaluation ? `/performance/${evaluation.id}` : `/performance/history/${employee.id}`} />}>
         {scorecard?.generalNotes ? <><p className="text-sm text-ink-2">{formatPeriod(scorecard.period, language)} · {formatDate(scorecard.evaluationDate, language)} · Evaluator {scorecard.evaluatorName || "—"}</p><ClampedText className="mt-3 text-sm text-ink">{scorecard.generalNotes}</ClampedText></>
           : evaluation ? <><p className="text-sm text-ink-2">{formatPeriod(evaluation.period, language)} · {formatDate(evaluation.evaluationDate, language)} · Evaluator {evaluation.evaluator || "—"}</p><ClampedText className="mt-3 text-sm text-ink">{evaluation.generalNotes || "—"}</ClampedText></>
           : <p className="text-sm text-ink-3">{t("Belum ada notes untuk periode ini.")}</p>}
-      </Card>
+      </Card>}
       <Card title={t("Competency Gap")} testId="competency-gap" actions={<SourceLink href={`/competency/${employee.id}`} />}>
         {/* Same status as the dashboard table and Competency Gap list; the findings below are a live comparison with D3 skills. */}
         <p data-testid="profile-competency-status" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-ink-2">{t("Status")} <StatusBadge status={competencyStatus} /></p>
@@ -434,15 +462,16 @@ export function EmployeeProfilePage({ employeeId, initialPeriod = "", own = fals
         {gap?.findings.length ? <ul className="space-y-2.5">{gap.findings.map((item) => <li key={item.requirementId} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{item.competencyName} <span className="text-ink-3">· level {item.actualLevel ?? "—"} / min. {item.requiredLevel}</span></span><StatusBadge status={item.status} /></li>)}</ul>
           : <p className="text-sm text-ink-3">{t("Belum ada persyaratan untuk posisi ini.")}</p>}
       </Card>
-      <Card title="Development & Training" actions={<SourceLink href="/development" />}>
-        {needs.length ? <ul className="space-y-3">{needs.map((need) => {
+      <Card title={t("Development & Training")} actions={<SourceLink href="/development" />}>
+        {needs.length ? <PagedList id="profile-needs" items={needs} itemKey={(need) => need.needId} noun="requirements">{(visible) => <ul className="space-y-3">{visible.map((need) => {
           const linked = employeeTraining.filter((item) => item.developmentNeedId === need.needId);
           return <li key={need.needId} className="rounded-xl border border-line p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><Link href={`/development/${need.needId}`} data-testid={`dev-need-${need.needId}`} className="text-sm font-semibold hover:text-primary-600 hover:underline">{need.objective}</Link><StatusBadge status={need.status} /></div>
             <p className="mt-1.5 text-xs text-ink-3">{linked.length ? linked.map((item) => `${item.activity} (${t(statusLabel(item.status))}, ${formatDate(item.date, language)})`).join(" · ") : t("Belum ada training")}</p>
           </li>;
-        })}</ul> : <p className="text-sm text-ink-3">{t("Belum ada development requirement.")}</p>}
+        })}</ul>}</PagedList> : <p className="text-sm text-ink-3">{t("Belum ada development requirement.")}</p>}
       </Card>
+      <D3FeedbackCard snapshot={snapshot} employeeId={employee.id} self={self} />
       <Card title={t("Employee history")} testId="employee-history" className="xl:col-span-2">
         <Timeline empty={t("Belum ada riwayat penilaian, development, atau training untuk pegawai ini.")} entries={employeeHistory(snapshot, employee.id, t)} />
         <p className="mt-4 text-xs leading-5 text-ink-3">{t("Gabungan riwayat Competency Gap, Performance Review, Development Requirement, dan Training, terbaru di atas. Riwayat posisi hanya dari penilaian perubahan posisi; aplikasi ini tidak menyimpan riwayat jabatan.")}</p>

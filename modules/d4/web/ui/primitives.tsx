@@ -22,14 +22,22 @@ const buttonStyles: Record<ButtonVariant, string> = {
   danger: "bg-danger text-white hover:brightness-95 disabled:bg-muted disabled:text-ink-3",
   ghost: "bg-primary-50 text-primary-600 hover:bg-primary-100 disabled:bg-muted disabled:text-ink-3",
 };
-const buttonBase = "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:cursor-not-allowed";
+const buttonBase = "inline-flex shrink-0 items-center justify-center rounded-lg font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:cursor-not-allowed";
+// sm is the design system's 36 px button minus 4 (PISD 2053:802 "Add Interaction"): an action inside a table cell, a
+// list row or a card corner, where a 40 px button would double the row height (7 Dec 2026: no text links as actions).
+type ButtonSize = "md" | "sm";
+// sm may wrap inside its container (max-w-full) instead of running past it: a long EN label in a 375 px modal notice.
+const buttonSizes: Record<ButtonSize, string> = { md: "h-10 gap-2 whitespace-nowrap px-4 text-sm", sm: "min-h-8 max-w-full gap-1.5 px-3 py-1 text-center text-xs" };
 
-export function Button({ variant = "primary", icon, children, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; icon?: ReactNode }) {
-  return <button type="button" data-testid={autoId("btn", children)} {...props} className={cx(buttonBase, buttonStyles[variant], className)}>{icon}{children}</button>;
+/** The button look for an element that cannot be a button itself (a span inside a link that is already the target). */
+export const buttonClass = (variant: ButtonVariant, size: ButtonSize) => cx(buttonBase, buttonSizes[size], buttonStyles[variant]);
+
+export function Button({ variant = "primary", size = "md", icon, children, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize; icon?: ReactNode }) {
+  return <button type="button" data-testid={autoId("btn", children)} {...props} className={cx(buttonBase, buttonSizes[size], buttonStyles[variant], className)}>{icon}{children}</button>;
 }
 
-export function ButtonLink({ href, variant = "secondary", icon, testId, children }: { href: string; variant?: ButtonVariant; icon?: ReactNode; testId?: string; children: ReactNode }) {
-  return <Link href={href} data-testid={testId ? `link-${testId}` : autoId("link", children)} className={cx(buttonBase, buttonStyles[variant])}>{icon}{children}</Link>;
+export function ButtonLink({ href, variant = "secondary", size = "md", icon, testId, label, className, children }: { href: string; variant?: ButtonVariant; size?: ButtonSize; icon?: ReactNode; testId?: string; label?: string; className?: string; children: ReactNode }) {
+  return <Link href={href} aria-label={label} data-testid={testId ? `link-${testId}` : autoId("link", children)} className={cx(buttonBase, buttonSizes[size], buttonStyles[variant], className)}>{icon}{children}</Link>;
 }
 
 type Tone = "success" | "info" | "warning" | "danger" | "neutral";
@@ -46,6 +54,8 @@ const toneStyles: Record<Tone, string> = {
 const statusTone: Record<string, Tone> = {
   Completed: "success", Terpenuhi: "success", "On Track": "success",
   "In Progress": "info", Active: "info", Compiled: "info",
+  // Daily KPI team list: the period already has its Performance Review, and the last three entries were all High.
+  "Reviewed by HR": "success", "Tinggi 3 hari berturut-turut": "success",
   Planned: "warning", "Needs Review": "warning", Identified: "warning", Draft: "neutral",
   Gap: "danger", Cancelled: "danger", "Needs Attention": "danger",
   // KPI score bands (1–100 scorecards): below 80 yellow, 80–85 average, above 85 high.
@@ -72,6 +82,7 @@ export const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 // Testers on 27 Nov could not tell these two apart (Show and Tell item 11), so the badge says what each one means.
 export const STATUS_HINTS: Record<string, string> = {
   "Not Evaluated": "Belum ada penilaian yang tersimpan.",
+  "Reviewed by HR": "HR sudah membuat Performance Review periode ini dari Daily KPI. Buka lewat menu Aksi.",
   "Insufficient Data": "Sudah dinilai, tetapi level atau bukti untuk persyaratan ini belum ada, jadi gap belum bisa disimpulkan.",
 };
 
@@ -138,7 +149,7 @@ export function ClampedText({ children, lines = 4, testId, className }: { childr
   return <div className={className}>
     <div ref={box} data-testid={testId} className={cx("whitespace-pre-wrap [overflow-wrap:anywhere]", !open && clampLines[lines])}>{children}</div>
     {(cut || open) && <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} data-testid={testId && `${testId}-toggle`}
-      className="mt-1 rounded text-xs font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">{open ? t("View less") : t("View more")}</button>}
+      className={cx("mt-1.5", buttonClass("secondary", "sm"))}>{open ? t("View less") : t("View more")}</button>}
   </div>;
 }
 
@@ -160,12 +171,14 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg"
   return <span aria-hidden="true" className={cx("flex shrink-0 items-center justify-center rounded-full bg-avatar font-semibold text-white", size === "lg" ? "size-16 text-xl" : "size-9 text-xs")}>{letters || "?"}</span>;
 }
 
-export function Notice({ tone = "info", children }: { tone?: "info" | "warning"; children: ReactNode }) {
-  return <p className={cx("rounded-xl px-4 py-3 text-xs leading-5 [overflow-wrap:anywhere]", tone === "warning" ? "bg-warning-bg text-warning" : "bg-info-bg text-primary-700")}>{children}</p>;
+/** action: small buttons on their own line under the text; an underlined link inside the notice read as plain text. */
+export function Notice({ tone = "info", children, action }: { tone?: "info" | "warning"; children: ReactNode; action?: ReactNode }) {
+  return <p className={cx("rounded-xl px-4 py-3 text-xs leading-5 [overflow-wrap:anywhere]", tone === "warning" ? "bg-warning-bg text-warning" : "bg-info-bg text-primary-700")}>{children}
+    {action && <span className="mt-2 flex flex-wrap gap-2">{action}</span>}</p>;
 }
 
 /** Lists sort by what still needs work, so a record just saved can move pages away; this points back to it. */
-export function SavedNotice({ text, href }: { text: string; href: string }) {
+export function SavedNotice({ text, href, testId = "saved-notice" }: { text: string; href: string; testId?: string }) {
   const { t } = useLanguage();
-  return <div data-testid="saved-notice"><Notice>{text} <Link href={href} className="font-semibold underline">{t("View Detail")}</Link></Notice></div>;
+  return <div data-testid={testId}><Notice action={<ButtonLink href={href} size="sm">{t("View Detail")}</ButtonLink>}>{text}</Notice></div>;
 }

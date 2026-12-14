@@ -6,8 +6,8 @@ import { scaleMaxOf } from "../../kpi/scale";
 import { performanceFixtureRecords } from "../../performance/fixtures";
 import { validatePerformanceInput } from "../../performance/validation";
 import { d4ReferenceFixture } from "../../shared/fixtures";
-import { assertDailyDate, assertDailyNotFilled, assertEffectiveDate, assertGapAssessed, assertNeedOpen, assertNoDuplicateTraining, assertNoOpenNeed, assertNotSelf, assertPeriodOpen, assertPeriodRevision, assertPicFilled, assertPicNotEmployee, assertReopening, assertTrainingChange, assertTrainingDate, assertTrainingHeld, assertTrainingResult, canFillDaily, closeGapBlockedReason, closeGapNotes, localMonth, localToday, nextDevelopmentRevision, openTrainingCount, planTrainingCompletion, retrainingNotes, trainingSyncRevision } from "../../shared/rules";
-import type { D4LiveSnapshot, KpiAssessment, KpiAssessmentLine, KpiDailyEntry } from "../../supabase/types";
+import { assertDailyDate, assertDailyNotFilled, assertEffectiveDate, assertGapAssessed, assertNeedOpen, assertNoDuplicateTraining, assertNoOpenNeed, assertFinalizablePeriod, assertNotSelf, assertPeriodOpen, assertPeriodRevision, assertPicFilled, assertPicNotEmployee, assertTrainingChange, assertTrainingDate, assertTrainingHeld, assertTrainingResult, canFillDaily, closeGapBlockedReason, closeGapNotes, localMonth, localToday, nextDevelopmentRevision, openNeedSameObjective, openTrainingCount, planTrainingCompletion, retrainingNotes, trainingSyncRevision } from "../../shared/rules";
+import type { D3Feedback, D4LiveSnapshot, KpiAssessment, KpiAssessmentLine, KpiDailyEntry } from "../../supabase/types";
 import { latestDevelopment, latestTraining } from "../../supabase/types";
 import { trainingFixtureVersions } from "../../training/fixtures";
 import type { TrainingFollowUp } from "../../training/types";
@@ -20,7 +20,7 @@ import type { D4DataSource } from "./source";
 const HR_ACTOR = "d4000000-0000-4000-8000-000000000012";
 const ALFA = "d4000000-0000-4000-8000-000000000009";
 // NEXT_PUBLIC_D4_FIXTURE_ROLE=EMPLOYEE previews the self-service view as Kak Ismi (read-only);
-// MANAGEMENT previews a director (reads everything, writes only their own Daily KPI).
+// MANAGEMENT previews a director with read-only access, including Daily KPI.
 const FIXTURE_ROLES = ["EMPLOYEE", "MANAGER", "MANAGEMENT"] as const;
 const FIXTURE_ROLE = FIXTURE_ROLES.find((role) => role === process.env.NEXT_PUBLIC_D4_FIXTURE_ROLE) ?? "HR";
 const catalog = { version: "V5.1", rows: KPI_V51_CATALOG };
@@ -172,7 +172,6 @@ function initialSnapshot(): D4LiveSnapshot {
       assessment("FIX-D4-KPI-002", alfa, 10, "2026-06", [3, 4, 4, 3, 3], "completed"),
     ],
     kpiDaily: dailyFixture(),
-    periodReopenings: [],
     performance: performanceFixtureRecords,
     competency: [{
       id: "FIX-D4-COMP-ASSESS-001", source: "local-demo", employeeId: alfa, positionId: finance, effectiveDate: "2026-09-21",
@@ -193,7 +192,25 @@ function initialSnapshot(): D4LiveSnapshot {
     }],
     developmentVersions: developmentFixtureVersions,
     trainingVersions: trainingFixtureVersions,
+    d3Feedback: feedbackFixture(alfa, dian, desty),
+    d3Role: FIXTURE_ROLE,
   };
+}
+
+/** D3 notes (d3_employee_feedback): a long one, a follow-up, an unbroken word, no writer name, and 11 for one employee (one page plus one). */
+function feedbackFixture(alfa: string, dian: string, desty: string): D3Feedback[] {
+  const note = (id: string, employeeId: string, date: string, type: string, category: string, title: string | null, text: string, extra: Partial<D3Feedback> = {}): D3Feedback => ({
+    id, employeeId, givenBy: "Mrs. Maya", date, type, category, title, text, followUp: null, targetDate: null, followUpStatus: "NEW", progressNote: null, createdAt: `${date}T08:00:00.000Z`, ...extra,
+  });
+  return [
+    note("FIX-D3-FB-001", alfa, "2026-12-02", "PERFORMANCE_NOTE", "OTHER", "Laporan bulanan tepat waktu", "Laporan keuangan November diserahkan dua hari sebelum tenggat dan tidak ada revisi dari Finance Manager."),
+    note("FIX-D3-FB-002", alfa, "2026-12-05", "IMPROVEMENT", "QUALITY", "Rekonsiliasi bank perlu dicek ulang sebelum diserahkan ke atasan, terutama transaksi antarbank dan biaya administrasi bulanan",
+      "Selisih rekonsiliasi bank ditemukan pada tiga transaksi antarbank. ".repeat(30).trim(),
+      { followUp: "Ikut pelatihan rekonsiliasi bank dan pakai daftar periksa sebelum menyerahkan laporan.", targetDate: "2026-12-31", followUpStatus: "IN_PROGRESS", progressNote: "Sudah mendaftar sesi pelatihan 18 Desember." }),
+    note("FIX-D3-FB-003", alfa, "2026-11-20", "APPRECIATION", "TEAMWORK", null, `Membantu tim pajak saat tutup buku: ${"terimakasihbanyak".repeat(18)}`, { givenBy: null, followUpStatus: "COMPLETED" }),
+    note("FIX-D3-FB-004", dian, "2026-12-01", "APPRECIATION", "SERVICE", "Respons cepat", "Pertanyaan vendor dijawab di hari yang sama selama satu bulan penuh.", { followUpStatus: "READ" }),
+    ...Array.from({ length: 11 }, (_, i) => note(`FIX-D3-FB-1${String(i).padStart(2, "0")}`, desty, `2026-11-${String(i + 1).padStart(2, "0")}`, "PERFORMANCE_NOTE", "DISCIPLINE", `Catatan harian ${i + 1}`, `Hadir tepat waktu pada hari ke-${i + 1}.`)),
+  ];
 }
 
 /** What RLS returns to an employee: only their own records, so detail URLs of others show NotFound. */
@@ -201,8 +218,14 @@ function ownRecords(snapshot: D4LiveSnapshot): D4LiveSnapshot {
   const own = <T extends { employeeId: string }>(items: readonly T[]) => items.filter((item) => item.employeeId === snapshot.actorEmployeeId);
   return {
     ...snapshot, performance: own(snapshot.performance), kpiAssessments: own(snapshot.kpiAssessments ?? []), kpiDaily: own(snapshot.kpiDaily ?? []), competency: own(snapshot.competency),
-    developmentVersions: own(snapshot.developmentVersions), trainingVersions: own(snapshot.trainingVersions),
+    developmentVersions: own(snapshot.developmentVersions), trainingVersions: own(snapshot.trainingVersions), d3Feedback: own(snapshot.d3Feedback ?? []),
   };
+}
+
+/** What D3's RLS returns for its notes: HR all, an employee their own (ownRecords), a manager only direct reports (none in the fixture), Management none. */
+function asD3Allows(snapshot: D4LiveSnapshot): D4LiveSnapshot {
+  if (snapshot.role === "EMPLOYEE") return ownRecords(snapshot);
+  return snapshot.role === "HR" ? snapshot : { ...snapshot, d3Feedback: [] };
 }
 
 const now = () => new Date().toISOString();
@@ -224,7 +247,7 @@ export function createFixtureSource(): D4DataSource {
   };
   return {
     mode: "fixture",
-    async loadSnapshot() { await delay(); return state.role === "EMPLOYEE" ? ownRecords(state) : state; },
+    async loadSnapshot() { await delay(); return asD3Allows(state); },
     async loadKpiCatalog() { return seedCatalogSet(state.reference.positions); },
     async createEvaluation({ revisionOf, ...draft }) {
       assertWriter();
@@ -232,7 +255,7 @@ export function createFixtureSource(): D4DataSource {
       const input = { ...draft, evaluationDate: localToday(), evaluator: actorName() };
       validatePerformanceInput(input);
       assertNotSelf(state.actorEmployeeId, input.employeeId);
-      assertPeriodOpen(input.period, state.periodReopenings ?? []);
+      assertPeriodOpen(input.period);
       assertPeriodRevision(state.performance, input.employeeId, input.period, revisionOf, "Evaluation");
       const id = newId("FIX-D4-PERF");
       update({ performance: [{ ...input, id, source: "local-demo", createdAt: now(), actor: actorName() }, ...state.performance] });
@@ -244,7 +267,7 @@ export function createFixtureSource(): D4DataSource {
       if (state.role !== "HR") throw new Error(FINALIZE_HR_ONLY);
       const input = { ...draft, evaluationDate: localToday(), evidenceReference: draft.evidenceReference?.trim() || null, evaluatorName: actorName() };
       assertNotSelf(state.actorEmployeeId, input.employeeId);
-      assertPeriodOpen(input.period, state.periodReopenings ?? []);
+      assertFinalizablePeriod(state.kpiAssessments ?? [], input.employeeId, input.period);
       assertPeriodRevision(state.kpiAssessments ?? [], input.employeeId, input.period, revisionOf, "Scorecard");
       if (!input.generalNotes.trim()) throw new Error("Notes wajib diisi.");
       if (!input.evidenceReference) throw new Error("Reference wajib diisi.");
@@ -284,12 +307,6 @@ export function createFixtureSource(): D4DataSource {
       update({ kpiDaily: [{ id, definitionVersion: periodCatalog.version, employeeId: state.actorEmployeeId, entryDate: draft.entryDate, period, roleOrder, roleName: indicators[0].role_name, lines, overallScore: total(lines), createdAt: now() }, ...(state.kpiDaily ?? [])] });
       return id;
     },
-    async reopenPeriod(input) {
-      if (state.role !== "HR") throw new Error("Hanya HR yang dapat membuka atau menutup kembali periode.");
-      assertReopening(input);
-      update({ periodReopenings: [{ period: input.period, openUntil: input.openUntil, reason: input.reason.trim(), createdAt: now() }, ...(state.periodReopenings ?? [])] });
-      return newId("FIX-D4-REOPEN");
-    },
     async saveCompetency(input) {
       assertWriter();
       assertNotSelf(state.actorEmployeeId, input.employeeId);
@@ -311,9 +328,11 @@ export function createFixtureSource(): D4DataSource {
       assertPicNotEmployee(input.pic, state.reference.employees.find((item) => item.id === input.employeeId)?.fullName);
       assertNoOpenNeed(latestDevelopment(state), input.employeeId, input.sourceType, input.sourceRef);
       assertGapAssessed(state.competency, state.reference.employees.find((item) => item.id === input.employeeId), input.sourceType);
+      const existing = openNeedSameObjective(latestDevelopment(state), input);
+      if (existing) return { id: existing.needId, existing: true };
       const needId = newId("FIX-D4-DEV");
       update({ developmentVersions: [{ ...input, id: newId("FIX-D4-DEV-V"), needId, revision: 1, source: "local-demo", status: "Identified", createdAt: now(), actor: actorName() }, ...state.developmentVersions] });
-      return needId;
+      return { id: needId };
     },
     async updateDevelopment(needId, status, notes, edit) {
       assertWriter();

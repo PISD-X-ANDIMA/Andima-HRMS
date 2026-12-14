@@ -39,6 +39,17 @@ export function groupSessions(items: readonly TrainingVersion[]): (TrainingVersi
 /** How many people a session holds: one employee may join it for two requirements. */
 export const sessionPeople = (members: readonly Pick<TrainingVersion, "employeeId">[]) => new Set(members.map((item) => item.employeeId)).size;
 
+/** Page by person, keeping every requirement and its own result together. */
+export function sessionParticipants(members: readonly TrainingVersion[]) {
+  const grouped = new Map<string, TrainingVersion[]>();
+  for (const item of members) {
+    const records = grouped.get(item.employeeId);
+    if (records) records.push(item);
+    else grouped.set(item.employeeId, [item]);
+  }
+  return Array.from(grouped, ([employeeId, records]) => ({ employeeId, records }));
+}
+
 /** Every visible training of a session, whatever the list filters: the participants a session row or a detail page names. */
 export const sessionMembers = (items: readonly TrainingVersion[], of: Pick<TrainingVersion, "activity" | "date">) => {
   const key = trainingSessionKey(of);

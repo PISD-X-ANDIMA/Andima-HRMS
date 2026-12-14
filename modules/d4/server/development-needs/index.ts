@@ -1,7 +1,7 @@
 import { compareCompetencies } from "../../competency/service";
 import type { DevelopmentPriority, DevelopmentSourceType, DevelopmentStatus } from "../../development/types";
 import { latestDevelopment, latestTraining } from "../../supabase/types";
-import { assertGapAssessed, assertNoOpenNeed, assertNotSelf, assertPicFilled, assertPicNotEmployee, closeGapBlockedReason, closeGapNotes, localToday, nextDevelopmentRevision, openTrainingCount, REASSESSMENTS } from "../../shared/rules";
+import { assertGapAssessed, assertNoOpenNeed, assertNotSelf, assertPicFilled, assertPicNotEmployee, closeGapBlockedReason, closeGapNotes, localToday, nextDevelopmentRevision, openNeedSameObjective, openTrainingCount, REASSESSMENTS } from "../../shared/rules";
 import { ApiError, employeeFilter, enforce, field, readJson } from "../_lib/http";
 import { d4Session, requireWriter } from "../_lib/session";
 
@@ -25,7 +25,7 @@ export async function getDevelopment(id: string) {
   return { latest: versions[0], versions };
 }
 
-/** POST /api/d4/development-needs — a need must reference a valid source (gap, role change, or evaluation). */
+/** POST /api/d4/development-needs — a need must reference a valid source (gap, role change, or evaluation). An open need with the same source and objective is returned as is (`existing: true`); the other fields sent are ignored. */
 export async function createDevelopment(request: Request) {
   const { repository, access } = await requireWriter();
   const body = await readJson(request);
@@ -42,6 +42,10 @@ export async function createDevelopment(request: Request) {
   enforce(() => assertPicNotEmployee(input.pic, employee?.fullName));
   enforce(() => assertNoOpenNeed(latestDevelopment(snapshot), input.employeeId, input.sourceType, input.sourceRef));
   enforce(() => assertGapAssessed(snapshot.competency, employee, input.sourceType));
+  // Idempotent: the same source and objective saved twice answers with the open need instead of a duplicate. The
+  // source needs no new check here: it was checked when that need was created, and sources are never deleted.
+  const existing = openNeedSameObjective(latestDevelopment(snapshot), input);
+  if (existing) return { id: existing.needId, existing: true };
   return { id: await repository.createDevelopment(input, snapshot) };
 }
 

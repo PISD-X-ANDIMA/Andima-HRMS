@@ -1,7 +1,7 @@
 import type { KpiCatalogSet } from "../../kpi/catalog";
 import type { DevelopmentPriority, DevelopmentSourceType, DevelopmentStatus } from "../../development/types";
 import type { EvaluationInput } from "../../performance/types";
-import type { DevelopmentChange, PeriodReopeningDraft, TrainingCompletion } from "../../shared/rules";
+import type { DevelopmentChange, TrainingCompletion } from "../../shared/rules";
 import type { D4LiveSnapshot, KpiAssessmentLine } from "../../supabase/types";
 import type { TrainingStatus } from "../../training/types";
 
@@ -45,10 +45,9 @@ export interface D4DataSource {
   createEvaluation(input: EvaluationDraft): Promise<string>;
   createKpiAssessment(input: KpiAssessmentDraft): Promise<string>;
   createDailyKpi(input: DailyKpiDraft): Promise<string>;
-  /** HR only: reopen an older period until a date, or close it again with a date that has passed. */
-  reopenPeriod(input: PeriodReopeningDraft): Promise<string>;
   saveCompetency(input: { employeeId: string; positionId: string; effectiveDate: string; assessedWith?: string }): Promise<string>;
-  createDevelopment(input: DevelopmentDraft): Promise<string>;
+  /** `existing`: an open need with the same source and objective was returned instead of a new one; nothing was stored. */
+  createDevelopment(input: DevelopmentDraft): Promise<{ id: string; existing?: boolean }>;
   updateDevelopment(needId: string, status: DevelopmentStatus, notes: string, edit?: DevelopmentEdit): Promise<void>;
   /** Path B (13 Nov 2026): a Competency Gap requirement with no open training closes once the level is met. */
   closeDevelopment(needId: string): Promise<void>;

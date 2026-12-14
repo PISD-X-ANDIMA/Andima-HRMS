@@ -52,7 +52,7 @@ export function bandRun(days: readonly KpiDailyEntry[], band: PerformanceBand): 
 export const allTopScores = (entry: KpiDailyEntry) =>
   scaleMaxOf(entry.definitionVersion) === 100 && entry.lines.length > 0 && entry.lines.every((line) => line.raw_score === 100);
 
-// Mas Bram (interview 1 Dec 2026): there is no separate period assessment; a Performance Review is HR finalizing the
+// D4 notes (4 Dec 2026): there is no separate period assessment; a Performance Review is HR finalizing the
 // period's Daily KPI, by an HR other than the employee. The API and the preview share these rules and messages.
 export const FINALIZE_HR_ONLY = "Hanya HR yang dapat memfinalisasi Performance Review dari Daily KPI.";
 export const NO_DAILY_TO_FINALIZE = "Belum ada Daily KPI pegawai ini pada periode ini, jadi belum ada yang bisa difinalisasi.";

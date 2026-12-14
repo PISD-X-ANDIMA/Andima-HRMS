@@ -8,6 +8,7 @@ import { useD4 } from "../data/D4DataProvider";
 import { useLanguage } from "../i18n/LanguageProvider";
 import { Avatar, Button, ClampedText, cx, StatusBadge } from "./primitives";
 import { pageTitleClass } from "@/components/ui/styles";
+import { PagedList } from "./DataTable";
 
 /* ---------- Page header ---------- */
 
@@ -32,6 +33,14 @@ export type Crumb = { label: string; href?: string };
 // An employee has no team lists (their menu is My Performance and Daily KPI): a link to one leads to their own profile.
 const employeeHref = (href: string) => href === "/daily-kpi" || href.startsWith("/daily-kpi/") ? href : "/dashboard";
 
+// Team lists only: a detail page of the employee's own record stays a link, since they can open it.
+const isListRoot = (href: string) => !href.slice(1).includes("/");
+
+/** An employee's breadcrumb: team lists become their own profile, once; their own detail and history pages stay links. */
+export const employeeCrumbs = (crumbs: Crumb[], myPerformance: string): Crumb[] =>
+  crumbs.map((crumb) => crumb.href && isListRoot(crumb.href) && employeeHref(crumb.href) === "/dashboard" ? { label: myPerformance, href: "/dashboard" } : crumb)
+    .filter((crumb, index, all) => !index || crumb.href !== "/dashboard" || all[index - 1].href !== "/dashboard");
+
 // NotFound also renders on the app-wide 404 page, outside D4DataProvider, where useD4 throws.
 function useIsEmployee() {
   try { return useD4().snapshot?.role === "EMPLOYEE"; } catch { return false; }
@@ -39,10 +48,17 @@ function useIsEmployee() {
 
 export function Breadcrumb({ items }: { items: Crumb[] }) {
   const { t } = useLanguage();
+  const router = useRouter();
   return <nav aria-label={t("Breadcrumb")} data-testid="breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-ink-3">
     {items.map((item, index) => <span key={`${item.label}-${index}`} className="inline-flex items-center gap-1">
       {index > 0 && <ChevronRight aria-hidden="true" className="size-3.5" />}
-      {item.href ? <Link href={item.href} className="hover:text-primary-600 hover:underline">{item.label}</Link> : <span aria-current="page" className="font-semibold text-ink-2">{item.label}</span>}
+      {item.href ? <Link href={item.href} onClick={(event) => {
+        // The page just before this one is this level (a list with its filters, or the dashboard with its dialog open):
+        // going back restores it as the user left it, which the Back arrow did until the lecturer review of 12 Dec 2026.
+        if (visited.at(-2) !== item.href || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        router.back();
+      }} className="inline-flex min-h-9 items-center hover:text-primary-600 hover:underline">{item.label}</Link> : <span aria-current="page" className="font-semibold text-ink-2">{item.label}</span>}
     </span>)}
   </nav>;
 }
@@ -64,44 +80,35 @@ export function useVisitedPages() {
 }
 
 /**
- * One Back control for every page, the detail headers and the not-found state alike (Show and Tell 27 Nov, item 7).
- * Plain arrow without a border, like the class template; the 40 px box keeps it easy to tap on a phone. The detail
- * header shows only the arrow (the breadcrumb beside it already names the place), the not-found state keeps its label.
- * It returns to the page the user came from, with its filters and open dashboard dialog (team feedback, 30 Nov 2026:
- * History went to the detail page first, and View Detail from a dashboard dialog went to a list). `href` is the way out
- * when there is no such page: a link opened in a new tab, a reload, Cmd-click.
+ * The way back on the not-found state. It returns to the page the user came from, with its filters and open dashboard
+ * dialog (team feedback, 30 Nov 2026); `href` is the way out when there is no such page: a link opened in a new tab, a
+ * reload, Cmd-click. Detail headers have no Back arrow: the breadcrumb beside it already leads back, so the lecturer
+ * read the two as a duplicate (review, 12 Dec 2026).
  */
-function BackLink({ href, label, iconOnly = false }: { href: string; label: string; iconOnly?: boolean }) {
+function BackLink({ href, label }: { href: string; label: string }) {
   const router = useRouter();
-  return <Link href={href} data-testid="btn-back" aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined}
+  return <Link href={href} data-testid="btn-back"
     onClick={(event) => {
       if (visited.length < 2 || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       router.back();
     }}
-    className={cx("inline-flex h-10 items-center gap-1.5 rounded-lg text-sm font-semibold text-ink hover:bg-muted hover:text-primary-600 focus-visible:outline-2 focus-visible:outline-primary-500", iconOnly ? "w-10 justify-center" : "px-2")}>
-    <ArrowLeft aria-hidden="true" className="size-5" />{!iconOnly && label}</Link>;
+    className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink hover:bg-muted hover:text-primary-600 focus-visible:outline-2 focus-visible:outline-primary-500">
+    <ArrowLeft aria-hidden="true" className="size-5" />{label}</Link>;
 }
 
-export function DetailHeader({ crumbs, backHref, name, meta, status, actions }: {
+export function DetailHeader({ crumbs, name, meta, status, actions }: {
+  /** The full path with a link on every level above this page: it is the only way back from a detail page. */
   crumbs: Crumb[];
-  /** Left out on a page that is itself a menu destination, where there is nothing to go back to. */
-  backHref?: string;
   name: string;
   meta: string[];
   status?: string;
   actions?: ReactNode;
 }) {
   const { t } = useLanguage();
-  if (useIsEmployee()) {
-    crumbs = crumbs.map((crumb) => crumb.href && employeeHref(crumb.href) === "/dashboard" ? { label: t("My Performance"), href: "/dashboard" } : crumb);
-    backHref = backHref && employeeHref(backHref);
-  }
+  if (useIsEmployee()) crumbs = employeeCrumbs(crumbs, t("My Performance"));
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-3">
-      {backHref && <BackLink href={backHref} label={t("Back")} iconOnly />}
-      <Breadcrumb items={crumbs} />
-    </div>
+    <Breadcrumb items={crumbs} />
     <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
       <div className="h-2 bg-gradient-to-r from-primary-600 via-primary-500 to-nav-2" aria-hidden="true" />
       <div className="flex flex-wrap items-center gap-5 px-6 py-5">
@@ -120,9 +127,17 @@ export function DetailHeader({ crumbs, backHref, name, meta, status, actions }: 
 
 export type TimelineEntry = { id: string; date: string; title: string; status?: string; actor: string; body?: ReactNode; href?: string };
 
-export function Timeline({ entries, empty }: { entries: TimelineEntry[]; empty: string }) {
+// Paged like every other D4 list: a live employee profile reached 104 history entries on 13 Dec 2026.
+// `paged={false}` only where an outer list already pages (Performance Review history pages its periods).
+export function Timeline({ entries, empty, id = "history-list", paged = true }: { entries: TimelineEntry[]; empty: string; id?: string; paged?: boolean }) {
   const { t } = useLanguage();
   if (!entries.length) return <StateView kind="empty" title={t("Belum ada riwayat")} text={empty} />;
+  if (!paged) return <TimelineList entries={entries} />;
+  return <PagedList id={id} items={entries} itemKey={(entry) => entry.id} noun="history entries">{(visible) => <TimelineList entries={visible} />}</PagedList>;
+}
+
+function TimelineList({ entries }: { entries: readonly TimelineEntry[] }) {
+  const { t } = useLanguage();
   return <ol className="relative space-y-4 before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-px before:bg-line">
     {entries.map((entry) => <li key={entry.id} data-testid={`timeline-${entry.id}`} className="relative pl-9">
       <span aria-hidden="true" className="absolute left-0 top-4 flex size-6 items-center justify-center rounded-full border-2 border-primary-500 bg-surface"><span className="size-2 rounded-full bg-primary-500" /></span>

@@ -1,7 +1,6 @@
 "use client";
 
-import { Check, CheckCheck, CheckCircle2, Eye, History } from "lucide-react";
-import Link from "next/link";
+import { Check, CheckCheck, CheckCircle2, Eye, History, Target } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { bandRun, compileDaily, dailyEntriesOf, dailyHistoryOf, type DailyCompilation } from "../../../kpi/daily";
@@ -62,6 +61,8 @@ function MyDailyKpi({ team }: { team: boolean }) {
   // D1 can change a position's KPI count while the page is open; after the next reload the form starts over on the new set.
   if (lines.length !== indicators.length) { const next = openDailyForm(date, indicators.length); setOpened(next); setLines(next.lines); }
   const [touched, setTouched] = useState(false);
+  // A refused keystroke leaves the field as it was, so the reason is shown at once instead of only after Save.
+  const [refused, setRefused] = useState<{ index: number; typed: string } | null>(null);
   const [error, setError] = useState("");
   // A date pick or a link that would throw typed scores away waits here for the user's answer. `back` gets focus
   // again afterwards: the calendar day that was clicked no longer exists, so the dialog cannot restore it itself.
@@ -100,7 +101,7 @@ function MyDailyKpi({ team }: { team: boolean }) {
 
   function openDate(value: string) {
     const next = openDailyForm(value, indicators.length);
-    setOpened(next); setLines(next.lines); setTouched(false); setError("");
+    setOpened(next); setLines(next.lines); setTouched(false); setRefused(null); setError("");
   }
   const dateTrigger = () => document.querySelector<HTMLElement>("[data-testid='input-daily-date']");
   // A day in the month calendar stays on screen, so focus returns to it; a day in the Date popup closes with the popup.
@@ -110,12 +111,13 @@ function MyDailyKpi({ team }: { team: boolean }) {
     if ("date" in discarding) openDate(discarding.date); else router.push(discarding.href);
     setDiscarding(null);
   }
-  function setLine(index: number, patch: Partial<{ score: string; comment: string }>) { setLines((items) => items.map((line, at) => at === index ? { ...line, ...patch } : line)); }
+  function setLine(index: number, patch: Partial<{ score: string; comment: string }>) { setRefused(null); setLines((items) => items.map((line, at) => at === index ? { ...line, ...patch } : line)); }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (existing) return;
     setTouched(true);
+    setRefused(null);
     if (!date || date > today() || !date.startsWith(period)) { setError(t("Pilih hari ini atau hari sebelumnya di periode {period}.", { period: formatPeriod(period, language) })); return; }
     const invalid = indicators.filter((_, index) => problems[index]);
     if (invalid.length) {
@@ -141,7 +143,7 @@ function MyDailyKpi({ team }: { team: boolean }) {
 
   const compiled = compileDaily(snapshot.kpiDaily ?? [], snapshot.actorEmployeeId, period);
   const filledDays = new Set(days.map((entry) => entry.entryDate));
-  // Mas Bram (1 Dec 2026): the calendar marks the days HR has finalized into the period's Performance Review; a day
+  // D4 notes (4 Dec 2026): the calendar marks the days HR has finalized into the period's Performance Review; a day
   // saved after the finalization is filled but not part of it.
   const finalization = scorecardsOf(snapshot, snapshot.actorEmployeeId).find((item) => item.period === period);
   const finalizedDays = new Set(finalization ? days.filter((entry) => entry.createdAt <= finalization.createdAt).map((entry) => entry.entryDate) : []);
@@ -157,9 +159,12 @@ function MyDailyKpi({ team }: { team: boolean }) {
   const scoreForm = <>
     {existing && <div data-testid="daily-locked"><Notice>{t("Daily KPI {date} sudah tersimpan. Skor yang sudah disimpan tidak bisa diubah. Pilih tanggal lain yang belum diisi.", { date: formatDate(date, language) })}</Notice></div>}
     {/* Its own container: beside the calendar the list is narrower than the screen, so a row lays out by the room it has. */}
+    {/* Always in the page, so a screen reader announces a refused keystroke; a live region inserted with its text is often missed. */}
+    <p aria-live="polite" className="sr-only" data-testid="daily-score-refused-live">{refused ? `KPI ${indicators[refused.index]?.indicator_order}: ${scoreProblem(refused.typed, max, t)}` : ""}</p>
     <ol className="@container divide-y divide-line rounded-2xl border border-line">
       {indicators.map((row, index) => {
-        const problem = touched && !existing ? problems[index] : "";
+        // A score left invalid by deleting a digit ("80" → "0") is flagged at once, like a refused keystroke.
+        const problem = existing ? "" : refused?.index === index ? scoreProblem(refused.typed, max, t) : touched || lines[index].score ? problems[index] : "";
         const comment = lines[index].comment;
         const saved = existing?.lines[index];
         const shown = existing ? saved?.raw_score ?? null : scores[index];
@@ -175,7 +180,10 @@ function MyDailyKpi({ team }: { team: boolean }) {
               {/* Text, not type="number": the browser would read "1e2" as 100 and hide what was typed. */}
               <input ref={(element) => { scoreInputs.current[index] = element; }} type="text" inputMode="numeric" autoComplete="off" data-testid={`input-daily-score-${row.indicator_order}`} aria-label={t("Score {kpi}", { kpi: row.kpi_name })}
                 aria-invalid={Boolean(problem)} aria-describedby={problem ? `daily-score-error-${row.indicator_order}` : undefined}
-                value={lines[index].score} onFocus={selectOnFocus} onChange={(event) => { const text = typedScore(event.target.value, max); if (text !== null) setLine(index, { score: text }); }} className={`mt-1 tabular-nums ${input}`} />
+                value={lines[index].score} onFocus={selectOnFocus} onChange={(event) => {
+                  const text = typedScore(event.target.value, max, lines[index].score);
+                  if (text === null) setRefused({ index, typed: event.target.value }); else setLine(index, { score: text });
+                }} className={`mt-1 tabular-nums ${input}`} />
             </label>}
           <p className="text-xs font-semibold text-ink-3">Gap<span data-testid={`daily-gap-${row.indicator_order}`} className="mt-1 block text-sm tabular-nums text-ink-2">{shown !== null ? formatGap(shown, catalog.version, t) : "—"}</span></p>
           {existing
@@ -285,7 +293,7 @@ function DailySummary({ compiled }: { compiled: DailyCompilation | null }) {
   const weights = compiled?.days.at(-1)?.lines.map((line) => line.weight_percent) ?? [];
   return <><InfoGrid columns={3} items={[
     { label: t("Days filled"), testId: "days-filled", value: compiled ? compiled.days.length : 0 },
-    { label: "Compiled score", testId: "compiled-score", value: compiled ? <><strong className="font-display text-lg font-semibold tabular-nums">{formatScore(compiled.total, scaleMaxOf(compiled.definitionVersion))}</strong>{band && <span className="mt-1 block"><StatusBadge status={band} /></span>}</> : "—" },
+    { label: t("Compiled score"), testId: "compiled-score", value: compiled ? <><strong className="font-display text-lg font-semibold tabular-nums">{formatScore(compiled.total, scaleMaxOf(compiled.definitionVersion))}</strong>{band && <span className="mt-1 block"><StatusBadge status={band} /></span>}</> : "—" },
     { label: t("Gap vs target {target}", { target: KPI_TARGET }), testId: "compiled-gap", value: compiled ? formatGap(compiled.total, compiled.definitionVersion, t) : "—" },
   ]} />
     {/* K5: the per-KPI scores and weights are on screen, so the compiled number can be recomputed here. */}
@@ -309,7 +317,7 @@ function DailyEntriesTable({ entries, corrections }: { entries: KpiDailyEntry[];
       { key: "comments", header: t("Comments"), wrap: true, cell: (entry) => {
         const notes = entry.lines.flatMap((line) => line.comment ? [{ kpi: line.indicator_order, text: line.comment }] : []);
         // Focusable, so a keyboard user can scroll a long day's comments too.
-        return notes.length ? <div role="group" tabIndex={0} aria-label={t("Comments {date}", { date: formatDate(entry.entryDate, language) })} data-testid="daily-comments" className="max-h-24 min-w-[200px] max-w-[360px] overflow-y-auto break-words text-xs leading-4">
+        return notes.length ? <div role="group" tabIndex={0} aria-label={t("Comments {date}", { date: formatDate(entry.entryDate, language) })} data-testid="daily-comments" className="max-h-24 max-w-[360px] overflow-y-auto break-words text-xs leading-4">
           <ul className="space-y-1">{notes.map((note) => <li key={note.kpi}><span className="font-semibold">KPI {note.kpi}:</span> {note.text}</li>)}</ul>
         </div> : "—";
       } },
@@ -393,12 +401,15 @@ function TeamDailyKpi() {
           <span data-testid="compiled-gap" className="block text-xs text-ink-3">{formatGap(row.compiled.total, row.compiled.definitionVersion, t)}</span></> : "—" },
         { key: "status", header: t("Status"), cell: (row) => <><StatusBadge status={!row.compiled ? "No entries" : performanceBand(row.compiled.total, row.compiled.definitionVersion) ?? "Filled"} />
           {/* 29 Nov 2026: three High days in a row is good news, not a follow-up, so it is marked here instead of in the dashboard alerts. */}
-          {bandRun(dailyEntriesOf(snapshot.kpiDaily ?? [], row.employee.id, period), "High Performance") >= 3 && <span data-testid="daily-high-run" className="mt-1 block text-xs font-semibold text-success">{t("Kinerja Tinggi 3 hari berturut-turut")}</span>}
-          {row.scorecard && <Link href={`/performance/scorecard/${row.scorecard.id}`} data-testid="daily-finalized" className="mt-1 block text-xs font-semibold text-primary-600 hover:underline">{t("Finalized")}</Link>}</> },
+          {bandRun(dailyEntriesOf(snapshot.kpiDaily ?? [], row.employee.id, period), "High Performance") >= 3 && <span data-testid="daily-high-run" className="mt-1 block"><StatusBadge status="Tinggi 3 hari berturut-turut" /></span>}
+          {/* Badges only, like the status above them: a text link and a text note made the cell read as three kinds of element,
+              and "Finalized" beside a running month's band was unclear (user, 8 Dec 2026). The review opens from the row menu. */}
+          {row.scorecard && <span data-testid="daily-finalized" className="mt-1 block"><StatusBadge status="Reviewed by HR" /></span>}</> },
       ]}
       actions={(row) => <RowActionMenu label={t("Actions for {name}", { name: row.employee.fullName })} actions={[
         { label: t("View Detail"), testId: "view-entries", icon: <Eye />, href: `/daily-kpi/${row.employee.id}` },
         { label: t("View History"), testId: "view-history", icon: <History />, href: `/daily-kpi/${row.employee.id}/history` },
+        { label: t("View Performance Review"), testId: "view-penilaian", icon: <Target />, href: row.scorecard ? `/performance/scorecard/${row.scorecard.id}` : undefined, hidden: !row.scorecard },
         // W8: the same Finalize as on Performance Review, so HR does not have to switch screens.
         { label: t("Finalize from Daily KPI"), testId: "finalize-daily", icon: <CheckCircle2 />, onSelect: () => setFinalizing(row), hidden: !row.compiled || Boolean(row.scorecard) || !canFinalize(snapshot, row.employee.id) },
       ]} />} />
@@ -418,7 +429,7 @@ export function DailyKpiEmployeePage({ employeeId }: { employeeId: string }) {
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/daily-kpi" backLabel={t("Back to Daily KPI")} />;
   const entries = dailyEntriesOf(snapshot.kpiDaily ?? [], employeeId, period).reverse();
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Daily KPI"), href: "/daily-kpi" }, { label: t("Entries") }]} backHref="/daily-kpi"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Daily KPI"), href: "/daily-kpi" }, { label: t("Entries") }]}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(period, language) })]}
       actions={<ButtonLink href={`/daily-kpi/${employeeId}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>} />
     {!snapshot.kpiDaily ? <Notice tone="warning">{t(NOT_READY)}</Notice> : <Card title={t("Daily entries")} testId="daily-entries"
@@ -439,7 +450,7 @@ export function DailyKpiHistoryPage({ employeeId }: { employeeId: string }) {
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/daily-kpi" backLabel={t("Back to Daily KPI")} />;
   const items = dailyHistoryOf(snapshot.kpiDaily ?? [], employeeId, period);
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Daily KPI"), href: "/daily-kpi" }, { label: t("History") }]} backHref={`/daily-kpi/${employeeId}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Daily KPI"), href: "/daily-kpi" }, { label: t("Entries"), href: `/daily-kpi/${employeeId}` }, { label: t("History") }]}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(period, language) })]} />
     {!snapshot.kpiDaily ? <Notice tone="warning">{t(NOT_READY)}</Notice> : <Card title={t("Daily KPI history")} testId="daily-history"
       actions={<div className="w-48"><PeriodFilter testId="daily-period" value={period} onChange={(value) => setPeriod(value || periods[0])} emptyOption={false} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} /></div>}>

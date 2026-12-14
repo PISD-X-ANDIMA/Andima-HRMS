@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { Notice } from "../../ui/primitives";
+import { Button, Notice } from "../../ui/primitives";
 import { alertTitle } from "./summary";
 
 export type AlertFocus = { key: string; ids: ReadonlySet<string> };
@@ -33,8 +33,8 @@ export function useAlertFocus() {
 export function AlertFocusNotice({ focus, count, onClear }: { focus: AlertFocus | null; count: number; onClear: () => void }) {
   const { t } = useLanguage();
   if (!focus) return null;
-  return <div data-testid="alert-focus"><Notice tone="warning">
-    {t("Hanya menampilkan {count} data dari alert \"{alert}\".", { count, alert: alertTitle(focus.key, t) })}{" "}
-    <button type="button" data-testid="btn-alert-focus-clear" onClick={onClear} className="font-semibold underline">{t("Tampilkan semua")}</button>
+  return <div data-testid="alert-focus"><Notice tone="warning"
+    action={<Button variant="secondary" size="sm" data-testid="btn-alert-focus-clear" onClick={onClear}>{t("Tampilkan semua")}</Button>}>
+    {t("Hanya menampilkan {count} data dari alert \"{alert}\".", { count, alert: alertTitle(focus.key, t) })}
   </Notice></div>;
 }

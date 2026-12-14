@@ -6,14 +6,20 @@ import { performanceBand, scaleMaxOf, UNDER_BELOW, type PerformanceBand } from "
 import { completedAt, followUpOf, localMonth, localToday, retrainedAt } from "../../../shared/rules";
 import { msg, plainText, type Translate } from "../../../shared/text";
 import type { EmployeeReference } from "../../../shared/types";
-import type { KpiAssessment } from "../../../supabase/types";
+import type { KpiAssessment, KpiDailyEntry } from "../../../supabase/types";
 import type { BulkNeed } from "../../data/bulk";
-import { alertHref, canAssess, currentGap, developmentHistory, formatDate, formatPeriod, formatScorecard, needsOf, needsTraining, NO_TRAINING, pendingCompilation, positionById, positionTitle, revisionChanges, scorecardsOf, trainingHistory, trainingsOf, type Snapshot } from "../../data/selectors";
+import { alertHref, canAssess, currentGap, developmentHistory, formatDate, formatDateTime, formatPeriod, formatScorecard, needsOf, needsTraining, NO_TRAINING, pendingCompilation, positionById, positionTitle, revisionChanges, scorecardsOf, trainingHistory, trainingsOf, type Snapshot } from "../../data/selectors";
 import type { TimelineEntry } from "../../ui/layout";
 import { slug, statusLabel } from "../../ui/primitives";
 
 /** What the People Dashboard charts need from one listed row: the employee, the period's scorecard, the competency status. */
 export type DashboardRow = { employee: EmployeeReference; scorecard?: KpiAssessment; gap: string };
+
+/** Use the same visible dates on both pages, even when the selected person has no score on that day. */
+export function performanceDays(entries: readonly Pick<KpiDailyEntry, "period" | "entryDate">[], period: string, requested: string) {
+  const dayOptions = [...new Set(entries.filter((item) => item.period === period).map((item) => item.entryDate))].sort().reverse();
+  return { dayOptions, day: dayOptions.includes(requested) ? requested : dayOptions[0] ?? "" };
+}
 export type Slice = { key: string; label: string; count: number };
 
 /** FR-06.9 validation state: a scorecard is only summarised when its KPI weights total 100% (D1 decides the count). */
@@ -318,28 +324,29 @@ export function employeeHistory(snapshot: Snapshot, employeeId: string, t: Trans
     const position = positionTitle(snapshot, item.positionId, item.positionTitle, t);
     const roleChange = item.context === "role-change";
     entries.push({ id: `competency-${item.id}`, kind: "competency", day: item.effectiveDate, createdAt: item.createdAt, actor: item.actor,
-      date: roleChange ? t("Efektif {date}", { date: formatDate(item.effectiveDate, t.language) }) : formatDate(item.effectiveDate, t.language), status: item.overallStatus, href: `/competency/${employeeId}/history`,
+      date: roleChange ? `${formatDateTime(item.createdAt, t.language)} · ${t("Efektif {date}", { date: formatDate(item.effectiveDate, t.language) })}` : formatDateTime(item.createdAt, t.language), status: item.overallStatus, href: `/competency/${employeeId}/history`,
       title: roleChange ? t("Position change assessment · {position}", { position }) : t("Competency assessment · {position}", { position }),
       body: [t("{requirements} requirement · {gaps} gap", { requirements: item.findings.length, gaps: item.findings.filter((finding) => finding.status === "Gap").length }), item.assessedWith?.trim() && t("Dinilai bersama {name}", { name: item.assessedWith.trim() })].filter(Boolean).join(" · ") });
   }
   for (const item of scorecardsOf(snapshot, employeeId)) {
     const on = item.evaluationDate || item.createdAt;
-    entries.push({ id: `performance-${item.id}`, kind: "performance", day: dayOf(on), createdAt: item.createdAt, actor: item.actor,
-      date: `${formatPeriod(item.period, t.language)} · ${formatDate(on, t.language)}`, status: performanceBand(item.overallScore, item.definitionVersion) ?? undefined,
-      title: `Performance Review ${formatPeriod(item.period, t.language)} · ${formatScorecard(item)}`, body: `Evaluator ${item.evaluatorName || "—"}`, href: `/performance/scorecard/${item.id}` });
+    entries.push({ id: `performance-${item.id}`, kind: "performance", day: dayOf(item.createdAt), createdAt: item.createdAt, actor: item.actor,
+      // Saved time in the head like every other entry (Delta, 13 Dec 2026); the evaluation day moves to the body.
+      date: formatDateTime(item.createdAt, t.language), status: performanceBand(item.overallScore, item.definitionVersion) ?? undefined,
+      title: `${t("Performance Review")} ${formatPeriod(item.period, t.language)} · ${formatScorecard(item)}`, body: `${t("Evaluation date")}: ${formatDate(on, t.language)} · ${t("Evaluator")}: ${item.evaluatorName || "—"}`, href: `/performance/scorecard/${item.id}` });
   }
   for (const need of needsOf(snapshot, employeeId)) {
     const versions = developmentHistory(snapshot, need.needId);
     versions.forEach((version, index) => entries.push({ id: `development-${version.id}`, kind: "development", day: dayOf(version.createdAt), createdAt: version.createdAt,
-      actor: version.actor, date: formatDate(version.createdAt, t.language), status: version.status, href: `/development/${need.needId}`,
-      title: `Development Requirement rev. ${version.revision}: ${version.objective}`,
+      actor: version.actor, date: formatDateTime(version.createdAt, t.language), status: version.status, href: `/development/${need.needId}`,
+      title: `${t("Development Requirement")} rev. ${version.revision}: ${version.objective}`,
       body: [...revisionChanges(version, versions[index + 1], t), version.notes].filter(Boolean).join(" · ") || undefined }));
   }
   for (const training of trainingsOf(snapshot, employeeId)) {
     for (const version of trainingHistory(snapshot, training.trainingId)) {
       entries.push({ id: `training-${version.id}`, kind: "training", day: dayOf(version.createdAt), createdAt: version.createdAt, actor: version.actor,
-        date: formatDate(version.createdAt, t.language), status: version.status, href: `/training/${training.trainingId}`,
-        title: `Training v${version.revision}: ${version.activity}`,
+        date: formatDateTime(version.createdAt, t.language), status: version.status, href: `/training/${training.trainingId}`,
+        title: `${t("Training")} v${version.revision}: ${version.activity}`,
         body: [version.result && t("Result: {result}", { result: t(version.result) }), version.followUp && t("Follow-up: {followUp}", { followUp: t(version.followUp) }), version.notes].filter(Boolean).join(" · ") || undefined });
     }
   }

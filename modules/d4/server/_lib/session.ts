@@ -2,6 +2,7 @@ import { createClient } from "@/utils/supabase/server";
 import { SupabaseD4Repository } from "../../supabase/repository";
 import type { D4AppRole } from "../../supabase/types";
 import { databaseError } from "../../shared/errors";
+import { effectiveRole } from "../../shared/rules";
 import { ApiError } from "./http";
 
 // Web gabungan: sesi login dibaca dari cookie bersama dan query dijalankan ke Neon (lib/neon).
@@ -17,7 +18,18 @@ export async function d4Access(session: Awaited<ReturnType<typeof d4Session>>): 
   const { data, error } = await session.client.from("d4_user_access").select("app_role,employee_id").eq("auth_user_id", session.user.id).maybeSingle();
   if (error) throw databaseError(error, "Hak akses");
   if (!data) throw new ApiError("FORBIDDEN", "Akun ini belum diberi akses ke data HRMS.");
-  return { role: data.app_role as D4AppRole, employeeId: data.employee_id as string };
+  const role = data.app_role as D4AppRole;
+  return { role: role === "MANAGER" ? effectiveRole(role, await positionCode(session, data.employee_id)) : role, employeeId: data.employee_id as string };
+}
+
+async function positionCode(session: Awaited<ReturnType<typeof d4Session>>, employeeId: string | null) {
+  if (!employeeId) return null;
+  const { data: employee, error } = await session.client.from("d4_employee").select("position_id").eq("id", employeeId).maybeSingle();
+  if (error) throw databaseError(error, "Hak akses");
+  if (!employee?.position_id) return null;
+  const { data: position, error: positionError } = await session.client.from("d3_positions").select("code").eq("id", employee.position_id).maybeSingle();
+  if (positionError) throw databaseError(positionError, "Hak akses");
+  return (position?.code as string | undefined) ?? null;
 }
 
 /** Create/update of performance, KPI, development, and training data is limited to HR and managers. */

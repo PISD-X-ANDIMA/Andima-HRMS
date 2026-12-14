@@ -109,7 +109,8 @@ export function TrainingListPage() {
     : `${employeeById(snapshot, item.employeeId)?.fullName ?? "—"} · ${isNeedRow(item) ? item.objective : item.activity}`;
   const progressItem = (item: TrainingVersion) => ({ key: item.trainingId, label: rowLabel(item), detail: `${formatDate(item.date, language)} · ${t(statusLabel(item.status))}`, status: item.status });
   // Inside a session the date is shared; the requirement tells one employee's two trainings apart (review 6 Dec 2026).
-  const sessionProgressItem = (item: TrainingVersion) => ({ ...progressItem(item), detail: `${developmentNeeds(snapshot).find((need) => need.needId === item.developmentNeedId)?.objective ?? ""} · ${t(statusLabel(item.status))}` });
+  // Status first: the detail is clamped to two lines, and a long objective would cut the status off (review 7 Dec 2026).
+  const sessionProgressItem = (item: TrainingVersion) => ({ ...progressItem(item), detail: [t(statusLabel(item.status)), developmentNeeds(snapshot).find((need) => need.needId === item.developmentNeedId)?.objective].filter(Boolean).join(" · ") });
   const sessionRunning = (members: readonly TrainingVersion[]) => members.filter((item) => running(item) && canAssess(snapshot, item.employeeId));
   // A session's modals read its trainings now, with the row's filters, not the row as it was when its menu opened: a
   // stale status let a partly failed Update Progress send the saved trainings again (review 6 Dec 2026).
@@ -219,7 +220,7 @@ export function TrainingDetailPage({ trainingId }: { trainingId: string }) {
   const visible = new Set(visibleEmployees(snapshot).map((item) => item.id));
   const session = sessionMembers(trainings(snapshot).filter((item) => visible.has(item.employeeId)), record);
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Training Tracking"), href: "/training" }, { label: t("Detail") }]} backHref="/training"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Training Tracking"), href: "/training" }, { label: t("Detail") }]}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), record.activity]} status={record.status}
       actions={<>
         <ButtonLink href={`/training/${record.trainingId}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>
@@ -254,14 +255,14 @@ export function TrainingDetailPage({ trainingId }: { trainingId: string }) {
             data-testid={`btn-record-${pending === "result" ? "result" : pending === "follow-up" ? "follow-up" : "reassessment"}`}>{pending === "result" ? t("Record Result") : pending === "follow-up" ? t("Record Follow-up") : t("Record Reassessment")}</Button></div>}
         </Card>}
         {notPassed && followUp && <Card title={t("Follow-up")} testId="training-follow-up">
-          <p className="text-sm text-ink"><span data-testid="follow-up-value" className="font-semibold">{followUp.followUp && t(followUp.followUp)}</span> · {formatDate(followUp.createdAt, language)} · {followUp.actor}</p>
+          <p className="text-sm text-ink"><span data-testid="follow-up-value" className="font-semibold">{followUp.followUp && t(followUp.followUp)}</span> · {formatDateTime(followUp.createdAt, language)} · {followUp.actor}</p>
           {followUp.notes && <ClampedText className="mt-2 text-sm text-ink-2">{followUp.notes}</ClampedText>}
-          {retrainings.map((item) => <div key={item.trainingId} data-testid={`retraining-${item.trainingId}`} className="mt-3"><SourceChip label="Retraining" reference={`${item.activity} · ${t(statusLabel(item.status))}`} href={`/training/${item.trainingId}`} /></div>)}
+          {retrainings.map((item) => <div key={item.trainingId} data-testid={`retraining-${item.trainingId}`} className="mt-3"><SourceChip label={t("Retraining")} reference={`${item.activity} · ${t(statusLabel(item.status))}`} href={`/training/${item.trainingId}`} /></div>)}
         </Card>}
         <Card title={t("Source requirement")} testId="source-requirement">
           {need ? <><SourceChip label={t("Development Requirement")} reference={t(statusLabel(need.status))} href={`/development/${need.needId}`} /><p className="mt-3 text-sm text-ink">{need.objective}</p>
             <div className="mt-3"><ReassessmentBadge snapshot={snapshot} needId={need.needId} /></div>
-            {nextRound.map((item) => <div key={item.trainingId} data-testid={`retraining-${item.trainingId}`} className="mt-3"><SourceChip label="Retraining" reference={`${item.activity} · ${t(statusLabel(item.status))}`} href={`/training/${item.trainingId}`} /></div>)}</> : <p className="text-sm text-ink-3">{t("Requirement sumber tidak tersedia.")}</p>}
+            {nextRound.map((item) => <div key={item.trainingId} data-testid={`retraining-${item.trainingId}`} className="mt-3"><SourceChip label={t("Retraining")} reference={`${item.activity} · ${t(statusLabel(item.status))}`} href={`/training/${item.trainingId}`} /></div>)}</> : <p className="text-sm text-ink-3">{t("Requirement sumber tidak tersedia.")}</p>}
         </Card>
         {sessionPeople(session) > 1 && <Card title={t("Participants in this session")} testId="session-participants">
           <p className="mb-2 text-xs text-ink-3">{t("Training dengan nama dan tanggal yang sama. Hasil dan keputusan tetap dicatat per orang.")}</p>
@@ -283,7 +284,7 @@ export function TrainingHistoryPage({ trainingId }: { trainingId: string }) {
   const employee = record && employeeById(snapshot, record.employeeId);
   if (!record || !employee || !visibleEmployees(snapshot).some((item) => item.id === employee.id)) return <NotFound what={t("Training")} backHref="/training" backLabel={t("Back to Training Tracking")} />;
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Training Tracking"), href: "/training" }, { label: t("History") }]} backHref={`/training/${record.trainingId}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Training Tracking"), href: "/training" }, { label: t("Detail"), href: `/training/${record.trainingId}` }, { label: t("History") }]}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), record.activity]} status={record.status} />
     <Card title={t("Training history")} testId="status-history">
       <Timeline empty={t("Belum ada revisi.")} entries={trainingHistory(snapshot, record.trainingId).map((item) => ({

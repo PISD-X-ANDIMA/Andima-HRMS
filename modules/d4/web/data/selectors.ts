@@ -22,7 +22,7 @@ export function visibleEmployees(snapshot: Snapshot): readonly EmployeeReference
 /** Employees the signed-in evaluator may assess: never themselves. */
 /** Writer acting on someone else's record: nobody adds a scorecard or evaluation for themselves. */
 export const canAssess = (snapshot: Snapshot, employeeId: string) => canWrite(snapshot) && employeeId !== snapshot.actorEmployeeId;
-/** Mas Bram (1 Dec 2026): a Performance Review is only HR finalizing Daily KPI, and never an HR's own. */
+/** D4 notes (4 Dec 2026): a Performance Review is only HR finalizing Daily KPI, and never an HR's own. */
 export const canFinalize = (snapshot: Snapshot, employeeId: string) => snapshot.role === "HR" && employeeId !== snapshot.actorEmployeeId;
 export const assessableEmployees = (snapshot: Snapshot) => visibleEmployees(snapshot).filter((item) => item.id !== snapshot.actorEmployeeId);
 
@@ -125,6 +125,11 @@ export const latestEvaluation = (snapshot: Snapshot, employeeId: string) => eval
 
 export function scorecardsOf(snapshot: Snapshot, employeeId: string): KpiAssessment[] {
   return [...(indexOf(snapshot).scorecards.get(employeeId) ?? [])];
+}
+/** Version row of a detail page; legacy evaluations show it too (revision list 29 Nov 2026, 2.6). */
+export function versionText<T extends { id: string; employeeId: string; period: string; createdAt: string }>(records: readonly T[], record: T, t: Translate = plainText) {
+  const n = revisionNumber(records, record);
+  return n > 1 ? t("Revision {n}", { n }) : t("First review");
 }
 /** " · Revision n" for the second and later record of the same period; empty for the first. */
 export function revisionTag<T extends { id: string; employeeId: string; period: string; createdAt: string }>(records: readonly T[], record: T, t: Translate = plainText) {
@@ -365,9 +370,9 @@ export function formatDate(value: string | undefined, language?: Language | null
   return Number.isNaN(date.getTime()) ? value : `${date.getDate()} ${(language === "id" ? MONTH_LOCAL_ID : MONTH_LOCAL).format(date)} ${date.getFullYear()}`;
 }
 
-const TIME_LOCAL = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const TIME_LOCAL = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-/** Date and local time of a save, so changes on the same day can be told apart. A plain date stays a date. */
+/** Date and local time of a save, to the second (lecturer review, 12 Dec 2026), so changes close together can be told apart. A plain date stays a date. */
 export function formatDateTime(value: string | undefined, language?: Language | null): string {
   if (!value || value.length === 10) return formatDate(value, language);
   const date = new Date(value);

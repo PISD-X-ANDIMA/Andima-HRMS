@@ -1,7 +1,6 @@
 import type { CompetencyAssessment } from "../competency/types";
 import type { DevelopmentNeedVersion } from "../development/types";
 import type { PerformanceEvaluation } from "../performance/types";
-import type { PeriodReopening } from "../shared/rules";
 import type { ReferenceDataSnapshot } from "../shared/types";
 import type { TrainingVersion } from "../training/types";
 
@@ -67,6 +66,27 @@ export interface KpiDailyEntry extends KpiDailyEntryInput {
   readonly createdAt: string;
 }
 
+/** A note HR or a direct manager wrote about an employee in D3 (d3_employee_feedback). D4 only shows it; D3's RLS decides who reads it. */
+export interface D3Feedback {
+  readonly id: string;
+  /** The D4 (B2 account) employee id, linked through D3's own d3_b2_employee_sources. */
+  readonly employeeId: string;
+  /** Name of the writer when the viewer may read it in D3; an employee sees only their own D3 profile. */
+  readonly givenBy: string | null;
+  readonly date: string;
+  /** PERFORMANCE_NOTE, APPRECIATION or IMPROVEMENT in D3 today. */
+  readonly type: string;
+  readonly category: string | null;
+  readonly title: string | null;
+  readonly text: string;
+  readonly followUp: string | null;
+  readonly targetDate: string | null;
+  /** NEW, READ, IN_PROGRESS or COMPLETED: the employee's follow-up in D3. */
+  readonly followUpStatus: string | null;
+  readonly progressNote: string | null;
+  readonly createdAt: string;
+}
+
 export interface D4LiveSnapshot {
   readonly reference: ReferenceDataSnapshot;
   readonly role: D4AppRole;
@@ -75,12 +95,14 @@ export interface D4LiveSnapshot {
   readonly kpiAssessments?: readonly KpiAssessment[];
   /** Undefined until migration 20261108130000 creates d4_kpi_daily_entries. */
   readonly kpiDaily?: readonly KpiDailyEntry[];
-  /** Older periods HR reopened; empty until migration 20261124150000 creates d4_period_reopenings. */
-  readonly periodReopenings?: readonly PeriodReopening[];
   readonly performance: readonly PerformanceEvaluation[];
   readonly competency: readonly CompetencyAssessment[];
   readonly developmentVersions: readonly DevelopmentNeedVersion[];
   readonly trainingVersions: readonly TrainingVersion[];
+  /** Undefined when D3's notes could not be read; the rest of D4 still loads. */
+  readonly d3Feedback?: readonly D3Feedback[];
+  /** The account's role in D3 (d3_user_access), which is what D3's RLS on those notes goes by: null when the account is not in D3, undefined when it was not read. */
+  readonly d3Role?: string | null;
 }
 
 export function latestDevelopment(snapshot: Pick<D4LiveSnapshot, "developmentVersions">): DevelopmentNeedVersion[] {

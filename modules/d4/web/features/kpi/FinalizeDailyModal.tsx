@@ -21,7 +21,7 @@ export const savedReviewId = () => lastSaved;
 export const rememberSavedReview = (id: string) => { lastSaved = id; };
 
 /**
- * B6 (client: manual input per period is a step back) and Mas Bram, 1 Dec 2026: the only Performance Review is HR
+ * B6 (client: manual input per period is a step back) and D4 notes, 4 Dec 2026: the only Performance Review is HR
  * finalizing the period's Daily KPI. Scores are read-only here; HR writes the realisation per KPI, the evaluation and the
  * reference. With `revision` it saves the period's one revision, compiled again from the same Daily KPI.
  */
@@ -42,7 +42,10 @@ export function FinalizeDailyModal({ employeeId, period, compiled, revision, onC
   const band = performanceBand(compiled.total, compiled.definitionVersion);
   // The server stores the day of the save, also for a past period (lecturer review, 24 Nov 2026).
   const date = today();
-  const closed = periodState(period, snapshot.periodReopenings ?? []) !== "open";
+  // A closed period still takes its first finalization; only its revision is refused (decision 8 Dec 2026).
+  const closed = Boolean(revision) && periodState(period) === "closed";
+  // The first finalization of a closed period is also its last: no revision follows (reviewer finding, 8 Dec 2026).
+  const finalOnly = !revision && periodState(period) === "closed";
   // W2: entries saved after finalizing no longer count, so finalizing a month that is still running is confirmed first.
   const running = period === thisMonth();
 
@@ -68,6 +71,7 @@ export function FinalizeDailyModal({ employeeId, period, compiled, revision, onC
     <form id="d4-modal-form" onSubmit={submit} noValidate className="space-y-5">
       <FormError message={error} />
       {closed && <div data-testid="finalize-period-closed"><Notice tone="warning">{t(PERIOD_CLOSED)}</Notice></div>}
+      {finalOnly && <div data-testid="finalize-period-final"><Notice tone="warning">{t("{period} sudah ditutup. Hasil finalisasi ini tidak bisa direvisi lagi, jadi periksa Realisasi, Evaluasi & Rekomendasi, dan Referensi sebelum menyimpan.", { period: formatPeriod(period, language) })}</Notice></div>}
       <div className="grid gap-4 sm:grid-cols-3">
         <ReadOnlyField label={t("Period")} testId="finalize-period" value={formatPeriod(period, language)} />
         <ReadOnlyField label={t("Evaluation date")} testId="finalize-date" value={formatDate(date, language)} />

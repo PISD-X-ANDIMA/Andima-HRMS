@@ -21,7 +21,7 @@ export const D4_ME_SQL = `(select r.id from public.b2_register r
 /**
  * Pengganti public.d4_current_role(), mengikuti dokumen "Role Jobdesk Fitur Modul D4" (28 Nov 2026):
  *   Management = Direktur (jabatan DIR-*), hanya membaca
- *   Manager    = jabatan *-MGR selain HR Manager; hak tulis sama dengan HR kecuali finalisasi Daily KPI dan buka kembali periode
+ *   Manager    = jabatan *-MGR selain HR Manager; hanya HR yang dapat melakukan finalisasi
  *   HR         = pegawai berjabatan HR, termasuk HR Manager (HCC-HR-MGR, keputusan 6 Des 2026: hanya HR yang memfinalisasi);
  *                juga kode sandbox POS-HR/DEMO-D3-HR
  *   Employee   = pegawai lain
@@ -41,6 +41,15 @@ const READ_ALL = `${D4_ROLE_SQL} in ('HR', 'MANAGER', 'MANAGEMENT')`;
 export const VIRTUAL_RELATIONS: Record<string, { sql: string; columns: [string, string][] }> = {
   d4_user_access: {
     sql: `select ${CLAIM_SUB_SQL} as auth_user_id, ${D4_ROLE_SQL} as app_role, ${D4_ME_SQL} as employee_id where ${D4_ME_SQL} is not null`,
+    columns: [["auth_user_id", "uuid"], ["app_role", "text"], ["employee_id", "uuid"]],
+  },
+  // Match the identity used by D3's feedback policies, including accounts without a legacy d3_user_access row.
+  d4_feedback_access: {
+    sql: `select r.auth_user_id, r.app_role::text as app_role, coalesce(s.employee_id, legacy.id) as employee_id
+      from public.b2_register r
+      left join public.d3_b2_employee_sources s on s.b2_register_id = r.id
+      left join lateral (select e.id from public.d3_employee e where lower(e.email::text) = lower(r.email::text) limit 1) legacy on true
+      where r.auth_user_id = ${CLAIM_SUB_SQL} and r.id = ${D4_ME_SQL}`,
     columns: [["auth_user_id", "uuid"], ["app_role", "text"], ["employee_id", "uuid"]],
   },
   d4_employee: {
@@ -104,7 +113,7 @@ export function d4ReadFilterSql(table: string, alias: string): string | null {
 export type D4WriteContext = { role: string | null; me: string | null; sub: string };
 
 /** Tabel D4 yang boleh ditulis lewat API (semua insert-only, sesuai desain D4). */
-const WRITABLE_TABLES = new Set([...OWNED_TABLES, ...Object.keys(HISTORY_TABLES), "d4_period_reopenings"]);
+const WRITABLE_TABLES = new Set([...OWNED_TABLES, ...Object.keys(HISTORY_TABLES)]);
 
 /**
  * Periksa & lengkapi baris yang akan di-insert (pengganti RLS "with check" + default kolom pelaku).
@@ -127,9 +136,8 @@ export function prepareD4Insert(
       // Daily KPI: diisi sendiri, hanya untuk dirinya; Direktur (Management) tidak mengisi.
       if (ctx.role === "MANAGEMENT") return "Direktur tidak mengisi Daily KPI; peran Management hanya membaca.";
       if (row.employee_id !== ctx.me) return "Daily KPI hanya dapat diisi untuk diri sendiri.";
-    } else if (table === "d4_period_reopenings") {
-      if (ctx.role !== "HR") return "Hanya HR yang dapat membuka kembali periode.";
     } else {
+      if (table === "d4_kpi_assessments" && ctx.role !== "HR") return "Hanya HR yang dapat melakukan finalisasi Daily KPI.";
       if (!writer) return "Hanya HR atau manager yang dapat mengubah data ini.";
       const owner = OWNED_TABLES.has(table) ? row.employee_id : parentOwner(row);
       if (!owner) return "Data induk tidak ditemukan.";

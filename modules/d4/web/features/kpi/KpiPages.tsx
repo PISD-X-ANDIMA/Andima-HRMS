@@ -1,18 +1,17 @@
 "use client";
 
 import { HIGH_ABOVE, performanceBand, scaleMaxOf, scoreText, UNDER_BELOW } from "../../../kpi/scale";
-import Link from "next/link";
 import { History, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { catalogFor } from "../../../kpi/catalog";
 import { compileDaily } from "../../../kpi/daily";
-import { latestForPeriod, periodState, revisionNumber, revisionsLeft } from "../../../shared/rules";
+import { latestForPeriod, periodState, revisionsLeft } from "../../../shared/rules";
 import type { KpiAssessment } from "../../../supabase/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
-import { canFinalize, developmentNeeds, employeeById, employeeMeta, evaluationsOf, formatDate, formatDateTime, formatGap, formatPeriod, formatScorecard, thisMonth } from "../../data/selectors";
+import { canFinalize, developmentNeeds, employeeById, employeeMeta, evaluationsOf, formatDate, formatDateTime, formatGap, formatPeriod, formatScorecard, thisMonth, versionText } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { DetailHeader, NotFound } from "../../ui/layout";
-import { Button, ButtonLink, Card, ClampedText, DetailField, InfoGrid, Notice, SourceChip, StatusBadge } from "../../ui/primitives";
+import { Button, ButtonLink, Card, ClampedText, DetailField, InfoGrid, Notice, SavedNotice, SourceChip, StatusBadge } from "../../ui/primitives";
 import { FinalizeDailyModal } from "./FinalizeDailyModal";
 import { LineComment, targetLabel, weighted } from "./KpiFormModal";
 
@@ -33,7 +32,7 @@ export function SavedScorecardNotice({ scorecard }: { scorecard?: KpiAssessment 
   const snapshot = useSnapshot();
   const { t, language } = useLanguage();
   if (!scorecard) return null;
-  return <div data-testid="saved-scorecard"><Notice>{t("Performance Review {name} · {period} tersimpan ({score}).", { name: employeeById(snapshot, scorecard.employeeId)?.fullName ?? "", period: formatPeriod(scorecard.period, language), score: formatScorecard(scorecard) })} <Link href={`/performance/scorecard/${scorecard.id}`} className="font-semibold underline">{t("View Detail")}</Link></Notice></div>;
+  return <SavedNotice testId="saved-scorecard" text={t("Performance Review {name} · {period} tersimpan ({score}).", { name: employeeById(snapshot, scorecard.employeeId)?.fullName ?? "", period: formatPeriod(scorecard.period, language), score: formatScorecard(scorecard) })} href={`/performance/scorecard/${scorecard.id}`} />;
 }
 
 export function KpiDetailPage({ id }: { id: string }) {
@@ -43,22 +42,20 @@ export function KpiDetailPage({ id }: { id: string }) {
   const [savedId, setSavedId] = useState("");
   const scorecard = (snapshot.kpiAssessments ?? []).find((item) => item.id === id);
   const employee = scorecard && employeeById(snapshot, scorecard.employeeId);
-  if (!scorecard || !employee) return <NotFound what="Performance Review" backHref="/performance" backLabel={t("Back to Performance Review")} />;
+  if (!scorecard || !employee) return <NotFound what={t("Performance Review")} backHref="/performance" backLabel={t("Back to Performance Review")} />;
   const evaluation = evaluationsOf(snapshot, employee.id).find((item) => item.period === scorecard.period);
   const needs = developmentNeeds(snapshot).filter((item) => item.sourceType === "performance_context" && item.sourceRef === scorecard.id);
   const totalWeight = scorecard.lines.reduce((sum, line) => sum + line.weight_percent, 0);
-  // Lecturer (24 Nov 2026): which version this is and when it was saved; a period allows one revision, so 2 is the last.
-  const revision = revisionNumber(snapshot.kpiAssessments ?? [], scorecard);
   // The Gap column is only for 1–100 scorecards; a 1–5 one says n/a once, in the summary.
   const gapColumn = scaleMaxOf(scorecard.definitionVersion) === 100;
   // The period's one revision is a second finalization of the same Daily KPI: only on the latest version, while the
-  // period is open, by an HR other than the employee (Mas Bram, 1 Dec 2026).
+  // period is open, by an HR other than the employee (D4 notes, 4 Dec 2026).
   const records = snapshot.kpiAssessments ?? [];
   const compiled = compileDaily(snapshot.kpiDaily ?? [], employee.id, scorecard.period);
   const revisable = canFinalize(snapshot, employee.id) && Boolean(compiled) && latestForPeriod(records, employee.id, scorecard.period)?.id === scorecard.id
-    && revisionsLeft(records, employee.id, scorecard.period) > 0 && periodState(scorecard.period, snapshot.periodReopenings ?? []) === "open";
+    && revisionsLeft(records, employee.id, scorecard.period) > 0 && periodState(scorecard.period) === "open";
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Performance Review"), href: "/performance" }, { label: t("Detail") }]} backHref={`/performance/history/${employee.id}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Performance Review"), href: "/performance" }, { label: t("History"), href: `/performance/history/${employee.id}` }, { label: t("Detail") }]}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(scorecard.period, language) })]} status={scorecardStatus(scorecard)}
       actions={<><ButtonLink href={`/performance/history/${employee.id}`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>
         {revisable && <Button icon={<RefreshCw className="size-4" />} onClick={() => setRevising(true)} data-testid="btn-revise-from-daily">{t("Revise from Daily KPI")}</Button>}</>} />
@@ -82,7 +79,8 @@ export function KpiDetailPage({ id }: { id: string }) {
             { label: t("Evaluator"), testId: "evaluator", value: scorecard.evaluatorName || "—" },
             { label: "Total KPI", testId: "total-score", value: <><strong className="font-display font-semibold text-lg">{formatScorecard(scorecard)}</strong>{performanceBand(scorecard.overallScore, scorecard.definitionVersion) && <span data-testid="performance-band" className="mt-1 block"><StatusBadge status={performanceBand(scorecard.overallScore, scorecard.definitionVersion)!} /></span>}</> },
             { label: t("KPI gap (vs 85)"), testId: "kpi-gap", value: formatGap(scorecard.overallScore, scorecard.definitionVersion, t) },
-            { label: t("Version"), testId: "revision", value: revision > 1 ? t("Revision {n}", { n: revision }) : t("First review") },
+            // Lecturer (24 Nov 2026): which version this is and when it was saved; a period allows one revision, so 2 is the last.
+            { label: t("Version"), testId: "revision", value: versionText(snapshot.kpiAssessments ?? [], scorecard, t) },
             { label: t("Recorded"), testId: "recorded", value: `${scorecard.actor} · ${formatDateTime(scorecard.createdAt, language)}` },
           ]} />
           <p className="mt-5 text-xs text-ink-3">{t("Total = Σ (bobot × skor).")} {scaleMaxOf(scorecard.definitionVersion) === 100 ? t("Di bawah {under} Under Performance, {under}–{high} Average Performance, di atas {high} High Performance.", { under: UNDER_BELOW, high: HIGH_ABOVE }) : t("Skala 1–5 (V3.1/V5.1) tidak punya kategori performa; kategori berlaku untuk scorecard 1–100 mulai V6.")}</p>

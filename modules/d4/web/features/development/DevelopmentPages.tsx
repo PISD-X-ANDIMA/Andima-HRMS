@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import type { DevelopmentNeedVersion, DevelopmentSourceType } from "../../../development/types";
 import { useSnapshot } from "../../data/D4DataProvider";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { orgFilters, periodOptions, canAssess, canWrite, describeSource, developmentById, developmentHistory, developmentNeeds, employeeById, employeeMeta, formatDate, formatDateTime, formatPeriod, nextStep, recentLabel, REASSESSMENT_PENDING, reassessmentFor, revisionChanges, sourceFinding, sourceTypeLabel, trainings, visibleEmployees, type NeedStep, type Snapshot } from "../../data/selectors";
+import { orgFilters, periodOptions, canAssess, canWrite, describeSource, developmentById, developmentHistory, developmentNeeds, employeeById, employeeMeta, formatDateTime, formatPeriod, nextStep, recentLabel, REASSESSMENT_PENDING, reassessmentFor, revisionChanges, sourceFinding, sourceTypeLabel, trainings, visibleEmployees, type NeedStep, type Snapshot } from "../../data/selectors";
 import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
 import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
@@ -91,7 +91,7 @@ function NextStepCell({ snapshot, need, writer, ...handlers }: { snapshot: Snaps
   if (step.kind === "decide") return writer
     ? <span title={step.decision === "result" ? t("Training Completed, hasil belum dicatat") : step.decision === "follow-up" ? t("Training Not Passed") : t("Training Passed")}><StepButton step={step} row {...handlers} /></span>
     : <span className="text-xs text-ink-3">{t("Menunggu keputusan HR")}</span>;
-  if (step.kind === "running") return <Link href={`/training/${step.training.trainingId}`} data-testid="link-row-training" title={`${step.retraining ? "Retraining" : "Training"} · ${t(statusLabel(step.training.status))}: ${step.training.activity}`} className={rowStepButton}>
+  if (step.kind === "running") return <Link href={`/training/${step.training.trainingId}`} data-testid="link-row-training" title={`${t(step.retraining ? "Retraining" : "Training")} · ${t(statusLabel(step.training.status))}: ${step.training.activity}`} className={rowStepButton}>
     <Eye aria-hidden="true" className="size-3.5 shrink-0" />{t("Open Training")}</Link>;
   if (step.kind === "create") return writer ? <StepButton step={step} row {...handlers} /> : <span className="text-xs text-ink-3">{t("Belum ada training")}</span>;
   return step.meets ? <StatusBadge status="Meets requirement" /> : <span className="text-xs text-ink-3">{t("Closed")}</span>;
@@ -109,7 +109,7 @@ function NextStepCard({ snapshot, need, writer, ...handlers }: { snapshot: Snaps
       ? t("Training \"{activity}\" Not Passed. Pilih Retraining (training ulang dibuat, status Planned) atau Other follow-up dengan catatan.", { activity: step.training.activity })
       : t("Training \"{activity}\" Passed. Pilih Meets requirement bila level kompetensi sudah memenuhi, atau Retraining bila penilaian ulang di Competency Gap sesudah training masih menunjukkan gap.", { activity: step.training.activity })
     : step.kind === "running"
-      ? t("{kind} berjalan: \"{activity}\" ({status}). Perbarui progresnya di Training Tracking; setelah Completed, keputusan berikutnya muncul di sini.", { kind: step.retraining ? t("Retraining") : "Training", activity: step.training.activity, status: t(statusLabel(step.training.status)) })
+      ? t("{kind} berjalan: \"{activity}\" ({status}). Perbarui progresnya di Training Tracking; setelah Completed, keputusan berikutnya muncul di sini.", { kind: t(step.retraining ? "Retraining" : "Training"), activity: step.training.activity, status: t(statusLabel(step.training.status)) })
       : step.kind === "create"
         ? !writer ? (step.retraining ? t("Retraining sudah dipilih, tetapi training ulangnya belum dibuat.") : t("Belum ada training untuk requirement ini."))
           : step.retraining ? t("Retraining sudah dipilih, tetapi training ulangnya belum dibuat. Tekan \"Tambah Training Ulang\" untuk requirement ini.") : t("Belum ada training untuk requirement ini. Tekan \"Tambah Training\"; status requirement ikut berubah otomatis.")
@@ -117,7 +117,7 @@ function NextStepCard({ snapshot, need, writer, ...handlers }: { snapshot: Snaps
   return <Card title={t("Next step")} testId="development-next-step">
     <p data-testid="next-step-text" className="break-words text-sm text-ink-2">{text}</p>
     {finding && <div className="mt-3"><LevelLine finding={finding} /></div>}
-    {step.kind === "running" && <div className="mt-3"><SourceChip label={step.retraining ? "Retraining" : "Training"} reference={t(statusLabel(step.training.status))} href={`/training/${step.training.trainingId}`} /></div>}
+    {step.kind === "running" && <div className="mt-3"><SourceChip label={t(step.retraining ? "Retraining" : "Training")} reference={t(statusLabel(step.training.status))} href={`/training/${step.training.trainingId}`} /></div>}
     {writer && (step.kind === "decide" || step.kind === "create") && <div className="mt-4"><StepButton step={step} {...handlers} /></div>}
   </Card>;
 }
@@ -163,7 +163,7 @@ export function DevelopmentListPage() {
 
   return <>
     <PageHeader title={t("Development Requirement")} subtitle={t("Kebutuhan development dan training dengan alasan dan sumber yang dapat ditelusuri.")}
-      actions={writer && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} data-testid="btn-add-requirement">{t("Add Requirement")}</Button>} />
+      actions={writer && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} data-testid="btn-add-requirement">{t("Add Development Requirement")}</Button>} />
     <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setDepartment(""); setPosition(""); setSourceType(""); setStatus(""); setPeriod(""); setCompetency(""); setPriority(""); setSort(""); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}
       period={<PeriodFilter testId="all-periods" value={period} onChange={setPeriod} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
@@ -184,7 +184,7 @@ export function DevelopmentListPage() {
       : savedNeed && <SavedNotice text={t("Development requirement {name} tersimpan ({status}).", { name: savedName ?? "", status: t(statusLabel(savedNeed.status)) })} href={`/development/${savedNeed.needId}`} />}
     <DataTable<DevelopmentNeedVersion> rows={rows} noun="requirements" rowKey={(row) => row.needId} justSaved={savedNeed || undefined}
       emptyTitle={filtered ? t("Tidak ada requirement yang cocok") : archived ? t("Semua requirement sudah Completed") : t("Belum ada development requirement")}
-      emptyText={filtered ? t("Ubah kata kunci atau reset filter.") : archived ? t("Pilih Status Completed di Filter untuk melihatnya.") : writer ? t("Buat dari gap kompetensi, perubahan posisi, atau evaluasi performance dengan Add Requirement.") : t("Belum ada development requirement yang tercatat.")}
+      emptyText={filtered ? t("Ubah kata kunci atau reset filter.") : archived ? t("Pilih Status Completed di Filter untuk melihatnya.") : writer ? t("Buat dari gap kompetensi, perubahan posisi, atau evaluasi performance dengan Add Development Requirement.") : t("Belum ada development requirement yang tercatat.")}
       selection={writer ? { selected, onChange: setSelected, selectable, rowLabel,
         // Christa, 4 Dec 2026: one checked row opens the single training form (also used by the row menu), which takes a
         // Completed training with its result; the bulk form is for two or more, counted in the label as on Training Tracking.
@@ -250,7 +250,7 @@ export function DevelopmentDetailPage({ needId }: { needId: string }) {
   const [progressFor, setProgressFor] = useState<string | null>(null);
   const need = developmentById(snapshot, needId);
   const employee = need && employeeById(snapshot, need.employeeId);
-  if (!need || !employee || !visibleEmployees(snapshot).some((item) => item.id === employee.id)) return <NotFound what="Development requirement" backHref="/development" backLabel={t("Back to Development Requirement")} />;
+  if (!need || !employee || !visibleEmployees(snapshot).some((item) => item.id === employee.id)) return <NotFound what={t("Development Requirement")} backHref="/development" backLabel={t("Back to Development Requirement")} />;
   // Nobody follows up their own requirement (SR-D4-EMP-23).
   const writer = canAssess(snapshot, need.employeeId);
   const source = describeSource(snapshot, need, t);
@@ -258,7 +258,7 @@ export function DevelopmentDetailPage({ needId }: { needId: string }) {
   const open = openTrainingOf(snapshot, need.needId);
   const history = developmentHistory(snapshot, need.needId);
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Development Requirement"), href: "/development" }, { label: t("Detail") }]} backHref="/development"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Development Requirement"), href: "/development" }, { label: t("Detail") }]}
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)} status={need.status}
       actions={<>
         <ButtonLink href={`/development/${need.needId}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>
@@ -270,7 +270,7 @@ export function DevelopmentDetailPage({ needId }: { needId: string }) {
         {writer && !closeEvidence(snapshot, need).blocked && <Button icon={<CircleCheck className="size-4" />} onClick={() => setClosing(true)} data-testid="btn-close-as-met">{t("Close as Met")}</Button>}
       </>} />
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]">
-      <Card title="Requirement">
+      <Card title={t("Requirement")} testId="requirement">
         <p className="break-words font-display font-semibold text-lg text-ink">{need.objective}</p>
         <div className="mt-6"><InfoGrid columns={3} items={[
           { label: t("Priority"), testId: "priority", value: t(statusLabel(need.priority)) },
@@ -279,7 +279,7 @@ export function DevelopmentDetailPage({ needId }: { needId: string }) {
           { label: t("Status"), value: <><StatusBadge status={need.status} /><AwaitingDecision snapshot={snapshot} need={need} /></> },
           { label: t("Reassessment"), testId: "reassessment", value: reassessmentFor(snapshot, need.needId) ? <ReassessmentBadge snapshot={snapshot} needId={need.needId} /> : "—" },
           { label: t("Last updated"), testId: "last-updated", value: `${formatDateTime(need.createdAt, language)} · ${need.actor}` },
-          { label: t("Created"), testId: "created", value: formatDate(history[history.length - 1]?.createdAt, language) },
+          { label: t("Created"), testId: "created", value: formatDateTime(history[history.length - 1]?.createdAt, language) },
         ]} /></div>
         <DetailNotes text={need.notes} />
       </Card>
@@ -309,9 +309,9 @@ export function DevelopmentHistoryPage({ needId }: { needId: string }) {
   const { t, language } = useLanguage();
   const need = developmentById(snapshot, needId);
   const employee = need && employeeById(snapshot, need.employeeId);
-  if (!need || !employee || !visibleEmployees(snapshot).some((item) => item.id === employee.id)) return <NotFound what="Development requirement" backHref="/development" backLabel={t("Back to Development Requirement")} />;
+  if (!need || !employee || !visibleEmployees(snapshot).some((item) => item.id === employee.id)) return <NotFound what={t("Development Requirement")} backHref="/development" backLabel={t("Back to Development Requirement")} />;
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Development Requirement"), href: "/development" }, { label: t("History") }]} backHref={`/development/${need.needId}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Development Requirement"), href: "/development" }, { label: t("Detail"), href: `/development/${need.needId}` }, { label: t("History") }]}
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)} status={need.status} />
     <Card title={t("Development Requirement history")} testId="revision-history">
       <Timeline empty={t("Belum ada revisi.")} entries={developmentHistory(snapshot, need.needId).map((item, index, all) => ({

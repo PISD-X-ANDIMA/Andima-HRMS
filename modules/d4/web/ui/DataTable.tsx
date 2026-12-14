@@ -1,11 +1,11 @@
 "use client";
 
 import { Check, ChevronDown, MoveHorizontal, SearchX } from "lucide-react";
-import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, Fragment, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { pinJustSaved } from "../data/selectors";
 import { useLanguage } from "../i18n/LanguageProvider";
-import { cx } from "./primitives";
+import { Button, cx } from "./primitives";
 import PaginationInfo from "@/components/ui/PaginationInfo";
 import PageCapsule from "@/components/ui/PageCapsule";
 import { PAGE_SIZE_OPTIONS, paginationClass as pager } from "@/components/ui/pagination";
@@ -15,7 +15,7 @@ export type Column<T> = {
   header: string;
   cell: (row: T) => ReactNode;
   className?: string;
-  /** Allow text to wrap (long text columns). Other cells stay on one line. */
+  /** Long text can wrap even inside a compact column. */
   wrap?: boolean;
   /** Secondary column: hidden below 1400 px so the primary columns keep their room (matches Figma frame 28). */
   secondary?: boolean;
@@ -53,28 +53,28 @@ const onPhoneChange = (listener: () => void) => {
   return () => query?.removeEventListener("change", listener);
 };
 const isPhone = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(PHONE).matches);
+export const usePhone = () => useSyncExternalStore(onPhoneChange, isPhone, () => false);
 
 // The ⋮ column stays pinned to the right edge, so row actions remain reachable when long names push the table wider than the screen.
 // Its edge shadow shows only while columns are actually scrolled underneath it.
 const stickyAction = "sticky right-0 z-[1] transition-shadow group-data-[covered=true]:shadow-[-8px_0_8px_-8px_rgba(15,35,66,0.18)]";
 // The first (name) column stays pinned on the left for the same reason: on a phone a scrolled row still says whose it is.
 const stickyFirst = "sticky left-0 z-[1] transition-shadow group-data-[scrolled=true]:shadow-[8px_0_8px_-8px_rgba(15,35,66,0.18)]";
-// Below 1400 px the sidebar leaves 700-1080 px for the table; 16 px cell padding keeps Development (1024 px) and
-// Competency Gap (1280 px) from scrolling sideways. 20 px from 1400 px, as in the Figma frames (1440 px).
 const cellX = "px-4 min-[1400px]:px-5";
+const columnX = "px-3 first:pl-4";
 
-/**
- * Page buttons to show: first, last, and the current page ±1, with gaps (load test: 1000 rows = 100 pages).
- * A gap stands for two or more pages; a single missing page is shown as its number instead.
- */
-export function pageWindow(current: number, count: number): (number | "gap")[] {
-  const pages = [...new Set([1, current - 1, current, current + 1, count])].filter((page) => page >= 1 && page <= count).sort((a, b) => a - b);
-  return pages.flatMap((page, index) => {
-    const step = index ? page - pages[index - 1] : 1;
-    return step === 2 ? [page - 1, page] : step > 2 ? ["gap" as const, page] : [page];
-  });
-}
-
+// Reserve space for identifiers and dates in both languages. Descriptive columns share the rest.
+const headerWidth: Record<string, string> = {
+  employee: "w-[168px]",
+  period: "w-[106px]",
+  status: "w-[136px]",
+  assessed: "w-[180px]",
+  updated: "w-[180px]",
+  gaps: "w-[74px]",
+  requirements: "w-[136px]",
+  priority: "w-[98px]",
+  "method-pic": "w-[98px]",
+};
 /**
  * Standard D4 table: caps header, 56 px rows, ⋮ action column last, pagination bottom right.
  * Clicking a row opens its detail page (same as "View Detail" in the menu).
@@ -102,18 +102,10 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
   const chosenNoun = selection?.noun ?? noun;
   const chosenThings = t(chosenNoun);
   const tableLabel = label ?? things.charAt(0).toUpperCase() + things.slice(1);
-  const phone = useSyncExternalStore(onPhoneChange, isPhone, () => false);
-  const cards = phone && rows.length > 0;
+  const phone = usePhone();
   const pinned = justSaved && rows[0];
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  // Other rows (a search or filter) start again at page 1; a re-render with the same rows (toast, saved edit) keeps the page.
-  const signature = rows.map(rowKey).join("\n");
-  const [pagedRows, setPagedRows] = useState(signature);
-  if (pagedRows !== signature) { setPagedRows(signature); setPage(1); }
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-  const current = Math.min(page, pageCount);
-  const visible = rows.slice((current - 1) * pageSize, current * pageSize);
+  const paging = usePaging(rows, rowKey);
+  const { visible } = paging;
   const scroller = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -132,13 +124,13 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
-  }, [cards]);
+  }, [phone]);
   // Keys selected among the current rows; a selection hidden by a filter is not acted on.
   const chosen = selection ? rows.filter(selection.selectable).map(rowKey).filter((key) => selection.selected.has(key)) : [];
   const selectableKeys = selection ? visible.filter(selection.selectable).map(rowKey) : [];
   const allChosen = selectableKeys.length > 0 && selectableKeys.every((key) => selection!.selected.has(key));
   const some = selectableKeys.some((key) => selection!.selected.has(key)) && !allChosen;
-  const goTo = (next: number) => { if (next === current) return; setPage(next); if (selection?.selected.size) selection.onChange(new Set()); };
+  const clearSelection = () => { if (selection?.selected.size) selection.onChange(new Set()); };
   const toggle = (key: string, on: boolean) => {
     const next = new Set(selection!.selected);
     if (on) next.add(key); else next.delete(key);
@@ -154,21 +146,20 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
     {selection && chosen.length > 0 && <div data-testid="selection-bar" className={cx("flex flex-wrap items-center gap-3 border-b border-line bg-primary-50 py-3", cellX)}>
       <span data-testid="selection-count" className="text-sm font-semibold text-ink">{t("{count} {noun} selected", { count: chosen.length, noun: t(chosenNoun, { count: chosen.length }) })}</span>
       {selection.actions}
-      <button type="button" data-testid="btn-clear-selection" onClick={() => selection.onChange(new Set())}
-        className="ml-auto rounded-lg px-2 py-1.5 text-xs font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-primary-500">{t("Clear selection")}</button>
+      <Button variant="secondary" size="sm" data-testid="btn-clear-selection" onClick={() => selection.onChange(new Set())} className="ml-auto">{t("Clear selection")}</Button>
     </div>}
-    {cards && <PhoneRows rows={visible} columns={columns} rowKey={rowKey} actions={actions} pinned={pinned} things={chosenThings} label={tableLabel}
+    {phone && rows.length > 0 && <PhoneRows rows={visible} columns={columns} rowKey={rowKey} actions={actions} pinned={pinned} things={chosenThings} label={tableLabel}
       selection={selection && { ...selection, toggle, toggleAll, allChosen, some, none: !selectableKeys.length }} />}
     {/* Stays while the table is wider than the screen, so it does not jump away as the user scrolls. */}
-    {!cards && wide && <p data-testid="table-scroll-hint" className={cx("flex items-center gap-1.5 border-b border-line py-2 text-xs text-ink-2", cellX)}><MoveHorizontal aria-hidden="true" className="size-4 shrink-0" />{t("Scroll sideways to see all columns")}</p>}
-    {!cards && <div ref={scroller} onScroll={measure} data-covered={covered} data-scrolled={scrolled} className="group overflow-x-auto">
-      <table data-testid="data-table" aria-label={tableLabel} className="w-full min-w-[640px] text-left text-sm">
+    {!phone && wide && <p data-testid="table-scroll-hint" className={cx("flex items-center gap-1.5 border-b border-line py-2 text-xs text-ink-2", cellX)}><MoveHorizontal aria-hidden="true" className="size-4 shrink-0" />{t("Scroll sideways to see all columns")}</p>}
+    {!phone && <div ref={scroller} onScroll={measure} data-covered={covered} data-scrolled={scrolled} className="group overflow-x-auto">
+      <table data-testid="data-table" aria-label={tableLabel} className="w-full min-w-[640px] table-fixed text-left text-sm [overflow-wrap:anywhere] [&_[data-testid=status-badge]]:max-w-full [&_[data-testid=status-badge]]:whitespace-normal">
         <thead className="bg-app">
-          <tr>{columns.map((column, index) => <th key={column.key} scope="col" className={cx(cellX, "py-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3", index === 0 && cx(stickyFirst, "bg-app"), secondaryCell(column), column.className)}>
+          <tr>{columns.map((column, index) => <th key={column.key} scope="col" className={cx(columnX, "py-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3", index === 0 && cx(stickyFirst, "bg-app"), column.key === "employee" && selection ? "w-[196px]" : headerWidth[column.key], secondaryCell(column), column.className)}>
             {index === 0 && selection ? <span className="flex items-center gap-3">
               <SelectBox testId="checkbox-select-all" label={t("Select all {noun}", { noun: chosenThings })} checked={allChosen} indeterminate={some} disabled={!selectableKeys.length} onChange={toggleAll} />{column.header}
             </span> : column.header}</th>)}
-            {actions && <th scope="col" className={cx(stickyAction, cellX, "w-16 bg-app py-3 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3")}>{t("Actions")}</th>}</tr>
+            {actions && <th scope="col" className={cx(stickyAction, cellX, "w-[88px] bg-app py-3 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3 min-[1400px]:w-[96px]")}>{t("Actions")}</th>}</tr>
         </thead>
         <tbody>
           {visible.map((row) => {
@@ -178,7 +169,7 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
             return <tr key={rowKey(row)} data-testid={`row-${rowKey(row)}`} data-highlighted={marked || undefined} className={cx("h-14 border-t border-line", marked ? "bg-primary-50 [&_.text-ink-3]:text-ink-2" : "hover:bg-primary-50/40")}>
               {columns.map((column, index) => {
                 const content = <>{column.cell(row)}{marked && index === 0 && <span data-testid="row-just-saved" title={t(JUST_SAVED_RULE)} className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</>;
-                return <td key={column.key} data-testid={`cell-${column.key}`} className={cx(cellX, "py-3 align-middle text-ink", index === 0 && cx(stickyFirst, cellBg), !column.wrap && "whitespace-nowrap", secondaryCell(column), column.className)}>
+                return <td key={column.key} data-testid={`cell-${column.key}`} className={cx(columnX, "py-3 align-middle text-ink", column.wrap && "whitespace-normal", index === 0 && cx(stickyFirst, cellBg), secondaryCell(column), column.className)}>
                   {index === 0 && selection ? <div className="flex items-start gap-3">
                     {/* A row that cannot be selected keeps the space, so the names stay aligned. */}
                     {selection.selectable(row) ? <SelectBox testId={`checkbox-row-${rowKey(row)}`} label={t("Select {row}", { row: selection.rowLabel(row) })} checked={selection.selected.has(rowKey(row))} onChange={(on) => toggle(rowKey(row), on)} />
@@ -198,13 +189,52 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
         <p className="max-w-md text-xs text-ink-3">{emptyText}</p>
       </div>}
     </div>}
-    {/* Web gabungan: footer sama dengan pagination tabel D1–D3 (components/ui/pagination.ts, gaya kapsul CRM). */}
-    {rows.length > 0 && <footer className={cx(pager.nav, "border-t border-line py-3", cellX)}>
-      <PaginationInfo page={current} totalPages={pageCount} pageSize={pageSize}
-        pageSizeControl={<PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); if (selection?.selected.size) selection.onChange(new Set()); }} />} />
-      <PageCapsule page={current} totalPages={pageCount} onPageChange={goTo} testIdPrefix="btn-page" />
-    </footer>}
+    {rows.length > 0 && <Pagination paging={paging} className={cx("border-t border-line", cellX)} onChange={clearSelection} />}
   </section>;
+}
+
+/**
+ * Page state for a list: 10 rows per page by default. Other rows (a search or filter) start again at page 1; a re-render with
+ * the same rows (toast, saved edit) keeps the page. Shared by DataTable and the People Dashboard summary dialogs.
+ */
+export function usePaging<T>(rows: readonly T[], rowKey: (row: T) => string, start?: PagePlace) {
+  const [page, setPage] = useState(start?.page ?? 1);
+  const [pageSize, setPageSize] = useState(start?.pageSize ?? 10);
+  const signature = rows.map(rowKey).join("\n");
+  const [pagedRows, setPagedRows] = useState(signature);
+  if (pagedRows !== signature) { setPagedRows(signature); setPage(1); }
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.min(page, pageCount);
+  return { current, pageCount, pageSize, setPage, setPageSize, visible: rows.slice((current - 1) * pageSize, current * pageSize) };
+}
+
+type PagePlace = { page: number; pageSize: number };
+
+/**
+ * Where each list inside a dialog was, by list id. A dashboard summary dialog closes while an action form is open and
+ * reopens after it, so its lists remount; this keeps their page and page size until the dialog itself is closed.
+ */
+export const PageMemory = createContext<Map<string, PagePlace> | null>(null);
+
+/** A list paged with the table footer, for lists that are not tables (dialog lists). `id` prefixes its test ids. */
+export function PagedList<T>({ id, items, itemKey, children }: { id: string; items: readonly T[]; itemKey: (item: T) => string; noun: string; children: (visible: readonly T[]) => ReactNode }) {
+  const memory = useContext(PageMemory);
+  const paging = usePaging(items, itemKey, memory?.get(id));
+  const { current, pageSize } = paging;
+  useEffect(() => { memory?.set(id, { page: current, pageSize }); }, [memory, id, current, pageSize]);
+  return <>{children(paging.visible)}<Pagination paging={paging} testIdPrefix={`${id}-`} className="mt-2 border-t border-line" /></>;
+}
+
+function Pagination({ paging, className, onChange, testIdPrefix = "" }: {
+  paging: ReturnType<typeof usePaging>; className?: string; onChange?: () => void; testIdPrefix?: string;
+}) {
+  const { current, pageCount, pageSize, setPage, setPageSize } = paging;
+  const goTo = (next: number) => { if (next === current) return; setPage(next); onChange?.(); };
+  return <footer data-no-autofocus className={cx(pager.nav, "py-3", className)}>
+    <PaginationInfo page={current} totalPages={pageCount} pageSize={pageSize}
+      pageSizeControl={<PageSizeSelect testIdPrefix={testIdPrefix} value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); onChange?.(); }} />} />
+    <PageCapsule page={current} totalPages={pageCount} onPageChange={goTo} testIdPrefix={`${testIdPrefix}btn-page`} />
+  </footer>;
 }
 
 /** Phone layout of DataTable: the first column heads the card beside its checkbox and ⋮, the other columns follow as label and value. */
@@ -248,7 +278,7 @@ function PhoneRows<T>({ rows, columns, rowKey, actions, pinned, things, label, s
  * Rows-per-page picker in the same dropdown style as the filters instead of the OS-native <select>.
  * Portalled with fixed position (like RowActionMenu) because the table card clips overflow.
  */
-function PageSizeSelect({ value, onChange }: { value: number; onChange: (size: number) => void }) {
+function PageSizeSelect({ value, onChange, testIdPrefix }: { value: number; onChange: (size: number) => void; testIdPrefix: string }) {
   const { t } = useLanguage();
   const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -262,16 +292,17 @@ function PageSizeSelect({ value, onChange }: { value: number; onChange: (size: n
       const target = event.target as Node;
       if (!list.current?.contains(target) && !trigger.current?.contains(target)) setPosition(null);
     };
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { setPosition(null); trigger.current?.focus(); } };
+    // Capture phase, stopped here: inside a dialog the same Escape must not also reach FormModal and close the dialog.
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); setPosition(null); trigger.current?.focus(); } };
     const close = () => setPosition(null);
     document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
     list.current?.querySelector<HTMLElement>("[aria-selected=true] button")?.focus();
     return () => {
       document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
     };
@@ -295,14 +326,14 @@ function PageSizeSelect({ value, onChange }: { value: number; onChange: (size: n
   }
 
   return <>
-    <button ref={trigger} type="button" data-testid="select-page-size" aria-label={t("Rows per page")} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={toggle}
+    <button ref={trigger} type="button" data-testid={`${testIdPrefix}select-page-size`} aria-label={t("Rows per page")} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={toggle}
       className={cx(pager.pageSize, "pr-3")}>
       {value}<ChevronDown aria-hidden="true" strokeWidth={3} className={cx("size-4 text-[#121b2e] transition-transform", open && "rotate-180")} />
     </button>
-    {open && createPortal(<ul ref={list} id={listId} role="listbox" data-testid="options-page-size" aria-label={t("Rows per page")} onKeyDown={onListKey}
+    {open && createPortal(<ul ref={list} id={listId} role="listbox" data-testid={`${testIdPrefix}options-page-size`} aria-label={t("Rows per page")} onKeyDown={onListKey}
       style={{ top: position.top, left: position.left, width: position.width }} className="fixed z-[70] rounded-[10px] border border-line bg-surface p-1.5 text-sm shadow-card">
       {PAGE_SIZES.map((size) => <li key={size} role="option" aria-selected={size === value}>
-        <button type="button" data-testid={`option-page-size-${size}`} onClick={() => { onChange(size); setPosition(null); trigger.current?.focus(); }}
+        <button type="button" data-testid={`${testIdPrefix}option-page-size-${size}`} onClick={() => { onChange(size); setPosition(null); trigger.current?.focus(); }}
           className={cx("flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-ink hover:bg-primary-50 focus:bg-primary-50 focus:outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary-600", size === value && "font-semibold text-primary-600")}>
           <Check aria-hidden="true" className={cx("size-4 shrink-0", size !== value && "invisible")} />{size}
         </button>

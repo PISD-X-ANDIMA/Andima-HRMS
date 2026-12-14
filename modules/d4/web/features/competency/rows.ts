@@ -25,7 +25,7 @@ export function competencyRows(snapshot: Snapshot, filters: CompetencyFilters): 
   return visibleEmployees(snapshot).filter((employee) => filters.ids ? filters.ids.has(employee.id) : !scoped || inTrainingOrPositionChange(snapshot, employee.id)).map((employee) => {
     const gap = currentGap(snapshot, employee);
     const saved = latestCurrentPositionAssessment(snapshot, employee);
-    return { employee, position: positionOf(snapshot, employee)?.title ?? "—", status: currentCompetencyStatus(snapshot, employee), findings: gap?.findings ?? [], lastAssessed: saved?.effectiveDate };
+    return { employee, position: positionOf(snapshot, employee)?.title ?? "—", status: currentCompetencyStatus(snapshot, employee), findings: gap?.findings ?? [], lastAssessed: saved?.createdAt };
   }).filter((row) => includesText(employeeSearchText(snapshot, row.employee), filters.search)
     && (!filters.position || row.employee.positionId === filters.position) && (!filters.department || row.employee.departmentId === filters.department)
     && (!filters.status || statusLabel(row.status) === filters.status) && (!filters.competency || row.findings.some((item) => item.competencyId === filters.competency)))

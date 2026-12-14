@@ -373,8 +373,10 @@ export function DateField({ label, testId, required, error, helper, className, v
 }
 
 /** Free text with suggestions shown in the same list style as the dropdowns (the browser's datalist popup cannot be styled). */
-export function SuggestField({ label, testId, required, error, helper, className, value, onChange, suggestions, maxLength, placeholder }: Common & {
+export function SuggestField({ label, testId, required, error, helper, className, value, onChange, suggestions, maxLength, placeholder, chevron = true }: Common & {
   value: string; onChange: (value: string) => void; suggestions: readonly string[]; maxLength?: number; placeholder?: string;
+  /** Off for a field people type into: no arrow and no list until they type, since both read as "pick only" (lecturer review, 12 Dec 2026). */
+  chevron?: boolean;
 }) {
   const id = useId(), listId = useId();
   const wrapper = useRef<HTMLDivElement>(null);
@@ -383,9 +385,11 @@ export function SuggestField({ label, testId, required, error, helper, className
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const term = value.trim().toLowerCase();
-  // A value that is already one of the suggestions lists them all, so it can be swapped for another.
-  const matches = !term || suggestions.some((item) => item.toLowerCase() === term) ? suggestions : suggestions.filter((item) => item.toLowerCase().includes(term));
-  const shown = open && matches.length > 0;
+  // A value that is already one of the suggestions lists them all, so it can be swapped for another. A typed field
+  // (no chevron) only suggests what matches the text so far, so it does not open as a list to pick from.
+  const matches = chevron && (!term || suggestions.some((item) => item.toLowerCase() === term)) ? suggestions
+    : suggestions.filter((item) => item.toLowerCase().includes(term) && item.toLowerCase() !== term);
+  const shown = open && matches.length > 0 && (chevron || term !== "");
   const pick = (next: string) => { onChange(next); markDirty(); setOpen(false); setActive(-1); };
   useLayoutEffect(() => {
     if (!shown) return;
@@ -400,8 +404,8 @@ export function SuggestField({ label, testId, required, error, helper, className
     <div ref={wrapper} className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
       <input id={id} data-testid={`input-${testId ?? slug(sourceText(label))}`} role="combobox" aria-expanded={shown} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined} aria-invalid={Boolean(error)} aria-describedby={describedBy(id, error || helper, count)}
-        autoComplete="off" required={required} maxLength={maxLength} value={value} placeholder={placeholder} className={cx(control, "pr-9")}
-        onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setOpen(true); setActive(-1); }}
+        autoComplete="off" required={required} maxLength={maxLength} value={value} placeholder={placeholder} className={cx(control, chevron && "pr-9")}
+        onFocus={() => chevron && setOpen(true)} onClick={() => chevron && setOpen(true)} onChange={(event) => { onChange(event.target.value); setOpen(true); setActive(-1); }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
@@ -411,7 +415,7 @@ export function SuggestField({ label, testId, required, error, helper, className
           else if (event.key === "Escape" && shown) { event.stopPropagation(); setOpen(false); }
         }} />
       {/* Without the dropdown's chevron an empty field next to a dropdown read as a broken box, not a list (24 Nov 2026). */}
-      <ChevronDown aria-hidden="true" className={cx("pointer-events-none absolute right-3 top-3 size-4 text-ink-3 transition-transform", shown && "rotate-180")} />
+      {chevron && <ChevronDown aria-hidden="true" className={cx("pointer-events-none absolute right-3 top-3 size-4 text-ink-3 transition-transform", shown && "rotate-180")} />}
       {shown && <ul ref={panel} id={listId} role="listbox" aria-label={label} className="fixed z-30 overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 text-sm shadow-card">
         {matches.map((item, index) => <li key={item} id={`${listId}-${index}`} role="option" aria-selected={item === value}>
           <button type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(item)}
@@ -508,7 +512,8 @@ export function FormModal({ title, description, size = "md", onClose, children, 
     const previous = document.activeElement as HTMLElement | null;
     const body = dialog.current?.querySelector<HTMLElement>("[data-modal-body]");
     // Buttons count: Employee, Period and Date are dropdown and calendar buttons, and they come before the text fields.
-    (body?.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])") ?? dialog.current)?.focus();
+    ([...body?.querySelectorAll<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])") ?? []]
+      .find((element) => !element.closest("[data-no-autofocus]")) ?? dialog.current)?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") { if (confirmingRef.current) setConfirming(false); else requestClose(); }
       if (event.key !== "Tab" || !dialog.current) return;
@@ -561,8 +566,12 @@ export function ModalActions({ onCancel, busy, submitLabel, secondary, disabled 
  */
 export function selectOnFocus(event: FocusEvent<HTMLInputElement>) {
   const input = event.currentTarget;
-  // After the click's mouseup, which would otherwise drop the selection and leave only a caret.
-  setTimeout(() => input.select(), 0);
+  const previous = input.value;
+  if (!previous) return;
+  // Mouseup can drop the selection. Never select a new keystroke or steal focus back from the next field.
+  setTimeout(() => {
+    if (document.activeElement === input && input.value === previous) input.select();
+  }, 0);
 }
 
 /**

@@ -1,7 +1,7 @@
 import { catalogFor, indicatorsFor, roleForPosition, scorableSet } from "../../kpi/catalog";
 import { FINALIZE_HR_ONLY, finalizedLines } from "../../kpi/daily";
 import type { KpiAssessmentLine } from "../../supabase/types";
-import { assertNotSelf, assertPeriodOpen, assertPeriodRevision, localToday, PERIOD_NOT_STARTED } from "../../shared/rules";
+import { assertFinalizablePeriod, assertNotSelf, assertPeriodRevision, localToday, PERIOD_NOT_STARTED } from "../../shared/rules";
 import { ApiError, employeeFilter, enforce, field, optionalUuid, readJson } from "../_lib/http";
 import { loadCatalogSet } from "../kpi-catalog";
 import { d4Session, requireWriter } from "../_lib/session";
@@ -24,7 +24,7 @@ export async function getAssessment(id: string) {
 }
 
 /**
- * POST /api/d4/kpi-assessments — HR finalizes an employee's Daily KPI for a period (Mas Bram, 1 Dec 2026: no separate
+ * POST /api/d4/kpi-assessments — HR finalizes an employee's Daily KPI for a period (D4 notes, 4 Dec 2026: no separate
  * period assessment). The catalog version is the one in force for the period, the KPI role the one mapped to the
  * employee's position (FR-02.1/FR-02.11; D1's KPI since 20261124130000). The scores are compiled here from the stored
  * Daily KPI, whatever the client sends; only each line's realisation text comes from the request. Weighted and total
@@ -50,7 +50,7 @@ export async function createAssessment(request: Request) {
   if (!evaluatorName) throw new ApiError("FORBIDDEN", "Akun ini belum terhubung ke data pegawai.");
   enforce(() => assertNotSelf(access.employeeId, employeeId));
   // Before the revision rule: "already saved, save as a revision" would send HR to a revision that is refused too.
-  enforce(() => assertPeriodOpen(period, snapshot.periodReopenings ?? []));
+  enforce(() => assertFinalizablePeriod(snapshot.kpiAssessments ?? [], employeeId, period));
   enforce(() => assertPeriodRevision(snapshot.kpiAssessments ?? [], employeeId, period, optionalUuid(body, "revisionOf"), "Scorecard"));
   if (roleForPosition(catalog, employee.positionId) !== roleOrder) throw new ApiError("VALIDATION_FAILED", "Set KPI yang dipilih bukan milik posisi pegawai ini.");
   if (!scorableSet(indicators)) throw new ApiError("VALIDATION_FAILED", "Role KPI tidak ditemukan di katalog, atau total bobotnya tidak 100%.");
