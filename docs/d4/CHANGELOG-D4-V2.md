@@ -1090,3 +1090,9 @@ Kami memeriksa perbaikan ini pada data contoh dalam bahasa Indonesia dan Inggris
 ### Dampak terhadap Katalon
 
 Penguji dapat tetap menggunakan pengenal kolom periode dan urutan. Sesudah menyimpan, buka riwayat dan periksa waktu pada versi terbaru. Untuk periode yang sudah ditutup dan memiliki nilai harian, HR dapat mengesahkan penilaian pertama. Periksa bahwa revisi pada periode tersebut ditolak. Skenario lama yang mengharuskan pembukaan kembali periode perlu disesuaikan.
+
+## Penamaan Menu D4 pada Aplikasi Gabungan · 15 Desember 2026
+
+Saat memeriksa riwayat akun contoh, kami menemukan nama menu *Daily KPI* pada halaman berjudul KPI Harian. Di bagian Kinerja & Pelatihan, kami menyamakan keenam nama menu bahasa Indonesia dengan [pedoman navigasi](UI-D4-001.md#5-navigasi-k9). Tautan, nama berbahasa Inggris, dan aturan akses tetap sama.
+
+Pada salinan lokal, kami membuka menu dengan peran pegawai, staf HR, manajer, dan direktur. Kami memeriksa lebar 320, 390, 768, 1.024, dan 1.440 piksel dalam kedua bahasa. Nama menu sesuai dengan halaman yang terbuka pada 200 pemeriksaan. Kami juga mencocokkan nilai dua hari kerja dengan perhitungan pada [rencana pengujian](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat).

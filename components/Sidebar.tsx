@@ -95,15 +95,15 @@ const MENU_SECTIONS: MenuSection[] = [
     // D4 mengikuti aturannya sendiri: Employee hanya melihat kinerja sendiri + Daily KPI; HR/Manager/Management melihat tim.
     key: "d4",
     code: "D4",
-    label: { id: "Kinerja & Training", en: "Performance & Training" },
+    label: { id: "Kinerja & Pelatihan", en: "Performance & Training" },
     items: [
       { label: { id: "Kinerja Saya", en: "My Performance" }, href: "/dashboard", d4Roles: ["EMPLOYEE"] },
-      { label: { id: "People Dashboard", en: "People Dashboard" }, href: "/dashboard", d4Roles: D4_TEAM_ROLES },
-      { label: { id: "Performance Review", en: "Performance Review" }, href: "/performance", activePrefixes: ["/kpi"], d4Roles: D4_TEAM_ROLES },
-      { label: { id: "Daily KPI", en: "Daily KPI" }, href: "/daily-kpi" },
-      { label: { id: "Competency Gap", en: "Competency Gap" }, href: "/competency", d4Roles: D4_TEAM_ROLES },
-      { label: { id: "Development Requirement", en: "Development Requirement" }, href: "/development", d4Roles: D4_TEAM_ROLES },
-      { label: { id: "Training Tracking", en: "Training Tracking" }, href: "/training", d4Roles: D4_TEAM_ROLES },
+      { label: { id: "Dasbor Karyawan", en: "People Dashboard" }, href: "/dashboard", d4Roles: D4_TEAM_ROLES },
+      { label: { id: "Penilaian Kinerja", en: "Performance Review" }, href: "/performance", activePrefixes: ["/kpi"], d4Roles: D4_TEAM_ROLES },
+      { label: { id: "KPI Harian", en: "Daily KPI" }, href: "/daily-kpi" },
+      { label: { id: "Kesenjangan Kompetensi", en: "Competency Gap" }, href: "/competency", d4Roles: D4_TEAM_ROLES },
+      { label: { id: "Kebutuhan Pengembangan", en: "Development Requirement" }, href: "/development", d4Roles: D4_TEAM_ROLES },
+      { label: { id: "Pemantauan Pelatihan", en: "Training Tracking" }, href: "/training", d4Roles: D4_TEAM_ROLES },
     ],
   },
 ];

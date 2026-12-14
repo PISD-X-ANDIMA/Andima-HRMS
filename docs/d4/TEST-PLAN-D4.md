@@ -15,22 +15,26 @@ Dokumen ini memetakan setiap requirement D4 ke test case yang dapat dijalankan Q
 
 Di luar cakupan: sertifikasi/renewal, trigger performance-gap formal, dan reassessment wajib (Academic/Project Extension sampai ada sumber resmi — lihat TS-D4-002/003).
 
-## 2. Ringkasan coverage
+## 2. Cakupan Pengujian
+
+Pada 15 Desember 2026, kami menghitung 230 nomor kasus dan tiga skenario lintas fitur di bagian 6. Jumlah ini mencakup riwayat pengujian versi lama. Angka tersebut tidak menunjukkan berapa kasus yang telah lulus.
+
+Dokumen penguji versi 1.4 tanggal 6 Desember memuat 126 nomor tersendiri. Sebanyak 13 di antaranya sudah tidak berlaku. Saat mencatat hasil, sertakan nama dokumen, nomor, dan tujuan pengujian. Misalnya, TC-D4-004-18 di bagian 6 memeriksa kebutuhan ganda, sedangkan nomor yang sama dalam dokumen penguji memeriksa hak akses. Periksa kebutuhan ganda melalui 004-07 pada berkas Kasus Uji D4.
 
 | Requirement | Prefix TC | Jumlah TC | Kartu QA |
 |---|---|---|---|
 | US-D4-001 / FR-D4-001 Performance Evaluation | TC-D4-001 | 6 (baru) | [QA] Pengujian Phase 1 |
-| US-D4-002 / FR-D4-002 KPI Scorecard | TC-D4-002 | 39 (3 baru: KPI gap; 1 baru: BUG-FN-D4-001; 2 baru 30 Nov: form terkunci setelah revisi, revisi dari History) | [QA] Pengujian Phase 1 |
+| US-D4-002 / FR-D4-002 KPI Scorecard | TC-D4-002 | 41 | [QA] Pengujian Phase 1 |
 | US-D4-003 / FR-D4-003 Competency Gap | TC-D4-003 | 12 | [QA] Pengujian Phase 2 |
-| US-D4-004 / FR-D4-004 Development Requirement | TC-D4-004 | 17 (4 baru; 1 baru 30 Nov: PIC bukan pegawai pemilik requirement) | [QA] Pengujian Phase 2 |
-| US-D4-005 / FR-D4-005 Training Tracking | TC-D4-005 | 23 (5 baru: Retraining sesudah Passed, cek Update Progress massal, tanggal Planned, training ganda, istilah ID; 3 baru 30 Nov: hasil mulai tanggal training, tanggal Training ulang, tombol massal) | [QA] Pengujian Phase 3 |
-| US-D4-006 / FR-D4-006 Dashboard KPI Orang | TC-D4-006 | 30 (5 baru: skala di judul kolom, kartu ringkasan, dialog Need training; 2 baru 30 Nov: kembali ke halaman asal, judul kolom pop-up Pegawai) | [QA] Pengujian Phase 3 |
+| US-D4-004 / FR-D4-004 Development Requirement | TC-D4-004 | 18 | [QA] Pengujian Phase 2 |
+| US-D4-005 / FR-D4-005 Training Tracking | TC-D4-005 | 29 | [QA] Pengujian Phase 3 |
+| US-D4-006 / FR-D4-006 Dashboard KPI Orang | TC-D4-006 | 31 | [QA] Pengujian Phase 3 |
 | FR-D4-007 / TR-D4-001 Keterhubungan data | TC-D4-007 | 9 | [QA] Pengujian Integration, Security, Validation & UI Quality |
-| Daily KPI (wawancara D4, 14 Okt 2026) | TC-D4-008 | 31 (baru; 1 baru 30 Nov: Tanggal sebagai teks) | [QA] Pengujian Phase 1 |
+| Daily KPI (wawancara D4, 14 Okt 2026) | TC-D4-008 | 38 | [QA] Pengujian Phase 1 |
 | TR-D4-002 Security & audit | TC-D4-SEC | 10 | idem |
-| TR-D4-002 Validation & UI quality | TC-D4-UIQ | 30 (1 baru: pola filter; 5 baru: bahasa, paginasi, info berulang; 5 baru 30 Nov: Posisi mengikuti Departemen, Urutkan, dropdown wajib, nilai baca-saja, header seperti situs grup; 1 baru 1 Des: catatan panjang diringkas) | idem |
+| TR-D4-002 Validation & UI quality | TC-D4-UIQ | 36 | idem |
 | Skenario lintas fitur | TS-D4-001 s.d. 003 | 3 | [QA] TS-D4-00x (list To Do List QA) |
-| **Total** | | **210** | |
+| **Jumlah nomor kasus dan skenario** | | **233** | |
 
 Semua FR dan TR yang dapat diuji punya minimal satu TC positif dan satu TC negatif.
 
@@ -52,7 +56,9 @@ Satu baris hasil: `TC ID | Tanggal | Tester | Role login | Build/commit | Status
 3. Data uji hanya memakai nama placeholder (Alfa…Oscar) atau data bertanda `[seed-d4]`; mode preview menampilkan badge *Preview · data fiktif* dan **tidak** boleh dipakai sebagai evidence PASS.
 4. Evidence dilampirkan di komentar kartu QA terkait, bukan di deskripsi.
 
-## 5. Dependency yang dapat menyebabkan BLOCKED
+## 5. Ketergantungan Pengujian
+
+Daftar berikut mencatat prasyarat pada lingkungan lama. Untuk versi gabungan, gunakan [petunjuk PostgreSQL](../../README.md#pemasangan-dan-pengujian-d4) dan data uji terpisah. Pastikan versi yang terpasang sebelum mencatat status. Pada alur saat ini, pegawai mengisi KPI Harian satu kali per tanggal. Staf HR dan manajer HR dapat mengesahkan nilai pegawai lain. Untuk periode tertutup sejak September 2026, periksa pengesahan pertama dari entri harian dan penolakan revisi. Abaikan langkah lama untuk membuka kembali periode atau mengubah nilai harian yang sudah disimpan.
 
 | ID | Dependency | TC terdampak | Pemilik |
 |---|---|---|---|
@@ -394,7 +400,7 @@ Dua kartu lama memakai alur use case (Basic Flow, Exception, Alternative). Nomor
 | | A-1: filter competency gap | TC-D4-003-10 |
 | | A-2: gap menjadi development need | TC-D4-004-04 |
 
-Rekomendasi: QA memakai ID RTM ini saat mencatat hasil agar tidak ada dua nomor untuk skenario yang sama.
+Untuk menghubungkan dua dokumen, cocokkan tindakan dan hasil yang diharapkan sebelum memasangkan nomor kasus.
 
 ## 7. Alur eksekusi
 
@@ -415,7 +421,7 @@ Rekomendasi: QA memakai ID RTM ini saat mencatat hasil agar tidak ada dua nomor 
 2. Buka satu sesi dengan sebelas pegawai dan dua belas kebutuhan pada data contoh. Pada batas sepuluh peserta per halaman, halaman kedua memuat satu orang. Kedua kebutuhan peserta pertama membuka catatan masing-masing.
 3. Ketik 82 segera setelah memilih kolom kosong, hapus kedua angka, lalu ketik 90. Uji 101 dan 0 pada skala 1 sampai 100. Pastikan formulir menampilkan peringatan dan dapat menerima 85 setelah koreksi.
 4. Pada data contoh, putuskan koneksi saat menyimpan penilaian kompetensi. Periksa nama penilai yang masih ada, sambungkan kembali, lalu simpan ulang. Ulangi pemeriksaan isian untuk nilai dan komentar KPI Harian.
-5. Pada TC-D4-005-03 gunakan `link-summary-page-kpi` untuk membuka penilaian kinerja dari ringkasan. Pada TC-D4-005-04 cari pegawai melalui `input-search` sebelum membuka daftar peserta di dasbor. Penguji tetap perlu menjalankan kedua kasus di Katalon.
+5. Di folder Dashboard proyek Katalon D4, pada TC-D4-005-03 gunakan `link-summary-page-kpi` untuk membuka penilaian kinerja dari ringkasan. Pada TC-D4-005-04 cari pegawai melalui `input-search` sebelum membuka daftar peserta di dasbor. Penguji tetap perlu menjalankan kedua kasus di Katalon.
 
 ## 10. Pengujian Tampilan dan Riwayat
 
@@ -424,3 +430,5 @@ Rekomendasi: QA memakai ID RTM ini saat mencatat hasil agar tidak ada dua nomor 
 3. Gunakan pegawai contoh yang belum mengisi KPI hari ini. Catat jam saat mengonfirmasi penyimpanan. Buka riwayat dan cocokkan tanggal serta jam, menit, dan detik. Pada penilaian kinerja, kompetensi, kebutuhan, dan pelatihan, bedakan tanggal kegiatan dari waktu perubahan.
 4. Saat menguji formulir pada salinan lokal, putuskan koneksi sebelum permintaan dikirim. Nilai dan catatan harus tetap ada ketika pesan gagal muncul. Sambungkan kembali dan simpan satu kali. Bila koneksi terputus setelah permintaan terkirim, periksa riwayat dahulu untuk menghindari pencatatan ganda.
 5. Sesudah mengulang migrasi, bandingkan jumlah pegawai, pegawai yang membutuhkan pelatihan, peserta pelatihan berjalan, penilaian selesai, serta masing-masing kategori kinerja pada dasbor dan ringkasan MID. Gunakan periode, cakupan pegawai, dan sumber data yang sama. Pada skala lama, penilaian selesai tetap dihitung, sedangkan ketiga kategori skala 100 tidak digunakan.
+6. Cocokkan nama menu D4 dengan judul halaman atau penunjuk lokasi pada profil pribadi. Dalam bahasa Indonesia, pegawai melihat Kinerja Saya dan KPI Harian. Pada tiga peran lainnya, periksa enam menu pada [pedoman navigasi](UI-D4-001.md#5-navigasi-k9). Ubah bahasa ke Inggris, buka menu di ponsel, lalu kembali ke bahasa Indonesia. Periksa bahwa tautan, tanda halaman aktif, dan hak akses tetap sama.
+7. Dengan dua hari kerja kosong pada bulan yang sama, masukkan nilai 90, 88, 80, 85, 92 untuk hari ini dan 86, 88, 84, 90, 88 untuk hari sebelumnya. Pada indikator V6 berbobot 25, 25, 20, 15, dan 15 persen, periksa hasil harian 87,05 serta 87,00. Setelah membulatkan rata-rata per indikator, hasil bulanan 87,10. Cocokkan tanggal kegiatan dan waktu penyimpanan kedua entri di riwayat.

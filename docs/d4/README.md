@@ -47,19 +47,21 @@ Kami mempertahankan aturan yang saat ini berlaku untuk satu kali pengisian haria
 | [EMPLOYEE-RULES-D4.md](EMPLOYEE-RULES-D4.md) | User story dan ketetapan sistem peran Employee (identitas dari B2, hak baca/tulis, tampilan, error) |
 | [OBJECTIVE-COMPETENCY-GAP.md](OBJECTIVE-COMPETENCY-GAP.md) | Objective Competency Gap: tujuan, kompetensi per posisi, alur gap → requirement → training → reassessment, metode penutup gap, batasan D3/D1 (draf, menunggu persetujuan) |
 | [AUDIT-UX-D4.md](AUDIT-UX-D4.md) | Audit UX, flow, dan traceability FR → route → Figma → Planka |
-| [TEST-PLAN-D4.md](TEST-PLAN-D4.md) | Test plan + Requirement Traceability Matrix (141 TC/TS), format PASS/FAIL/BLOCKED, dependency |
+| [TEST-PLAN-D4.md](TEST-PLAN-D4.md) | Matriks pengembang dengan 230 nomor kasus dan tiga skenario lintas fitur. Nomor dalam berkas penguji dan skrip Katalon dapat berbeda. |
 | [MIGRATION-RUNBOOK-D4.md](MIGRATION-RUNBOOK-D4.md) | Riwayat Supabase pada November 2026. Gunakan README utama untuk PostgreSQL. |
 | [PRISMA-CONTRACT-D4.md](PRISMA-CONTRACT-D4.md) | Ringkasan konsep contract, schema, dan signature di Prisma ORM 8, kondisi D4, dan usulan |
-| [QA-STABILITY-D4.md](QA-STABILITY-D4.md) | Uji stabilitas (`npm test`, 90 tes + crawl browser) dan bug log BUG-D4-001…004 |
+| [QA-STABILITY-D4.md](QA-STABILITY-D4.md) | Arsip uji stabilitas dan empat laporan masalah pada versi awal D4. |
 | [PLANKA-D4.md](PLANKA-D4.md) | Konvensi board Planka "Squad D4" (layout, nama, label peran) + matriks kartu ↔ bukti |
 | [RN-D4-016 di Docmost](https://docmost.ayutrans.id/s/hrms/p/jcmHV9cJ64) | Catatan rilis V2.15 dan pemeriksaan awal integrasi pada 15 Desember. Perubahan tampilan berikutnya tercatat dalam riwayat perubahan D4. |
 
 ## Figma
 
-Kami menempatkan [tampilan integrasi D4 pada 15 Desember 2026](https://www.figma.com/design/blDVBM6m8VC02A7PvouX4F/PISD-D4-V2?node-id=1305-2) di halaman tersendiri. Kami menggunakan data contoh dan membedakan tampilan komputer selebar 1.440 piksel dari tampilan ponsel selebar 390 piksel. Halaman 5 Desember tetap tersedia untuk membandingkan versi sebelumnya.
+Kami menempatkan [tampilan integrasi D4 pada 15 Desember 2026](https://www.figma.com/design/blDVBM6m8VC02A7PvouX4F/PISD-D4-V2?node-id=1316-2) di halaman tersendiri. Kami menggunakan data contoh dan membedakan tampilan komputer selebar 1.440 piksel dari tampilan ponsel selebar 390 piksel. Halaman 5 Desember tetap tersedia untuk membandingkan versi sebelumnya.
 
 ## Pengujian Ulang Tanggal 15 Desember
 
 Setelah memperbaiki lebar pilihan periode, kami memeriksa tulisan bulan dan tahun pada entri dan riwayat KPI Harian serta pilihan “Semua periode” pada daftar penilaian, kebutuhan, dan pelatihan. Kami juga membandingkan tujuh angka dasbor dengan ringkasan MID untuk September dan Desember 2026 pada PostgreSQL 16 dan 17. Hasil kedua perhitungan sesuai pada data contoh.
+
+Kami juga menyesuaikan nama menu D4 dalam bahasa Indonesia dengan judul halaman. Pada lima lebar layar, kami mencocokkan 200 tampilan menu dengan halaman tujuannya untuk empat peran dalam dua bahasa. Pegawai melihat Kinerja Saya dan KPI Harian. Staf HR, manajer dan direktur melihat enam menu, dengan tindakan yang tersedia sesuai perannya.
 
 [Langkah pemeriksaan](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup penyimpanan hingga detik dan pengulangan setelah koneksi terputus. Gunakan akun uji pada situs yang disepakati untuk memastikan hasilnya sebelum menerima versi gabungan.
