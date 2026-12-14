@@ -183,11 +183,11 @@ export function DataTable<T>({ rows: sorted, columns, rowKey, actions, emptyTitl
           })}
         </tbody>
       </table>
-      {!rows.length && <div data-testid="table-empty" className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-        <SearchX aria-hidden="true" className="size-8 text-ink-3" />
-        <p className="text-sm font-semibold text-ink">{emptyTitle}</p>
-        <p className="max-w-md text-xs text-ink-3">{emptyText}</p>
-      </div>}
+    </div>}
+    {!rows.length && <div role="status" data-testid="table-empty" className="flex flex-col items-center gap-2 px-6 py-14 text-center">
+      <SearchX aria-hidden="true" className="size-8 text-ink-3" />
+      <p className="text-sm font-semibold text-ink">{emptyTitle}</p>
+      <p className="max-w-md text-xs text-ink-3">{emptyText}</p>
     </div>}
     {rows.length > 0 && <Pagination paging={paging} className={cx("border-t border-line", cellX)} onChange={clearSelection} />}
   </section>;

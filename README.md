@@ -133,6 +133,8 @@ psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/13_d4_rules_views.sq
 
 Untuk instalasi yang sudah memiliki sebelas tabel D4 beserta katalog V5.1 dan V6, periksa kesesuaian kolom dengan `prisma/schema.prisma` dan jalankan hanya skrip 13 pada salinan uji. Setiap berkas memakai transaksi terpisah. Saat skrip 13 gagal, perubahan dalam skrip itu dibatalkan dan tabel dari skrip 12 tetap ada. Periksa pesan kesalahan sebelum mencoba lagi. Pengelola basis data bersama perlu meninjau hasil uji dan menyetujui penerapan. [Catatan integrasi D4](docs/d4/README.md) menjelaskan pemeriksaan setelah migrasi.
 
+[Pemeriksaan aplikasi D4 setelah pemasangan](docs/d4/TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup nilai dua hari kerja, waktu simpan hingga detik, perpindahan halaman, dan pencarian tanpa hasil pada komputer serta ponsel. Gunakan akun dan data khusus pengujian.
+
 ### 3.2 Generate Prisma Client & Verifikasi Schema
 Setelah database siap (atau setiap kali `prisma/schema.prisma` berubah), jalankan:
 ```bash

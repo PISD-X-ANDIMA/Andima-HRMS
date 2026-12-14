@@ -64,4 +64,6 @@ Setelah memperbaiki lebar pilihan periode, kami memeriksa tulisan bulan dan tahu
 
 Kami juga menyesuaikan nama menu D4 dalam bahasa Indonesia dengan judul halaman. Pada lima lebar layar, kami mencocokkan 200 tampilan menu dengan halaman tujuannya untuk empat peran dalam dua bahasa. Pegawai melihat Kinerja Saya dan KPI Harian. Staf HR, manajer dan direktur melihat enam menu, dengan tindakan yang tersedia sesuai perannya.
 
+Di ponsel, pencarian tanpa hasil sekarang menampilkan petunjuk untuk mengganti kata kunci atau penyaring. Dalam 72 pemeriksaan pencarian pada enam daftar dan dua bahasa, kami memastikan teks yang sama tampil pada lebar 639 dan 640 piksel serta empat ukuran lain. Pada daftar penilaian dengan 72 pegawai contoh, kami juga memeriksa seluruh halaman dengan pilihan 10, 20, 50, dan 100 baris.
+
 [Langkah pemeriksaan](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup penyimpanan hingga detik dan pengulangan setelah koneksi terputus. Gunakan akun uji pada situs yang disepakati untuk memastikan hasilnya sebelum menerima versi gabungan.

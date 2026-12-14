@@ -1096,3 +1096,9 @@ Penguji dapat tetap menggunakan pengenal kolom periode dan urutan. Sesudah menyi
 Saat memeriksa riwayat akun contoh, kami menemukan nama menu *Daily KPI* pada halaman berjudul KPI Harian. Di bagian Kinerja & Pelatihan, kami menyamakan keenam nama menu bahasa Indonesia dengan [pedoman navigasi](UI-D4-001.md#5-navigasi-k9). Tautan, nama berbahasa Inggris, dan aturan akses tetap sama.
 
 Pada salinan lokal, kami membuka menu dengan peran pegawai, staf HR, manajer, dan direktur. Kami memeriksa lebar 320, 390, 768, 1.024, dan 1.440 piksel dalam kedua bahasa. Nama menu sesuai dengan halaman yang terbuka pada 200 pemeriksaan. Kami juga mencocokkan nilai dua hari kerja dengan perhitungan pada [rencana pengujian](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat).
+
+## Hasil Pencarian di Ponsel pada 15 Desember 2026
+
+Ketika pencarian tidak menemukan pegawai, pengguna ponsel hanya melihat garis di bawah daftar. Keterangan hasil pencarian berada di dalam tabel yang hanya tampil mulai lebar 640 piksel. Kami memindahkan keterangan ke luar tabel agar pengguna ponsel dapat membaca alasan daftar kosong dan cara mengubah pencariannya.
+
+Pada enam daftar, kami memeriksa 36 tampilan ponsel yang sebelumnya tidak memuat keterangan dan membandingkannya dengan 36 tampilan yang lebih lebar. Seluruhnya menampilkan petunjuk yang sesuai. Penguji dapat mengikuti [langkah 8 dan 9](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat). Di Katalon, periksa elemen `table-empty` pada bagian yang sedang dicari. Halaman KPI Harian dapat memuat dua keterangan berbeda untuk entri pribadi dan daftar pegawai.
