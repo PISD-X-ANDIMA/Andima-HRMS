@@ -37,7 +37,7 @@ Aturan yang dipakai: sebuah keputusan tidak boleh hanya bersandar pada selera pe
 
 ### Langkah 0 · Masuk dan peran
 
-**Apa yang terjadi.** Pengguna login lewat halaman bersama B2. Peran D4 ditentukan dari kode posisi: HR, Manager (`*-MGR`), Management (`DIR-*`), atau Employee.
+**Apa yang terjadi.** Pengguna login lewat halaman bersama B2. Peran D4 ditentukan dari kode posisi: HR (termasuk HR Manager), Manager (`*-MGR` lainnya), Management (`DIR-*`), atau Employee.
 
 **Kenapa begini.**
 - Identitas berasal dari B2 dan D3, tidak dibuat ulang di D4, supaya satu orang punya satu akun di seluruh HRMS. [Keputusan] PR #15 dan #28.

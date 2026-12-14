@@ -2,9 +2,10 @@
 //
 // Di Supabase, D4 menegakkan aksesnya di database: view yang membaca auth.uid(), RLS per baris, dan default kolom
 // pelaku (actor_*). Di Neon semua itu belum ada (tidak ada auth.uid() dan RLS), jadi di sini ditiru tanpa mengubah
-// skema Neon. Sumber aturan: supabase/migrations-d4 (terutama 20261013120000, 20261108120000, 20261120120000).
+// skema Neon. Sumber aturan: supabase/migrations-d4 (terutama 20261013120000, 20261108120000, 20261120120000, 20261206120000).
 //
-//   Role D4 (dokumen Role Jobdesk Fitur D4): DIR-* -> MANAGEMENT; *-MGR -> MANAGER; staf HR (HCC-*) -> HR; lainnya EMPLOYEE.
+//   Role D4 (dokumen Role Jobdesk Fitur D4): DIR-* -> MANAGEMENT; HR Manager (HCC-HR-MGR) dan staf HR (HCC-*) -> HR;
+//   *-MGR lainnya -> MANAGER; lainnya EMPLOYEE.
 //   Baca  : HR/MANAGER/MANAGEMENT melihat semua; EMPLOYEE hanya baris miliknya (employee_id = dirinya).
 //   Tulis : hanya HR/MANAGER, tidak untuk dirinya sendiri; KPI harian boleh diisi sendiri (hanya miliknya).
 //           Kolom pelaku selalu diisi dari akun yang login, bukan dari isi request.
@@ -20,14 +21,15 @@ export const D4_ME_SQL = `(select r.id from public.b2_register r
 /**
  * Pengganti public.d4_current_role(), mengikuti dokumen "Role Jobdesk Fitur Modul D4" (28 Nov 2026):
  *   Management = Direktur (jabatan DIR-*), hanya membaca
- *   Manager    = jabatan *-MGR, termasuk HR Manager (hak tulis sama dengan HR)
- *   HR         = pegawai berjabatan HR (staf departemen HCC selain manager; juga kode sandbox POS-HR/DEMO-D3-HR)
+ *   Manager    = jabatan *-MGR selain HR Manager; hak tulis sama dengan HR kecuali finalisasi Daily KPI dan buka kembali periode
+ *   HR         = pegawai berjabatan HR, termasuk HR Manager (HCC-HR-MGR, keputusan 6 Des 2026: hanya HR yang memfinalisasi);
+ *                juga kode sandbox POS-HR/DEMO-D3-HR
  *   Employee   = pegawai lain
  */
 export const D4_ROLE_SQL = `(select case
     when p.code like 'DIR-%' then 'MANAGEMENT'
+    when p.code in ('POS-HR', 'DEMO-D3-HR', 'HCC-HR-MGR') or (p.code like 'HCC-%' and p.code not like '%-MGR') then 'HR'
     when p.code like '%-MGR' then 'MANAGER'
-    when p.code in ('POS-HR', 'DEMO-D3-HR') or p.code like 'HCC-%' then 'HR'
     else 'EMPLOYEE' end
   from public.b2_register r left join public.d3_positions p on p.id = r.position_id
   where r.auth_user_id = ${CLAIM_SUB_SQL} and coalesce(r.is_active, true) and r.full_name is not null

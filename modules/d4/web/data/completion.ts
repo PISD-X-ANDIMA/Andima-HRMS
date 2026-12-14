@@ -1,5 +1,5 @@
 import { compareCompetencies } from "../../competency/service";
-import { assertTrainingChange, assertTrainingResult, lastAssessedAt, planTrainingCompletion, type TrainingCompletion } from "../../shared/rules";
+import { assertTrainingChange, assertTrainingHeld, assertTrainingResult, lastAssessedAt, planTrainingCompletion, type TrainingCompletion } from "../../shared/rules";
 import { latestDevelopment, latestTraining, type D4LiveSnapshot } from "../../supabase/types";
 import { DECIDE_LATER, type BulkProgress } from "./bulk";
 
@@ -32,7 +32,7 @@ export function progressIssue(snapshot: D4LiveSnapshot, trainingId: string, chan
     if (!current) return "Training tidak ditemukan.";
     // Already running: left untouched by the save (progressTargets), not refused.
     if (change.status === "In Progress") { if (current.status !== "In Progress") assertTrainingChange(current.status, "In Progress", change.notes || "-"); return ""; }
-    if (change.decision === DECIDE_LATER) { assertTrainingResult("Completed", change.result); assertTrainingChange(current.status, "Completed", change.notes || "-"); return ""; }
+    if (change.decision === DECIDE_LATER) { assertTrainingResult("Completed", change.result); assertTrainingChange(current.status, "Completed", change.notes || "-"); assertTrainingHeld(current.status, "Completed", current.date); return ""; }
     const input: TrainingCompletion = { result: change.result, decision: change.decision, notes: change.notes || "-",
       ...(change.decision === "Retraining" ? { activity: change.activity || "-", date: change.date || new Date().toISOString().slice(0, 10) } : {}) };
     planTrainingCompletion(input, context);

@@ -1,26 +1,27 @@
 "use client";
 
-import { CalendarClock, CheckCircle2, Eye, History, Plus, Target } from "lucide-react";
-import { useMemo, useState } from "react";
-import { catalogFor, roleForPosition } from "../../../kpi/catalog";
+import { CalendarClock, CheckCircle2, Eye, History, Target } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { catalogFor, KPI_TARGET, roleForPosition } from "../../../kpi/catalog";
 import type { DailyCompilation } from "../../../kpi/daily";
 import { scaleMaxOf } from "../../../kpi/scale";
 import type { PerformanceEvaluation } from "../../../performance/types";
 import type { EmployeeReference } from "../../../shared/types";
 import type { KpiAssessment } from "../../../supabase/types";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
-import { canAssess, canWrite, departmentOf, describeSource, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, byProgress, formatScorecard, includesText, latestScorecard, listScore, pendingCompilation, positionOf, revisionTag, scorecardsOf, thisMonth, visibleEmployees } from "../../data/selectors";
+import { orgFilters, periodOptions, byProgress, byRecent, canFinalize, departmentOf, describeSource, developmentNeeds, employeeById, employeeMeta, employeeSearchText, evaluationsOf, formatDate, formatGap, formatPeriod, formatScorecard, includesText, lastSavedBy, latestScorecard, listScore, pendingCompilation, positionOf, revisionTag, scorecardsOf, thisMonth, visibleEmployees } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { DataTable, PersonCell } from "../../ui/DataTable";
-import { FilterBar, PeriodFilter, SearchInput, SelectFilter } from "../../ui/forms";
+import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
+import { FilterBar, PeriodFilter, SearchInput, SelectFilter, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
-import { Button, ButtonLink, Card, InfoGrid, Notice, SourceChip, StatusBadge } from "../../ui/primitives";
-import { FinalizeDailyModal } from "../kpi/FinalizeDailyModal";
+import { Button, ButtonLink, Card, DetailNotes, InfoGrid, Notice, SourceChip, StatusBadge } from "../../ui/primitives";
+import { FinalizeDailyModal, rememberSavedReview, savedReviewId } from "../kpi/FinalizeDailyModal";
 import { ReopenPeriodModal } from "./ReopenPeriodModal";
-import { noKpiText, KpiFormModal } from "../kpi/KpiFormModal";
+import { noKpiText } from "../kpi/KpiFormModal";
 import { CatalogNotice, SavedScorecardNotice, scorecardStatus } from "../kpi/KpiPages";
 import { useUrlFilters } from "../dashboard/url-filters";
+import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
 
 const evaluationStatus = (evaluation?: PerformanceEvaluation) => !evaluation ? "Not Evaluated" : evaluation.status === "completed" ? "Completed" : "Draft";
 
@@ -45,18 +46,21 @@ export function PerformanceListPage() {
   const snapshot = useSnapshot();
   const { catalog: catalogSet } = useD4();
   const { t, language } = useLanguage();
-  const writer = canWrite(snapshot);
   // In the URL, so Back from a detail page keeps them and dashboard alerts can link with ?q=<name>&period= (N4, K15, W1).
-  const { values: { q: search, position, department, period, status: progress }, set, reset } = useUrlFilters(["q", "position", "department", "period", "status"]);
-  const [adding, setAdding] = useState<{ employeeId?: string } | null>(null);
+  const { values: { q: search, position, department, period, status: progress, sort }, set, reset } = useUrlFilters(["q", "position", "department", "period", "status", "sort"]);
+  // "Last updated" here: the latest review, old evaluation or daily entry saved for the employee (what the row shows).
+  const changed = useMemo(() => lastSavedBy(snapshot.kpiAssessments ?? [], snapshot.performance, snapshot.kpiDaily ?? []), [snapshot]);
+  const { focus, clear: clearFocus } = useAlertFocus();
   const [finalizing, setFinalizing] = useState<Row | null>(null);
   const [reopening, setReopening] = useState(false);
   // R2: what was just saved; a finalized period is looked up in the current snapshot, since the modal returns no id.
-  const [saved, setSaved] = useState<{ id: string } | { employeeId: string; period: string } | null>(null);
+  const [saved, setSaved] = useState<{ id: string } | { employeeId: string; period: string } | null>(() => savedReviewId() ? { id: savedReviewId() } : null);
+  // Pinned on this visit only: leaving the list forgets it, including a review saved here.
+  useEffect(() => () => rememberSavedReview(""), []);
   const savedScorecard = saved ? ("id" in saved ? (snapshot.kpiAssessments ?? []).find((item) => item.id === saved.id) : scorecardsOf(snapshot, saved.employeeId).find((item) => item.period === saved.period)) : undefined;
 
   // Old evaluations count too, so a period that only has them can still be chosen (K20).
-  const periods = useMemo(() => [...new Set([...(snapshot.kpiAssessments ?? []), ...(snapshot.kpiDaily ?? []), ...snapshot.performance].map((item) => item.period))].sort().reverse(), [snapshot]);
+  const periods = useMemo(() => periodOptions(snapshot), [snapshot]);
   // KPI role per the catalog in force for the filtered period, or this month when no period is chosen.
   const catalog = useMemo(() => catalogSet && catalogFor(catalogSet, period || thisMonth()), [catalogSet, period]);
   const all = useMemo<Row[]>(() => visibleEmployees(snapshot).map((employee) => {
@@ -77,24 +81,25 @@ export function PerformanceListPage() {
   }), [snapshot, catalog, catalogSet, period]);
   const rows = useMemo(() => all.filter((row) => includesText(employeeSearchText(snapshot, row.employee), search)
     && (!position || row.employee.positionId === position) && (!department || row.employee.departmentId === department)
-    && (!progress || rowStatus(row) === progress))
-    .sort(byProgress(performanceRank, (row) => row.employee.fullName)), [all, snapshot, search, position, department, progress]);
+    && (!progress || rowStatus(row) === progress) && (!focus || focus.ids.has(row.employee.id)))
+    .sort(sort === "updated" ? byRecent((row) => changed.get(row.employee.id), (row) => row.employee.fullName) : byProgress(performanceRank, (row) => row.employee.fullName)), [all, snapshot, search, position, department, progress, focus, sort, changed]);
   const listScale = scaleMaxOf(catalog?.version);
+  const org = orgFilters(snapshot, t, department, position, set("department"), set("position"));
 
   return <>
-    <PageHeader title="Performance Review" subtitle={t("Core KPI dan Notes per pegawai dan periode, dalam satu penilaian.")}
-      actions={writer && <>
-        {snapshot.role === "HR" && <Button variant="secondary" icon={<CalendarClock className="size-4" />} onClick={() => setReopening(true)} data-testid="btn-reopen-period">{t("Reopen Period")}</Button>}
-        <Button icon={<Plus className="size-4" />} onClick={() => setAdding({})} data-testid="btn-add-penilaian">{t("Add Performance Review")}</Button>
-      </>} />
+    <PageHeader title={t("Performance Review")} subtitle={t("Core KPI dan Notes per pegawai dan periode, dalam satu penilaian.")}
+      // No Add button: a review is only HR finalizing Daily KPI, from the row's Actions (Mas Bram, 1 Dec 2026).
+      actions={snapshot.role === "HR" && <Button variant="secondary" icon={<CalendarClock className="size-4" />} onClick={() => setReopening(true)} data-testid="btn-reopen-period">{t("Reopen Period")}</Button>} />
     <CatalogNotice />
-    <FilterBar canReset={Boolean(search || position || department || period || progress)} onReset={reset}
+    <FilterBar canReset={Boolean(search || position || department || period || progress || sort)} onReset={reset}
       search={<SearchInput value={search} onChange={set("q")} placeholder={t("Search name or position")} />}
-      period={<PeriodFilter label={t("Periods")} testId="latest-period" value={period} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={set("department")} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
+      period={<PeriodFilter testId="latest-period" value={period} onChange={set("period")} options={periods.map((item) => ({ value: item, label: formatPeriod(item, language) }))} />}>
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.department} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.position} />}
       <SelectFilter label={t("Status")} testId="all-status" value={progress} onChange={set("status")} options={STATUS_FILTER.map((item) => ({ value: item, label: t(item) }))} />
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={set("position")} options={snapshot.reference.positions.map((item) => ({ value: item.id, label: item.title }))} />}
+      <SortFilter value={sort} onChange={set("sort")} />
     </FilterBar>
+    <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
     <SavedScorecardNotice scorecard={savedScorecard} />
     <DataTable<Row> rows={rows} noun="employees" rowKey={(row) => row.employee.id} justSaved={all.find((row) => row.employee.id === savedScorecard?.employeeId)}
       emptyTitle={t("Tidak ada pegawai yang cocok")} emptyText={t("Ubah kata kunci atau reset filter untuk melihat semua pegawai.")}
@@ -110,14 +115,14 @@ export function PerformanceListPage() {
           // The small lines may wrap (the score stays on one line), so they do not widen the table past the Status badge.
           : row.evaluation ? <span data-testid="legacy-evaluation" className="whitespace-normal text-xs text-ink-3">{t("Old evaluation, no KPI score")}</span>
           : row.hasKpi ? "—" : <span className="whitespace-normal text-xs text-ink-3">{t("Not in catalog {version} yet", { version: catalog?.version ?? "" })}</span> },
-        { key: "gap", header: "Gap vs 85", className: "tabular-nums", optional: true, cell: (row) => row.scorecard ? formatGap(row.scorecard.overallScore, row.scorecard.definitionVersion, t)
+        { key: "gap", header: t("Gap vs {target}", { target: KPI_TARGET }), className: "tabular-nums", optional: true, cell: (row) => row.scorecard ? formatGap(row.scorecard.overallScore, row.scorecard.definitionVersion, t)
           : row.compiled ? formatGap(row.compiled.total, row.compiled.definitionVersion, t) : "—" },
         // The evaluator sits under the notes, as Department sits under Position: as a column of its own it pushed the
         // Status badge under the ⋮ column at 1400–1500 px.
         { key: "notes", header: t("Notes / Evaluator"), wrap: true, secondary: true, className: "max-w-[280px]", cell: (row) => {
           const notes = row.scorecard?.generalNotes || row.evaluation?.generalNotes;
           const evaluator = row.scorecard ? row.scorecard.evaluatorName : row.evaluation?.evaluator;
-          return <>{notes ? <span className="line-clamp-2 [overflow-wrap:anywhere]">{notes}</span> : "—"}
+          return <>{notes ? <CellText>{notes}</CellText> : "—"}
             {evaluator && <span data-testid="cell-evaluator" className="mt-0.5 block text-xs text-ink-3">{evaluator}</span>}</>;
         } },
         { key: "status", header: t("Status"), cell: (row) => <StatusBadge status={rowStatus(row)} /> },
@@ -125,10 +130,8 @@ export function PerformanceListPage() {
       actions={(row) => <RowActionMenu label={t("Actions for {name}", { name: row.employee.fullName })} actions={[
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: row.scorecard ? `/performance/scorecard/${row.scorecard.id}` : row.evaluation && `/performance/${row.evaluation.id}`, hidden: !row.scorecard && !row.evaluation },
         { label: t("View History"), testId: "view-history", icon: <History />, href: `/performance/history/${row.employee.id}` },
-        { label: t("Finalize from Daily KPI"), testId: "finalize-daily", icon: <CheckCircle2 />, onSelect: () => setFinalizing(row), hidden: !row.compiled || !canAssess(snapshot, row.employee.id) },
-        { label: t("Add Performance Review"), testId: "add-penilaian", icon: <Plus />, onSelect: () => setAdding({ employeeId: row.employee.id }), hidden: !canAssess(snapshot, row.employee.id) },
+        { label: t("Finalize from Daily KPI"), testId: "finalize-daily", icon: <CheckCircle2 />, onSelect: () => setFinalizing(row), hidden: !row.compiled || !canFinalize(snapshot, row.employee.id) },
       ]} />} />
-    {adding && <KpiFormModal employeeId={adding.employeeId} onClose={() => setAdding(null)} onSaved={(id) => setSaved({ id })} />}
     {reopening && <ReopenPeriodModal onClose={() => setReopening(false)} />}
     {finalizing?.compiled && finalizing.period && <FinalizeDailyModal employeeId={finalizing.employee.id} period={finalizing.period} compiled={finalizing.compiled}
       onClose={() => { setSaved({ employeeId: finalizing.employee.id, period: finalizing.period! }); setFinalizing(null); }} />}
@@ -146,7 +149,7 @@ export function PerformanceDetailPage({ id }: { id: string }) {
   const needs = developmentNeeds(snapshot).filter((item) => item.sourceType === "performance_context" && item.sourceRef === evaluation.id);
 
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Performance Review", href: "/performance" }, { label: t("Legacy Evaluation") }]} backHref={`/performance/history/${employee.id}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Performance Review"), href: "/performance" }, { label: t("Legacy Evaluation") }]} backHref={`/performance/history/${employee.id}`}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(evaluation.period, language) })]}
       status={evaluationStatus(evaluation)}
       actions={<>
@@ -162,8 +165,7 @@ export function PerformanceDetailPage({ id }: { id: string }) {
           { label: t("Evaluator"), testId: "evaluator", value: evaluation.evaluator || "—" },
           { label: t("Department"), testId: "department", value: departmentOf(snapshot, employee)?.name ?? "—" },
         ]} />
-        <h3 className="mb-2 mt-8 font-display text-sm font-semibold text-ink-2">{t("Notes")}</h3>
-        <p className="whitespace-pre-wrap text-sm text-ink-2 [overflow-wrap:anywhere]">{evaluation.generalNotes || t("Belum ada notes.")}</p>
+        <DetailNotes text={evaluation.generalNotes} empty={t("Belum ada notes.")} />
       </Card>
       <div className="space-y-6">
         <Card title={t("Reference")} testId="evidence">
@@ -172,7 +174,7 @@ export function PerformanceDetailPage({ id }: { id: string }) {
         </Card>
         {needs.length > 0 && <Card title={t("Related records")} testId="related-records">
           <div className="flex flex-col items-start gap-2">
-            {needs.map((need) => <SourceChip key={need.needId} label="Development Requirement" reference={need.objective} href={`/development/${need.needId}`} />)}
+            {needs.map((need) => <SourceChip key={need.needId} label={t("Development Requirement")} reference={need.objective} href={`/development/${need.needId}`} />)}
           </div>
         </Card>}
       </div>
@@ -184,8 +186,6 @@ export function PerformanceHistoryPage({ employeeId }: { employeeId: string }) {
   const snapshot = useSnapshot();
   const { catalog: catalogSet } = useD4();
   const { t, language } = useLanguage();
-  const [adding, setAdding] = useState(false);
-  const [savedId, setSavedId] = useState("");
   const employee = employeeById(snapshot, employeeId);
   const catalog = catalogSet && catalogFor(catalogSet, thisMonth());
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/performance" backLabel={t("Back to Performance Review")} />;
@@ -194,17 +194,25 @@ export function PerformanceHistoryPage({ employeeId }: { employeeId: string }) {
   const title = positionOf(snapshot, employee)?.title;
   const linkedNeeds = developmentNeeds(snapshot).filter((need) => need.employeeId === employee.id && need.sourceType === "performance_context");
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Performance Review", href: "/performance" }, { label: t("History") }]} backHref="/performance"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Performance Review"), href: "/performance" }, { label: t("History") }]} backHref="/performance"
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), scorecards.length === 1 ? t("{count} saved review", { count: scorecards.length }) : t("{count} saved reviews", { count: scorecards.length })]}
-      actions={canAssess(snapshot, employee.id) && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} data-testid="btn-add-penilaian">{t("Add Performance Review")}</Button>} />
-    <SavedScorecardNotice scorecard={scorecards.find((item) => item.id === savedId)} />
+ />
     {title && catalogSet && !(catalog && roleForPosition(catalog, employee.positionId)) && <Notice tone="warning">{noKpiText(catalog?.version, t)}</Notice>}
+    {/* Grouped by period (Show and Tell 27 Nov, item 6): one long list across periods read as one confusing history. */}
     <Card title={t("Performance Review history")} testId="scorecard-history">
-      <Timeline empty={t("Pegawai ini belum memiliki Performance Review.")} entries={scorecards.map((item) => ({
-        id: item.id, date: `${formatPeriod(item.period, language)} · ${formatDate(item.evaluationDate || item.createdAt, language)}`,
-        title: `${item.roleName} · ${formatScorecard(item)}${revisionTag(scorecards, item, t)}`, status: scorecardStatus(item), actor: item.actor, href: `/performance/scorecard/${item.id}`,
-        body: `${t("Catalog {version} · Evaluator {name}", { version: item.definitionVersion, name: item.evaluatorName || "—" })}${item.generalNotes ? ` · ${item.generalNotes}` : ""}`,
-      }))} />
+      {scorecards.length > 0 && <p data-testid="revision-rule" className="mb-5 text-xs leading-5 text-ink-3">{t("Penilaian ulang tidak menimpa penilaian lama: setiap simpan menambah versi baru di periode yang sama, dan nilai yang dipakai adalah versi terbaru. Satu periode hanya bisa direvisi satu kali.")}</p>}
+      {!scorecards.length && <Timeline empty={t("Pegawai ini belum memiliki Performance Review.")} entries={[]} />}
+      <div className="space-y-6">{[...new Set(scorecards.map((item) => item.period))].map((period) => {
+        const versions = scorecards.filter((item) => item.period === period);
+        return <section key={period} data-testid={`history-period-${period}`}>
+          <h3 className="mb-3 font-display text-sm font-semibold text-ink">{formatPeriod(period, language)} <span className="font-normal text-ink-3">· {versions.length > 1 ? t("{count} versi, yang dipakai versi terbaru", { count: versions.length }) : t("1 versi")}</span></h3>
+          <Timeline empty="" entries={versions.map((item) => ({
+            id: item.id, date: formatDate(item.evaluationDate || item.createdAt, language),
+            title: `${item.roleName} · ${formatScorecard(item)}${revisionTag(scorecards, item, t)}`, status: scorecardStatus(item), actor: item.actor, href: `/performance/scorecard/${item.id}`,
+            body: `${t("Catalog {version} · Evaluator {name}", { version: item.definitionVersion, name: item.evaluatorName || "—" })}${item.generalNotes ? ` · ${item.generalNotes}` : ""}`,
+          }))} />
+        </section>;
+      })}</div>
     </Card>
     {evaluations.length > 0 && <Card title={t("Legacy Evaluation history (before the merge)")} testId="evaluation-history">
       <Timeline empty="" entries={evaluations.map((item) => ({
@@ -217,6 +225,5 @@ export function PerformanceHistoryPage({ employeeId }: { employeeId: string }) {
     {linkedNeeds.length > 0 && <Card title={t("Development from Performance Review")} testId="development-linked-to-evaluations">
       <div className="flex flex-wrap gap-2">{linkedNeeds.map((need) => <SourceChip key={need.needId} label={describeSource(snapshot, need, t).label} reference={need.objective} href={`/development/${need.needId}`} />)}</div>
     </Card>}
-    {adding && <KpiFormModal employeeId={employee.id} onClose={() => setAdding(false)} onSaved={setSavedId} />}
   </>;
 }

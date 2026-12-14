@@ -9,8 +9,7 @@ export type KpiAssessmentDraft = {
   employeeId: string;
   roleOrder: number;
   period: string;
-  evaluationDate: string;
-  evaluatorName: string;
+  // No evaluation date or evaluator: the server sets both (today WIB, the signed-in account), so the browser sends neither.
   status: "draft" | "completed";
   lines: KpiAssessmentLine[];
   generalNotes: string;

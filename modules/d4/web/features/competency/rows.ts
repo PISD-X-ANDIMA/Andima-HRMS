@@ -3,12 +3,13 @@ import type { DevelopmentNeedVersion } from "../../../development/types";
 import { openNeedFor } from "../../../shared/rules";
 import { plainText, type Translate } from "../../../shared/text";
 import type { EmployeeReference } from "../../../shared/types";
-import { byProgress, currentCompetencyStatus, currentGap, employeeSearchText, inTrainingOrPositionChange, includesText, latestCurrentPositionAssessment, positionOf, visibleEmployees, type CurrentCompetencyStatus, type Snapshot } from "../../data/selectors";
+import { byProgress, currentCompetencyStatus, currentGap, employeeSearchText, inTrainingOrPositionChange, includesText, latestCurrentPositionAssessment, positionOf, visibleEmployees, type CurrentCompetencyStatus, type Snapshot, byRecent, lastSavedBy } from "../../data/selectors";
 import { statusLabel } from "../../ui/primitives";
 
 export type CompetencyRow = { employee: EmployeeReference; position: string; status: CurrentCompetencyStatus; findings: CompetencyFinding[]; lastAssessed?: string };
 /** Empty string = no filter. `status` is the English display label (statusLabel); `competency` a competency id. */
-export type CompetencyFilters = { search: string; position: string; department: string; status: string; competency: string };
+/** `ids`: the employees a dashboard alert names; they are listed even outside the usual scope. */
+export type CompetencyFilters = { search: string; position: string; department: string; status: string; competency: string; sort?: string; ids?: ReadonlySet<string> };
 
 /** Competency filter options (FR-D4-002 A and B), by name. */
 export const competencyOptions = (snapshot: Snapshot) => [...snapshot.reference.competencies].sort((a, b) => a.name.localeCompare(b.name)).map((item) => ({ value: item.id, label: item.name }));
@@ -20,14 +21,16 @@ export const competencyOptions = (snapshot: Snapshot) => [...snapshot.reference.
  */
 export function competencyRows(snapshot: Snapshot, filters: CompetencyFilters): CompetencyRow[] {
   const scoped = snapshot.role !== "EMPLOYEE";
-  return visibleEmployees(snapshot).filter((employee) => !scoped || inTrainingOrPositionChange(snapshot, employee.id)).map((employee) => {
+  const changed = lastSavedBy(snapshot.competency);
+  return visibleEmployees(snapshot).filter((employee) => filters.ids ? filters.ids.has(employee.id) : !scoped || inTrainingOrPositionChange(snapshot, employee.id)).map((employee) => {
     const gap = currentGap(snapshot, employee);
     const saved = latestCurrentPositionAssessment(snapshot, employee);
     return { employee, position: positionOf(snapshot, employee)?.title ?? "—", status: currentCompetencyStatus(snapshot, employee), findings: gap?.findings ?? [], lastAssessed: saved?.effectiveDate };
   }).filter((row) => includesText(employeeSearchText(snapshot, row.employee), filters.search)
     && (!filters.position || row.employee.positionId === filters.position) && (!filters.department || row.employee.departmentId === filters.department)
     && (!filters.status || statusLabel(row.status) === filters.status) && (!filters.competency || row.findings.some((item) => item.competencyId === filters.competency)))
-    .sort(byProgress((row) => COMPETENCY_RANK[row.status] ?? 2, (row) => row.employee.fullName));
+    // "Last updated": the latest competency assessment or position change saved for the employee.
+    .sort(filters.sort === "updated" ? byRecent((row) => changed.get(row.employee.id), (row) => row.employee.fullName) : byProgress((row) => COMPETENCY_RANK[row.status] ?? 2, (row) => row.employee.fullName));
 }
 
 // Not assessed and open gaps first; met last, then rows where there is nothing to assess (no requirement).

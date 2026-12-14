@@ -47,13 +47,14 @@ export const competency = {
   "Requirement vs capability": { id: "Requirement vs kemampuan" },
   "Difference = level dimiliki − level dibutuhkan. Negatif dengan bukti berarti {gap}; level atau bukti yang belum ada berarti {insufficient}. Gap tertutup hanya bila penilaian baru menunjukkan level sudah memenuhi; requirement atau training yang Completed tidak menutupnya sendiri.": {
     en: "Difference = actual level − required level. Negative with evidence means {gap}; a missing level or evidence means {insufficient}. A gap closes only when a new assessment shows the level is met; a Completed requirement or training does not close it by itself.",
-    id: "Selisih = level dimiliki − level dibutuhkan. Negatif dengan bukti berarti {gap}; level atau bukti yang belum ada berarti {insufficient}. Gap tertutup hanya bila penilaian baru menunjukkan level sudah memenuhi; requirement atau training yang Completed tidak menutupnya sendiri.",
+    id: "Selisih = level dimiliki − level dibutuhkan. Negatif dengan bukti berarti {gap}; level atau bukti yang belum ada berarti {insufficient}. Gap tertutup hanya bila penilaian baru menunjukkan level sudah memenuhi; requirement atau training yang berstatus Selesai tidak menutupnya sendiri.",
   },
   "Required": { id: "Dibutuhkan" },
   "Difference": { id: "Selisih" },
   "Evidence": { id: "Bukti" },
   "Belum ada bukti": { en: "No evidence yet" },
-  "Simpan penilaian dulu": { en: "Save the assessment first" },
+  "{notEvaluated}: belum ada penilaian kompetensi tersimpan untuk posisi aktif. {insufficient}: sudah dinilai, tetapi level atau bukti untuk sebagian persyaratan belum ada, sehingga gap belum bisa disimpulkan.": { en: "{notEvaluated}: no competency assessment saved for the current position yet. {insufficient}: assessed, but the level or evidence for some requirements is missing, so no gap can be concluded yet." },
+  "Simpan penilaian di bawah tabel dulu": { en: "Save the assessment below the table first" },
   "Belum ada requirement": { en: "No requirement yet" },
   "Tidak perlu": { en: "Not needed" },
   "Lengkapi level dan bukti dulu": { en: "Fill in the level and evidence first" },
@@ -62,13 +63,16 @@ export const competency = {
   // History page
   "{count} saved assessment": { id: "{count} penilaian tersimpan" },
   "{count} saved assessments": { id: "{count} penilaian tersimpan", enOne: "{count} saved assessment" },
-  "Competency Gap history": { id: "Riwayat Competency Gap" },
+  "Competency Gap history": { id: "Riwayat Kesenjangan Kompetensi" },
   "Belum ada penilaian kompetensi yang tersimpan untuk pegawai ini.": { en: "No competency assessment saved for this employee yet." },
   "position change": { id: "perubahan posisi" },
   "current position": { id: "posisi saat ini" },
   // rows.ts: findingLogic
   "Level belum tercatat, jadi belum bisa dibandingkan dengan minimal {required}.": { en: "No level recorded yet, so it cannot be compared with the minimum of {required}." },
-  "Level {actual} belum punya bukti, jadi belum disimpulkan Gap atau Met.": { en: "Level {actual} has no evidence yet, so it is not concluded as Gap or Met." },
+  "Level {actual} belum punya bukti, jadi belum disimpulkan Gap atau Met.": { en: "Level {actual} has no evidence yet, so it is not concluded as Gap or Met.", id: "Level {actual} belum punya bukti, jadi belum disimpulkan Gap atau Terpenuhi." },
   "Level {actual} di bawah minimal {required}: kurang {short} level.": { en: "Level {actual} is below the minimum of {required}: {short} level short." },
   "Level {actual} memenuhi minimal {required}.": { en: "Level {actual} meets the minimum of {required}." },
+  // Dashboard alert landing (29 Nov 2026)
+  "Baris bertanda berasal dari alert \"{alert}\": requirement atau training-nya sudah selesai, tetapi gap baru tertutup setelah penilaian baru disimpan. Klik {button} di bawah tabel; gap tertutup bila level pada penilaian itu sudah memenuhi.": { en: "The marked row comes from the alert \"{alert}\": its requirement or training is finished, but the gap closes only after a new assessment is saved. Click {button} below the table; the gap closes when that assessment shows the level is met." },
+  "Baris bertanda berasal dari alert \"{alert}\": gap itu belum punya development requirement. Buat dengan tombol {button} di baris tersebut.": { en: "The marked row comes from the alert \"{alert}\": that gap has no development requirement yet. Create one with the {button} button in that row." },
 } satisfies Dictionary;

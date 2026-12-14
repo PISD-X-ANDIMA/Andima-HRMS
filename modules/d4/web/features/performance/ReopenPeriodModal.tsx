@@ -61,7 +61,7 @@ export function ReopenPeriodModal({ onClose }: { onClose: () => void }) {
         <DateField label={t("Open until")} testId="reopen-until" required value={openUntil} min={today()} onChange={(event) => setOpenUntil(event.target.value)}
           error={touched && !openUntil ? t("Pilih tanggal Dibuka sampai.") : undefined} helper={t("Hari terakhir HR masih bisa menyimpan Performance Review untuk periode ini.")} />
         <TextAreaField label={t("Reason")} testId="reopen-reason" required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} error={reasonError}
-          helper={`${t("Misalnya: penilaian 3 pegawai terlambat karena cuti atasan.")} ${reason.length}/500`} />
+          helper={t("Misalnya: penilaian 3 pegawai terlambat karena cuti atasan.")} />
       </>}
     </form>
   </FormModal>;

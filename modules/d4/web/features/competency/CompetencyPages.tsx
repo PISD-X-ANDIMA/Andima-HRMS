@@ -3,20 +3,22 @@
 import { useSearchParams } from "next/navigation";
 import { ArrowRightLeft, Eye, FilePlus2, History, Save } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { CompetencyFinding } from "../../../competency/types";
 import type { DevelopmentNeedVersion } from "../../../development/types";
 import type { EmployeeReference } from "../../../shared/types";
-import { openNeedFor } from "../../../shared/rules";
+import { EFFECTIVE_DATE_PAST, openNeedFor } from "../../../shared/rules";
 import type { Translate } from "../../../shared/text";
 import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { useLanguage } from "../../i18n/LanguageProvider";
-import { canAssess, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, formatDate, inTrainingOrPositionChange, latestCurrentPositionAssessment, POSITION_CHANGE_SCOPE_MONTHS, positionTitle, today, trainingsOf, visibleEmployees, type Snapshot } from "../../data/selectors";
-import { DataTable, PersonCell } from "../../ui/DataTable";
-import { DateField, FilterBar, FormError, FormModal, ModalActions, SearchInput, SearchSelectField, SelectFilter, TextField } from "../../ui/forms";
+import { orgFilters, canAssess, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, formatDate, inTrainingOrPositionChange, latestCurrentPositionAssessment, POSITION_CHANGE_SCOPE_MONTHS, positionTitle, today, trainingsOf, visibleEmployees, type Snapshot } from "../../data/selectors";
+import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
+import { DateField, FilterBar, FormError, FormModal, ModalActions, SearchInput, SearchSelectField, SelectFilter, TextField, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, cx, InfoGrid, Notice, SavedNotice, statusLabel, StatusBadge } from "../../ui/primitives";
+import { AlertFocusNotice, useAlertFocus } from "../dashboard/AlertFocus";
+import { alertTitle } from "../dashboard/summary";
 import { DevelopmentFormModal } from "../development/DevelopmentModals";
 import { ReassessmentBadge } from "../development/DevelopmentPages";
 import { closingRequirement, competencyOptions, competencyRows, findingLogic, formatDifference, type CompetencyRow as Row } from "./rows";
@@ -28,7 +30,7 @@ const STATUS_FILTER = ["Not Evaluated", "Met", "Gap", "Insufficient Data"];
 function AssessedWithField({ value, onChange, className }: { value: string; onChange: (value: string) => void; className?: string }) {
   const { t } = useLanguage();
   return <TextField label={t("Assessed with")} testId="assessed-with" maxLength={200} value={value} onChange={(event) => onChange(event.target.value)} className={className}
-    placeholder={t("Contoh: Rina, Finance Manager")} helper={`${t("Opsional. Dinilai bersama atasan atau departemen yang mengajukan kebutuhan pegawai (nama/jabatan).")} ${value.length}/200`} />;
+    placeholder={t("Contoh: Rina, Finance Manager")} helper={t("Opsional. Dinilai bersama atasan atau departemen yang mengajukan kebutuhan pegawai (nama/jabatan).")} />;
 }
 
 // Below md each competency becomes a stacked block and every cell shows its column name (same pattern as the KPI lines table).
@@ -46,9 +48,9 @@ function ClosingRequirement({ snapshot, need }: { snapshot: Snapshot; need: Deve
   const { t } = useLanguage();
   const training = trainingsOf(snapshot, need.employeeId).find((item) => item.developmentNeedId === need.needId);
   return <div className="flex max-w-[280px] flex-col items-start gap-1.5">
-    <Link href={`/development/${need.needId}`} data-testid="link-gap-requirement" className="line-clamp-2 font-semibold text-primary-600 hover:underline">{need.objective}</Link>
+    <Link href={`/development/${need.needId}`} data-testid="link-gap-requirement" className="line-clamp-2 font-semibold text-primary-600 [overflow-wrap:anywhere] hover:underline">{need.objective}</Link>
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><StatusBadge status={need.status} /><ReassessmentBadge snapshot={snapshot} needId={need.needId} compact /></div>
-    {training && <span data-testid="gap-training" className="text-xs text-ink-3">Training: {training.activity} · {t(statusLabel(training.status === "Completed" && training.result ? training.result : training.status))}</span>}
+    {training && <CellText testId="gap-training" className="text-xs text-ink-3">{`Training: ${training.activity} · ${t(statusLabel(training.status === "Completed" && training.result ? training.result : training.status))}`}</CellText>}
   </div>;
 }
 
@@ -64,10 +66,13 @@ export function CompetencyListPage() {
   const [department, setDepartment] = useState("");
   const [status, setStatus] = useState("");
   const [competency, setCompetency] = useState("");
+  const [sort, setSort] = useState("");
   const [devFor, setDevFor] = useState<string | null>(null);
   const [changing, setChanging] = useState<EmployeeReference | null>(null);
   const [saved, setSaved] = useState<{ employeeId: string; needId?: string } | null>(null);
-  const rows = useMemo(() => competencyRows(snapshot, { search, position, department, status, competency }), [snapshot, search, position, department, status, competency]);
+  const { focus, clear: clearFocus } = useAlertFocus();
+  const org = orgFilters(snapshot, t, department, position, setDepartment, setPosition);
+  const rows = useMemo(() => competencyRows(snapshot, { search, position, department, status, competency, sort, ids: focus?.ids }), [snapshot, search, position, department, status, competency, sort, focus]);
   const savedRow = useMemo(() => saved ? competencyRows(snapshot, { search: "", position: "", department: "", status: "", competency: "" })
     .find((row) => row.employee.id === saved.employeeId) : undefined, [snapshot, saved]);
   const filtered = Boolean(search || position || department || status || competency);
@@ -79,16 +84,20 @@ export function CompetencyListPage() {
   const scopeRule = t("pegawai probation atau intern, yang punya development requirement terbuka, atau yang perubahan posisinya dinilai dalam {months} bulan terakhir", { months: POSITION_CHANGE_SCOPE_MONTHS });
 
   return <>
-    <PageHeader title="Competency Gap" subtitle={t("Bandingkan kemampuan pegawai dengan persyaratan posisinya.")} />
+    <PageHeader title={t("Competency Gap")} subtitle={t("Bandingkan kemampuan pegawai dengan persyaratan posisinya.")} />
     {/* N2: the list is scoped, so its count differs from the People Dashboard; say who is listed and why. */}
     {snapshot.role !== "EMPLOYEE" && <div data-testid="competency-scope"><Notice>{t("Daftar ini memuat {count} dari {total} pegawai: {rule}. {next}", { count: inScope, total: all.length, rule: scopeRule, next: outOfScope })}</Notice></div>}
-    <FilterBar canReset={filtered} onReset={() => { setSearch(""); setPosition(""); setDepartment(""); setStatus(""); setCompetency(""); }}
+    <FilterBar canReset={filtered || Boolean(sort)} onReset={() => { setSearch(""); setPosition(""); setDepartment(""); setStatus(""); setCompetency(""); setSort(""); }}
       search={<SearchInput value={search} onChange={setSearch} placeholder={t("Search name or position")} />}>
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Departments")} testId="all-departments" value={department} onChange={setDepartment} options={snapshot.reference.departments.map((item) => ({ value: item.id, label: item.name }))} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.department} />}
+      {snapshot.role !== "EMPLOYEE" && <SelectFilter {...org.position} />}
       <SelectFilter label={t("Status")} testId="all-gap-status" value={status} onChange={setStatus} options={STATUS_FILTER.map((item) => ({ value: item, label: t(item) }))} />
       {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Competencies")} testId="all-competencies" value={competency} onChange={setCompetency} options={competencyOptions(snapshot)} />}
-      {snapshot.role !== "EMPLOYEE" && <SelectFilter label={t("Positions")} testId="all-positions" value={position} onChange={setPosition} options={snapshot.reference.positions.map((item) => ({ value: item.id, label: item.title }))} />}
+      <SortFilter value={sort} onChange={setSort} />
     </FilterBar>
+    <AlertFocusNotice focus={focus} count={rows.length} onClear={clearFocus} />
+    {/* A title shows only on hover, so the two statuses testers mixed up on 27 Nov are also explained here for touch screens. */}
+    <p data-testid="status-legend" className="text-xs leading-5 text-ink-3"><Bold text={t("{notEvaluated}: belum ada penilaian kompetensi tersimpan untuk posisi aktif. {insufficient}: sudah dinilai, tetapi level atau bukti untuk sebagian persyaratan belum ada, sehingga gap belum bisa disimpulkan.")} words={{ notEvaluated: t("Not Evaluated"), insufficient: t("Insufficient Data") }} /></p>
     {saved && <SavedNotice text={saved.needId ? t("Development requirement {name} tersimpan.", { name: employeeById(snapshot, saved.employeeId)?.fullName ?? "" }) : t("Penilaian perubahan posisi {name} tersimpan.", { name: employeeById(snapshot, saved.employeeId)?.fullName ?? "" })}
       href={saved.needId ? `/development/${saved.needId}` : `/competency/${saved.employeeId}/history`} />}
     <DataTable<Row> rows={rows} noun="employees" rowKey={(row) => row.employee.id} justSaved={savedRow}
@@ -127,6 +136,7 @@ function PositionChangeModal({ employee, onClose, onSaved }: { employee: Employe
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!position) { setError(t("Pilih posisi baru.")); return; }
+    if (date < today()) { setError(t(EFFECTIVE_DATE_PAST)); return; }
     const result = await run((source) => source.saveCompetency({ employeeId: employee.id, positionId: position, effectiveDate: date, assessedWith }), t("Penilaian perubahan posisi tersimpan."));
     if (result.ok) { onSaved?.(); onClose(); } else setError(result.error);
   }
@@ -135,8 +145,10 @@ function PositionChangeModal({ employee, onClose, onSaved }: { employee: Employe
     <form id="d4-modal-form" onSubmit={submit} noValidate className="space-y-5">
       <FormError message={error} />
       <SearchSelectField label={t("New position")} testId="new-position" required value={position} onChange={(value) => setPosition(value)} placeholder={t("Select position")}
+        error={!position && error ? t("Pilih posisi baru.") : undefined}
         options={snapshot.reference.positions.filter((item) => item.id !== employee.positionId).map((item) => ({ value: item.id, label: `${item.title}` }))} />
-      <DateField label={t("Effective date")} testId="effective-date" required value={date} onChange={(event) => setDate(event.target.value)} />
+      <DateField label={t("Effective date")} testId="effective-date" required value={date} min={today()} onChange={(event) => setDate(event.target.value)}
+        error={date && date < today() ? t(EFFECTIVE_DATE_PAST) : undefined} />
       <AssessedWithField value={assessedWith} onChange={setAssessedWith} />
       <Notice>{t("Penilaian ini tidak mengubah data master posisi pegawai dan tidak memindahkan siapa pun secara otomatis.")}</Notice>
     </form>
@@ -152,6 +164,13 @@ export function CompetencyDetailPage({ employeeId }: { employeeId: string }) {
   const [devRef, setDevRef] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
   const [assessedWith, setAssessedWith] = useState("");
+  // A dashboard alert links here with the requirements it is about (29 Nov 2026): their rows are marked, and the first
+  // one's control is scrolled into view, also sideways inside the wide table.
+  const { focus } = useAlertFocus();
+  useEffect(() => {
+    const row = document.querySelector("[data-alert-row]");
+    (row?.querySelector('[data-testid="btn-create-development-requirement"]') ?? row)?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, []);
   const employee = employeeById(snapshot, employeeId);
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/competency" backLabel={t("Back to Competency Gap")} />;
   const gap = currentGap(snapshot, employee);
@@ -167,14 +186,54 @@ export function CompetencyDetailPage({ employeeId }: { employeeId: string }) {
   const saveSnapshot = () => employee.positionId && void run((source) => source.saveCompetency({ employeeId: employee.id, positionId: employee.positionId!, effectiveDate: today(), assessedWith }), t("Penilaian kompetensi tersimpan ke riwayat."));
 
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Competency Gap", href: "/competency" }, { label: t("Detail") }]} backHref="/competency"
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Competency Gap"), href: "/competency" }, { label: t("Detail") }]} backHref="/competency"
       name={employee.fullName} meta={employeeMeta(snapshot, employee, t)}
       status={currentCompetencyStatus(snapshot, employee)}
       actions={<>
         <ButtonLink href={`/competency/${employee.id}/history`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>
         {writer && <Button icon={<ArrowRightLeft className="size-4" />} onClick={() => setChanging(true)} data-testid="btn-assess-position-change">{t("Assess Position Change")}</Button>}
       </>} />
-    <Notice>{!assessed && <><Bold text={t("Status keseluruhan tetap {status} sampai penilaian untuk posisi aktif disimpan; Development Requirement dari gap baru bisa dibuat setelah itu.")} words={{ status: "Not Evaluated" }} /> </>}<Bold text={t("Bukti yang belum ada pada perbandingan persyaratan ditandai {status}, bukan otomatis Gap. Gap tidak pernah otomatis menetapkan training, promosi, atau sertifikasi.")} words={{ status: "Insufficient Data" }} /></Notice>
+    <Notice>{!assessed && <><Bold text={t("Status keseluruhan tetap {status} sampai penilaian untuk posisi aktif disimpan; Development Requirement dari gap baru bisa dibuat setelah itu.")} words={{ status: t("Not Evaluated") }} /> </>}<Bold text={t("Bukti yang belum ada pada perbandingan persyaratan ditandai {status}, bukan otomatis Gap. Gap tidak pernah otomatis menetapkan training, promosi, atau sertifikasi.")} words={{ status: t("Insufficient Data") }} /></Notice>
+    {focus && <div data-testid="alert-focus"><Notice tone="warning">{focus.key === "completed-gap-open"
+      ? t("Baris bertanda berasal dari alert \"{alert}\": requirement atau training-nya sudah selesai, tetapi gap baru tertutup setelah penilaian baru disimpan. Klik {button} di bawah tabel; gap tertutup bila level pada penilaian itu sudah memenuhi.", { alert: alertTitle(focus.key, t), button: t("Save Assessment") })
+      : t("Baris bertanda berasal dari alert \"{alert}\": gap itu belum punya development requirement. Buat dengan tombol {button} di baris tersebut.", { alert: alertTitle(focus.key, t), button: t("Create Development Requirement") })}</Notice></div>}
+    <Card title={t("Requirement vs capability")} testId="requirement-vs-capability" padded={false}>
+      {/* Q15: the rule behind each row, so the table shows the logic and not only the data. */}
+      <p data-testid="gap-logic" className="px-6 pb-4 text-xs leading-5 text-ink-3"><Bold text={t("Difference = level dimiliki − level dibutuhkan. Negatif dengan bukti berarti {gap}; level atau bukti yang belum ada berarti {insufficient}. Gap tertutup hanya bila penilaian baru menunjukkan level sudah memenuhi; requirement atau training yang Completed tidak menutupnya sendiri.")} words={{ gap: "Gap", insufficient: t("Insufficient Data") }} /></p>
+      <div className="overflow-x-auto">
+        <table data-testid="competency-gap-table" className="w-full text-left text-sm max-md:block md:min-w-[980px]">
+          <thead className="bg-app text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3 max-md:hidden"><tr><th className="px-5 py-2.5">{t("Competency")}</th><th className="px-5 py-2.5">{t("Required")}</th><th className="px-5 py-2.5">{t("Actual")}</th><th className="px-5 py-2.5">{t("Difference")}</th><th className="px-5 py-2.5">{t("Evidence")}</th><th className="px-5 py-2.5">{t("Status")}</th><th className="px-5 py-2.5">Development requirement</th></tr></thead>
+          <tbody className="max-md:block">{(gap?.findings ?? []).map((finding) => {
+            // The unfinished requirement first; a completed one stays visible but does not block raising a new one for a gap that remains.
+            const linked = closingRequirement(needs, employee.id, finding.requirementId);
+            const open = linked && linked.status !== "Completed";
+            const logic = findingLogic(finding, t);
+            const marked = Boolean(focus?.ids.has(finding.requirementId));
+            return <tr key={finding.requirementId} data-testid={`gap-${finding.requirementId}`} data-alert-row={marked || undefined} className={cx("border-t border-line align-top max-md:grid max-md:grid-cols-3 max-md:gap-3 max-md:p-5", marked && "bg-warning-bg")}>
+              <td data-label={t("Competency")} className={cx("px-5 py-3 font-semibold max-md:col-span-3", stacked)}>{finding.competencyName}
+                {marked && focus && <span data-testid="alert-row-label" className="mt-1 block text-xs font-semibold text-warning">{alertTitle(focus.key, t)}</span>}</td>
+              <td data-label={t("Required")} className={cx("whitespace-nowrap px-5 py-3 tabular-nums", stacked)}>Level {finding.requiredLevel}</td>
+              <td data-label={t("Actual")} className={cx("whitespace-nowrap px-5 py-3 tabular-nums", stacked)}>{finding.actualLevel === null ? "—" : `Level ${finding.actualLevel}`}</td>
+              <td data-testid="gap-difference" data-label={t("Difference")} className={cx("px-5 py-3 tabular-nums", stacked, logic.difference !== null && logic.difference < 0 && "font-semibold text-danger")}>{formatDifference(logic.difference)}</td>
+              <td data-label={t("Evidence")} className={cx("max-w-[240px] px-5 py-3 text-ink-2 max-md:col-span-3 max-md:max-w-none", stacked)}>{finding.evidenceNotes?.trim() || t("Belum ada bukti")}</td>
+              <td data-label={t("Status")} className={cx("max-w-[220px] px-5 py-3 max-md:col-span-3 max-md:max-w-none", stacked)}><StatusBadge status={finding.status} /><span data-testid="gap-reason" className="mt-1.5 block text-xs leading-4 text-ink-3">{logic.reason}</span></td>
+              <td data-testid="gap-requirement" data-label="Development requirement" className={cx("px-5 py-3 max-md:col-span-3", stacked)}>
+                <div className="flex flex-col items-start gap-2">
+                  {linked && <ClosingRequirement snapshot={snapshot} need={linked} />}
+                  {!open && finding.status === "Gap" && (writer
+                    ? assessed ? <Button variant="ghost" className="h-9" icon={<FilePlus2 className="size-4" />} onClick={() => setDevRef(finding.requirementId)} data-testid="btn-create-development-requirement">{t("Create Development Requirement")}</Button>
+                      : <span className="text-xs text-ink-3">{t("Simpan penilaian di bawah tabel dulu")}</span>
+                    : !linked && <span className="text-xs text-ink-3">{t("Belum ada requirement")}</span>)}
+                  {!linked && (finding.status === "Terpenuhi" || (finding.status !== "Gap" && writer)) && <span className="text-xs text-ink-3">{finding.status === "Terpenuhi" ? t("Tidak perlu") : t("Lengkapi level dan bukti dulu")}</span>}
+                </div>
+              </td>
+            </tr>;
+          })}</tbody>
+        </table>
+        {!gap?.findings.length && <p className="px-5 py-10 text-center text-sm text-ink-3">{gap ? t("Posisi ini belum memiliki persyaratan kompetensi.") : t("Pegawai belum memiliki posisi aktif.")}</p>}
+      </div>
+    </Card>
+    {/* Below the comparison, so the user reads what will be saved before saving it (lecturer 10 Nov, R3: one top-to-bottom flow). */}
     {(saved || canSave) && <Card title={t("Assessment")} testId="assessment-saved">
       <InfoGrid columns={3} items={[
         { label: t("Last saved"), testId: "last-saved", value: saved ? formatDate(saved.effectiveDate, language) : t("Not saved yet") },
@@ -187,40 +246,6 @@ export function CompetencyDetailPage({ employeeId }: { employeeId: string }) {
         <Button icon={<Save className="size-4" />} className="sm:mt-[26px]" disabled={busy || savedToday} title={savedToday ? t("Sudah disimpan hari ini dengan hasil yang sama. Untuk penilaian ulang sesudah training, isi Assessed with.") : undefined} onClick={saveSnapshot} data-testid="btn-save-assessment">{savedToday ? t("Saved Today") : t("Save Assessment")}</Button>
       </div>}
     </Card>}
-    <Card title={t("Requirement vs capability")} testId="requirement-vs-capability" padded={false}>
-      {/* Q15: the rule behind each row, so the table shows the logic and not only the data. */}
-      <p data-testid="gap-logic" className="px-6 pb-4 text-xs leading-5 text-ink-3"><Bold text={t("Difference = level dimiliki − level dibutuhkan. Negatif dengan bukti berarti {gap}; level atau bukti yang belum ada berarti {insufficient}. Gap tertutup hanya bila penilaian baru menunjukkan level sudah memenuhi; requirement atau training yang Completed tidak menutupnya sendiri.")} words={{ gap: "Gap", insufficient: "Insufficient Data" }} /></p>
-      <div className="overflow-x-auto">
-        <table data-testid="competency-gap-table" className="w-full text-left text-sm max-md:block md:min-w-[980px]">
-          <thead className="bg-app text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-3 max-md:hidden"><tr><th className="px-5 py-2.5">{t("Competency")}</th><th className="px-5 py-2.5">{t("Required")}</th><th className="px-5 py-2.5">{t("Actual")}</th><th className="px-5 py-2.5">{t("Difference")}</th><th className="px-5 py-2.5">{t("Evidence")}</th><th className="px-5 py-2.5">{t("Status")}</th><th className="px-5 py-2.5">Development requirement</th></tr></thead>
-          <tbody className="max-md:block">{(gap?.findings ?? []).map((finding) => {
-            // The unfinished requirement first; a completed one stays visible but does not block raising a new one for a gap that remains.
-            const linked = closingRequirement(needs, employee.id, finding.requirementId);
-            const open = linked && linked.status !== "Completed";
-            const logic = findingLogic(finding, t);
-            return <tr key={finding.requirementId} data-testid={`gap-${finding.requirementId}`} className="border-t border-line align-top max-md:grid max-md:grid-cols-3 max-md:gap-3 max-md:p-5">
-              <td data-label={t("Competency")} className={cx("px-5 py-3 font-semibold max-md:col-span-3", stacked)}>{finding.competencyName}</td>
-              <td data-label={t("Required")} className={cx("whitespace-nowrap px-5 py-3 tabular-nums", stacked)}>Level {finding.requiredLevel}</td>
-              <td data-label={t("Actual")} className={cx("whitespace-nowrap px-5 py-3 tabular-nums", stacked)}>{finding.actualLevel === null ? "—" : `Level ${finding.actualLevel}`}</td>
-              <td data-testid="gap-difference" data-label={t("Difference")} className={cx("px-5 py-3 tabular-nums", stacked, logic.difference !== null && logic.difference < 0 && "font-semibold text-danger")}>{formatDifference(logic.difference)}</td>
-              <td data-label={t("Evidence")} className={cx("max-w-[240px] px-5 py-3 text-ink-2 max-md:col-span-3 max-md:max-w-none", stacked)}>{finding.evidenceNotes?.trim() || t("Belum ada bukti")}</td>
-              <td data-label={t("Status")} className={cx("max-w-[220px] px-5 py-3 max-md:col-span-3 max-md:max-w-none", stacked)}><StatusBadge status={finding.status} /><span data-testid="gap-reason" className="mt-1.5 block text-xs leading-4 text-ink-3">{logic.reason}</span></td>
-              <td data-testid="gap-requirement" data-label="Development requirement" className={cx("px-5 py-3 max-md:col-span-3", stacked)}>
-                <div className="flex flex-col items-start gap-2">
-                  {linked && <ClosingRequirement snapshot={snapshot} need={linked} />}
-                  {!open && finding.status === "Gap" && (writer
-                    ? assessed ? <Button variant="ghost" className="h-9" icon={<FilePlus2 className="size-4" />} onClick={() => setDevRef(finding.requirementId)} data-testid="btn-create-development-requirement">{t("Create Development Requirement")}</Button>
-                      : <span className="text-xs text-ink-3">{t("Simpan penilaian dulu")}</span>
-                    : !linked && <span className="text-xs text-ink-3">{t("Belum ada requirement")}</span>)}
-                  {!linked && (finding.status === "Terpenuhi" || (finding.status !== "Gap" && writer)) && <span className="text-xs text-ink-3">{finding.status === "Terpenuhi" ? t("Tidak perlu") : t("Lengkapi level dan bukti dulu")}</span>}
-                </div>
-              </td>
-            </tr>;
-          })}</tbody>
-        </table>
-        {!gap?.findings.length && <p className="px-5 py-10 text-center text-sm text-ink-3">{gap ? t("Posisi ini belum memiliki persyaratan kompetensi.") : t("Pegawai belum memiliki posisi aktif.")}</p>}
-      </div>
-    </Card>
     {devRef && <DevelopmentFormModal employeeId={employee.id} sourceType="competency_gap" sourceRef={devRef} onClose={() => setDevRef(null)} />}
     {changing && <PositionChangeModal employee={employee} onClose={() => setChanging(false)} />}
   </>;
@@ -233,7 +258,7 @@ export function CompetencyHistoryPage({ employeeId }: { employeeId: string }) {
   if (!employee || !visibleEmployees(snapshot).some((item) => item.id === employeeId)) return <NotFound what={t("Employee")} backHref="/competency" backLabel={t("Back to Competency Gap")} />;
   const saved = snapshot.competency.filter((item) => item.employeeId === employee.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return <>
-    <DetailHeader crumbs={[{ label: "HRMS" }, { label: "Competency Gap", href: "/competency" }, { label: t("History") }]} backHref={`/competency/${employee.id}`}
+    <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Competency Gap"), href: "/competency" }, { label: t("History") }]} backHref={`/competency/${employee.id}`}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), saved.length === 1 ? t("{count} saved assessment", { count: saved.length }) : t("{count} saved assessments", { count: saved.length })]} />
     <Card title={t("Competency Gap history")} testId="assessment-history">
       <Timeline empty={t("Belum ada penilaian kompetensi yang tersimpan untuk pegawai ini.")} entries={saved.map((item) => ({

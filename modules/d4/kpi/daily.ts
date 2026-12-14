@@ -52,6 +52,21 @@ export function bandRun(days: readonly KpiDailyEntry[], band: PerformanceBand): 
 export const allTopScores = (entry: KpiDailyEntry) =>
   scaleMaxOf(entry.definitionVersion) === 100 && entry.lines.length > 0 && entry.lines.every((line) => line.raw_score === 100);
 
+// Mas Bram (interview 1 Dec 2026): there is no separate period assessment; a Performance Review is HR finalizing the
+// period's Daily KPI, by an HR other than the employee. The API and the preview share these rules and messages.
+export const FINALIZE_HR_ONLY = "Hanya HR yang dapat memfinalisasi Performance Review dari Daily KPI.";
+export const NO_DAILY_TO_FINALIZE = "Belum ada Daily KPI pegawai ini pada periode ini, jadi belum ada yang bisa difinalisasi.";
+export const DAILY_SET_MISMATCH = "Daily KPI periode ini memakai set KPI yang berbeda dari katalog periode ini, jadi tidak bisa difinalisasi.";
+
+/** Scorecard lines of a finalization: scores from the employee's Daily KPI, never from a form; only the realisation text is HR's. */
+export function finalizedLines(catalog: KpiCatalog, entries: readonly KpiDailyEntry[], employeeId: string, period: string, roleOrder: number, comments: readonly string[] = []): KpiAssessmentLine[] {
+  const compiled = compileDaily(entries, employeeId, period);
+  if (!compiled) throw new Error(NO_DAILY_TO_FINALIZE);
+  // Same version and role normally means the same KPI count; a catalog edited since the entries were saved does not.
+  if (compiled.definitionVersion !== catalog.version || compiled.roleOrder !== roleOrder || compiled.scores.length !== indicatorsFor(catalog, roleOrder).length) throw new Error(DAILY_SET_MISMATCH);
+  return scorecardLinesFromDaily(catalog, compiled).map((line, index) => ({ ...line, comment: (comments[index] ?? "").trim() }));
+}
+
 /** Scorecard lines from a compilation: the catalog's indicators with the compiled scores as Actual (Q4). */
 export function scorecardLinesFromDaily(catalog: KpiCatalog, compiled: DailyCompilation): KpiAssessmentLine[] {
   return indicatorsFor(catalog, compiled.roleOrder).map((row, index) => ({
