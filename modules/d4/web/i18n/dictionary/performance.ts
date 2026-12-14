@@ -92,6 +92,8 @@ export const performance = {
   "Revise from Daily KPI": { id: "Revisi dari KPI Harian" },
   "Difinalisasi HR": { en: "Finalized by HR" },
   "Save revision": { id: "Simpan revisi" },
+  "Anda hanya dapat merevisi penilaian satu kali per periode. Periksa isian sebelum menyimpan revisi.": { en: "You can revise a review only once per period. Check your entries before saving." },
+  "Penilaian ini sudah direvisi satu kali. Buka riwayat untuk melihat kedua versi.": { en: "This review has already been revised once. Open the history to see both versions." },
   "Belum ada Daily KPI": { id: "Belum ada KPI Harian", en: "No Daily KPI yet" },
   "Revisi Performance Review disimpan dari Daily KPI.": { id: "Revisi Penilaian Kinerja disimpan dari KPI Harian.", en: "Performance Review revision saved from Daily KPI." },
   "Daily KPI periode ini memakai set KPI yang berbeda dari katalog periode ini, jadi tidak bisa difinalisasi.": { id: "KPI Harian periode ini memakai set KPI yang berbeda dari katalog periode ini, jadi tidak bisa difinalisasi.", en: "This period's Daily KPI uses a different KPI set from the period's catalog, so it cannot be finalized." },

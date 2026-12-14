@@ -14,7 +14,7 @@ import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { periodOptions, byProgress, byRecent, canFinalize, departmentOf, employeeById, employeeMeta, employeeSearchText, formatDate, formatDateTime, formatGap, formatPeriod, formatScore, includesText, lastSavedBy, positionOf, scorecardsOf, thisMonth, today, visibleEmployees } from "../../data/selectors";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { DataTable, PersonCell } from "../../ui/DataTable";
-import { CharCount, DateField, FilterBar, WEEKDAYS, FormError, PeriodFilter, ReadOnlyField, SearchInput, selectOnFocus, SortFilter } from "../../ui/forms";
+import { CharCount, DateField, FilterBar, WEEKDAYS, FormError, FormMessages, PeriodFilter, ReadOnlyField, SearchInput, selectOnFocus, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, ClampedText, cx, InfoGrid, Notice, SavedNotice, StatusBadge } from "../../ui/primitives";
@@ -199,6 +199,7 @@ function MyDailyKpi({ team }: { team: boolean }) {
     </ol>
     {/* Next to Save, so the message is on screen where the button was pressed, also on a phone. */}
     <FormError message={error} />
+    {error && <FormMessages position="page" />}
     <div className="flex flex-wrap items-center justify-between gap-4">
       <p data-testid="daily-total" className="text-sm text-ink-2">{t("Total")} <strong className="font-display text-lg font-semibold tabular-nums text-ink">{formatScore(shownTotal, max)}</strong>
         {shownTotal !== null && max === 100 && <span className="ml-2 tabular-nums">{t("gap {gap} dari target {target}", { gap: formatGap(shownTotal, catalog.version, t), target: KPI_TARGET })}</span>}</p>

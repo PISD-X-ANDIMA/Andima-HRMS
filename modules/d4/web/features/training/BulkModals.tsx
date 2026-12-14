@@ -182,7 +182,7 @@ const NOT_PASSED_OPTIONS = [
  * decision for all of them (interview 13 Nov 2026: 32 field agents cannot be completed one by one). Rows the single
  * Update Progress would refuse are refused here with the same message and stay selected.
  */
-export function BulkProgressModal({ trainings, onClose, onDone }: { trainings: readonly BulkTraining[]; onClose: () => void; onDone: (outcome: BulkOutcome) => void }) {
+export function BulkProgressModal({ trainings, onClose, onDone }: { trainings: readonly BulkTraining[]; onClose: () => void; onDone: (outcome: BulkOutcome, results: Map<string, string | null>) => void }) {
   const snapshot = useSnapshot();
   const { run, busy } = useD4();
   const { t } = useLanguage();
@@ -223,7 +223,15 @@ export function BulkProgressModal({ trainings, onClose, onDone }: { trainings: r
   }
   /** Same as in BulkTrainingModal: refused rows stay listed and selected, a fully saved batch closes the form. */
   function settle(outcome: BulkOutcome | undefined, message: string) {
-    if (outcome) onDone(outcome);
+    if (outcome) {
+      const results = new Map<string, string | null>(issues);
+      for (const item of eligible) {
+        if (status === "In Progress" && item.status === "In Progress") results.set(item.key, msg("Pelatihan sudah berjalan. Status tidak berubah."));
+      }
+      for (const key of outcome.done) results.set(key, null);
+      for (const failure of outcome.failed) results.set(failure.key, failure.message || "Gagal menyimpan.");
+      onDone(outcome, results);
+    }
     setFailures(outcome?.failed ?? []);
     setError(outcome?.failed.length ? "" : message);
     if (outcome && !outcome.failed.length) onClose();

@@ -64,6 +64,7 @@ export function TrainingListPage() {
   const [savedId, setSavedId] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [progressResults, setProgressResults] = useState<Map<string, string | null>>(() => new Map());
   const [adding, setAdding] = useState(false);
   const [planFor, setPlanFor] = useState<DevelopmentNeedVersion | null>(null);
   const [membersOf, setMembersOf] = useState<TrainingSession | null>(null);
@@ -116,6 +117,9 @@ export function TrainingListPage() {
   // stale status let a partly failed Update Progress send the saved trainings again (review 6 Dec 2026).
   const liveMembers = (session: TrainingSession) => sessionMembers(listed, session);
   const bulkTrainings = rows.filter(selectable).filter((item) => selected.has(item.trainingId)).map(progressItem);
+  // A retry only sends the outstanding rows. Keep the earlier successes until the next batch.
+  const rememberResults = (updates: Map<string, string | null>) => setProgressResults((previous) => new Map([...previous, ...updates]));
+  const reported = progressResults.size ? all.filter((item) => progressResults.has(item.trainingId)) : [];
 
   return <>
     <PageHeader title={t("Training Tracking")} subtitle={t("Pantau training dan development dari requirement sumber sampai hasilnya.")}
@@ -139,13 +143,27 @@ export function TrainingListPage() {
     </p>}
     {/* Update Progress closes before the refresh; until it lands the notice would name the old status. */}
     {saved && !busy && <SavedNotice text={t("Training \"{activity}\" untuk {name} tersimpan ({status}).", { activity: saved.activity, name: employeeById(snapshot, saved.employeeId)?.fullName ?? "", status: t(statusLabel(saved.status)) })} href={`/training/${saved.trainingId}`} />}
+    {reported.length > 0 && <details data-testid="bulk-progress-results" open={reported.length <= 4} className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink">
+      <summary className="cursor-pointer font-semibold">{t("Hasil pembaruan progres ({count})", { count: reported.length })}</summary>
+      <ul className="mt-2 max-h-64 divide-y divide-line overflow-y-auto">
+        {reported.map((item) => {
+          const reason = progressResults.get(item.trainingId);
+          const need = trainingSource(snapshot, item);
+          return <li key={item.trainingId} data-testid={`bulk-result-${item.trainingId}`} className="py-2 [overflow-wrap:anywhere]">
+            <p className="font-semibold">{rowLabel(item)}</p>
+            {need && <p className="text-xs text-ink-2">{need.objective}</p>}
+            <p className={reason ? "text-warning" : "text-ink"}>{reason ? t("Tidak disimpan. {reason}", { reason: t(reason) }) : t("Progres tersimpan.")}</p>
+          </li>;
+        })}
+      </ul>
+    </details>}
     <DataTable<Row> rows={rows} noun={trainingListNoun(savedRow ? [...rows, savedRow] : rows)} label={t("Training")} rowKey={rowKey} justSaved={savedRow}
       emptyTitle={status === NO_TRAINING ? t("Tidak ada requirement yang cocok") : filtered ? t("Tidak ada training yang cocok") : archived.length ? t("Semua training sudah selesai") : t("Belum ada training")}
       emptyText={filtered ? t("Ubah kata kunci atau reset filter.") : archived.length ? t("Pilih Status Completed atau Cancelled di Filter untuk melihatnya.") : canWrite(snapshot) ? t("Buat dengan Add Training: pilih requirement setiap pegawai yang ikut.") : t("Belum ada training yang tercatat.")}
       selection={canWrite(snapshot) ? { selected, onChange: setSelected, selectable, rowLabel, noun: "trainings",
         // While any training is checked this is the only Update Progress: a row's menu drops its own (user's call, 30 Nov
         // 2026, after Pak Emanuel and the team asked why it showed twice). The count says how many trainings it changes.
-        actions: <Button variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => setBulkOpen(true)} data-testid="btn-bulk-update-progress">{t("Update Progress ({count} selected)", { count: bulkTrainings.length })}</Button> } : undefined}
+        actions: <Button variant="primary" icon={<RefreshCw className="size-4" />} onClick={() => { setProgressResults(new Map()); setBulkOpen(true); }} data-testid="btn-bulk-update-progress">{t("Update Progress ({count} selected)", { count: bulkTrainings.length })}</Button> } : undefined}
       columns={[
         { key: "employee", header: t("Employee"), cell: (row) => { if (isSessionRow(row)) return <SessionPeople members={row.members} />; const employee = employeeById(snapshot, row.employeeId); return <PersonCell name={employee?.fullName ?? "—"} code={employee?.employeeId ?? ""} />; } },
         { key: "activity", header: t("Training"), wrap: true, cell: (row) => <>
@@ -175,7 +193,7 @@ export function TrainingListPage() {
         { label: t("Open Source Requirement"), testId: "open-source-requirement", icon: <FileSearch />, href: `/development/${row.needId}` },
       ]} /> : isSessionRow(row) ? <RowActionMenu label={t("Actions for {name}", { name: rowLabel(row) })} actions={[
         { label: t("View Participants"), testId: "view-participants", icon: <Users />, onSelect: () => setMembersOf(row) },
-        { label: t("Update Progress"), testId: "update-progress-session", icon: <RefreshCw />, onSelect: () => { setSessionDone(new Set()); setSessionProgress(row); }, hidden: !sessionRunning(row.members).length || bulkTrainings.length > 0 },
+        { label: t("Update Progress"), testId: "update-progress-session", icon: <RefreshCw />, onSelect: () => { setProgressResults(new Map()); setSessionDone(new Set()); setSessionProgress(row); }, hidden: !sessionRunning(row.members).length || bulkTrainings.length > 0 },
         { label: t("Add Participants"), testId: "add-participants-session", icon: <UserPlus />, onSelect: () => setJoinFor(row.members.find(running) ?? null), hidden: !canWrite(snapshot) || !row.members.some(running) },
       ]} /> : <RowActionMenu label={t("Actions for {name}", { name: row.activity })} actions={[
         { label: t("View Detail"), testId: "view-detail", icon: <Eye />, href: `/training/${row.trainingId}` },
@@ -188,10 +206,10 @@ export function TrainingListPage() {
     {planFor && <TrainingFormModal employeeId={planFor.employeeId} developmentNeedId={planFor.needId} onClose={() => setPlanFor(null)} onSaved={setSavedId} />}
     {membersOf && <SessionMembersModal activity={membersOf.activity} date={membersOf.date} members={liveMembers(membersOf)} onClose={() => setMembersOf(null)} />}
     {sessionProgress && <BulkProgressModal trainings={sessionRunning(liveMembers(sessionProgress)).filter((item) => !sessionDone.has(item.trainingId)).map(sessionProgressItem)}
-      onClose={() => setSessionProgress(null)} onDone={(outcome) => setSessionDone((current) => new Set([...current, ...outcome.done]))} />}
+      onClose={() => setSessionProgress(null)} onDone={(outcome, results) => { rememberResults(results); setSessionDone((current) => new Set([...current, ...outcome.done])); }} />}
     {joinFor && <BulkTrainingModal title={msg("Add Participants")} choices={openNeedChoices(snapshot, joinFor)} initial={joinFor} onClose={() => setJoinFor(null)} />}
     {bulkOpen && <BulkProgressModal trainings={bulkTrainings} onClose={() => setBulkOpen(false)}
-      onDone={(outcome) => setSelected((current) => new Set([...current].filter((key) => !outcome.done.includes(key))))} />}
+      onDone={(outcome, results) => { rememberResults(results); setSelected((current) => new Set([...current].filter((key) => !outcome.done.includes(key)))); }} />}
   </>;
 }
 

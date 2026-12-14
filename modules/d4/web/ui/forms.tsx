@@ -82,6 +82,14 @@ const focusRing = "focus-visible:outline-2 focus-visible:outline-solid focus-vis
 // A choice from a dropdown or calendar fires no input event, so FormModal is told directly that the form changed.
 const ModalDirtyContext = createContext<() => void>(() => {});
 
+type ToastTarget = (node: HTMLDivElement | null) => void;
+export const FormToastTarget = createContext<{ dialog: ToastTarget; page: ToastTarget } | null>(null);
+
+export function FormMessages({ position }: { position: "dialog" | "page" }) {
+  const targets = useContext(FormToastTarget);
+  return <div ref={targets?.[position]} className="max-h-[22vh] shrink-0 overflow-y-auto empty:hidden" />;
+}
+
 type Option = { value: string; label: string; disabled?: boolean };
 
 // Height of the open list: search box plus at most max-h-64 of options.
@@ -535,6 +543,7 @@ export function FormModal({ title, description, size = "md", onClose, children, 
         <button type="button" data-testid="btn-modal-close" aria-label={t("Close")} onClick={requestClose} className="rounded-lg p-1.5 text-ink-3 hover:bg-muted hover:text-ink"><X className="size-5" /></button>
       </header>
       <div data-modal-body className="min-h-0 flex-1 overflow-y-auto px-6 py-5"><ModalDirtyContext.Provider value={markDirty}>{children}</ModalDirtyContext.Provider></div>
+      <FormMessages position="dialog" />
       <footer className="flex flex-wrap justify-end gap-3 border-t border-line px-6 py-4"><ModalCloseContext.Provider value={requestClose}>{footer}</ModalCloseContext.Provider></footer>
       {confirming && <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-ink/30 p-6">
         <div role="alertdialog" data-testid="modal-discard-confirm" aria-labelledby={`${titleId}-discard`} className="w-full max-w-sm rounded-2xl bg-surface p-6 shadow-modal">

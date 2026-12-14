@@ -12,7 +12,7 @@ import { useD4, useSnapshot } from "../../data/D4DataProvider";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { orgFilters, canAssess, canWrite, currentCompetencyStatus, currentGap, departmentOf, developmentNeeds, employeeById, employeeMeta, formatDate, formatDateTime, inTrainingOrPositionChange, latestCurrentPositionAssessment, POSITION_CHANGE_SCOPE_MONTHS, positionTitle, today, trainingsOf, visibleEmployees, type Snapshot } from "../../data/selectors";
 import { CellText, DataTable, PersonCell } from "../../ui/DataTable";
-import { DateField, FilterBar, FormError, FormModal, ModalActions, SearchInput, SearchSelectField, SelectFilter, TextField, SortFilter } from "../../ui/forms";
+import { DateField, FilterBar, FormError, FormMessages, FormModal, ModalActions, SearchInput, SearchSelectField, SelectFilter, TextField, SortFilter } from "../../ui/forms";
 import { DetailHeader, NotFound, PageHeader, Timeline } from "../../ui/layout";
 import { RowActionMenu } from "../../ui/RowActionMenu";
 import { Button, ButtonLink, Card, cx, InfoGrid, Notice, SavedNotice, statusLabel, StatusBadge } from "../../ui/primitives";
@@ -240,6 +240,7 @@ export function CompetencyDetailPage({ employeeId }: { employeeId: string }) {
         { label: t("Recorded by"), testId: "recorded-by", value: saved?.actor ?? "—" },
         { label: t("Last assessed with"), testId: "assessed-with-saved", value: saved?.assessedWith || "—" },
       ]} />
+      {canSave && <FormMessages position="page" />}
       {/* The next save sits apart from what was saved last, and its button sits right next to the field it sends. */}
       {canSave && <div className="mt-5 flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-line pt-5">
         <AssessedWithField className="min-w-[240px] flex-[1_1_320px]" value={assessedWith} onChange={setAssessedWith} />

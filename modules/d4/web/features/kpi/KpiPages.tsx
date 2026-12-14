@@ -52,13 +52,16 @@ export function KpiDetailPage({ id }: { id: string }) {
   // period is open, by an HR other than the employee (D4 notes, 4 Dec 2026).
   const records = snapshot.kpiAssessments ?? [];
   const compiled = compileDaily(snapshot.kpiDaily ?? [], employee.id, scorecard.period);
-  const revisable = canFinalize(snapshot, employee.id) && Boolean(compiled) && latestForPeriod(records, employee.id, scorecard.period)?.id === scorecard.id
-    && revisionsLeft(records, employee.id, scorecard.period) > 0 && periodState(scorecard.period) === "open";
+  const latest = latestForPeriod(records, employee.id, scorecard.period)?.id === scorecard.id;
+  const reviewable = latest && canFinalize(snapshot, employee.id) && Boolean(compiled);
+  const limitReached = revisionsLeft(records, employee.id, scorecard.period) === 0;
+  const revisable = reviewable && !limitReached && periodState(scorecard.period) === "open";
   return <>
     <DetailHeader crumbs={[{ label: "HRMS" }, { label: t("Performance Review"), href: "/performance" }, { label: t("History"), href: `/performance/history/${employee.id}` }, { label: t("Detail") }]}
       name={employee.fullName} meta={[...employeeMeta(snapshot, employee, t), t("Period {period}", { period: formatPeriod(scorecard.period, language) })]} status={scorecardStatus(scorecard)}
       actions={<><ButtonLink href={`/performance/history/${employee.id}`} icon={<History className="size-4" />} testId="view-history">{t("View History")}</ButtonLink>
         {revisable && <Button icon={<RefreshCw className="size-4" />} onClick={() => setRevising(true)} data-testid="btn-revise-from-daily">{t("Revise from Daily KPI")}</Button>}</>} />
+    {reviewable && limitReached && <div data-testid="revision-limit"><Notice tone="warning">{t("Penilaian ini sudah direvisi satu kali. Buka riwayat untuk melihat kedua versi.")}</Notice></div>}
     {savedId !== scorecard.id && <SavedScorecardNotice scorecard={(snapshot.kpiAssessments ?? []).find((item) => item.id === savedId)} />}
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
       <Card title="Core KPI" padded={false}>

@@ -66,4 +66,6 @@ Kami juga menyesuaikan nama menu D4 dalam bahasa Indonesia dengan judul halaman.
 
 Di ponsel, pencarian tanpa hasil sekarang menampilkan petunjuk untuk mengganti kata kunci atau penyaring. Dalam 72 pemeriksaan pencarian pada enam daftar dan dua bahasa, kami memastikan teks yang sama tampil pada lebar 639 dan 640 piksel serta empat ukuran lain. Pada daftar penilaian dengan 72 pegawai contoh, kami juga memeriksa seluruh halaman dengan pilihan 10, 20, 50, dan 100 baris.
 
+Saat memeriksa hasil penilaian, kami menelusuri lima indikator dari dasbor ke profil pegawai dan catatan sumber. Nilai akhir pada ketiga halaman sama. Di [Figma](https://www.figma.com/design/blDVBM6m8VC02A7PvouX4F/PISD-D4-V2?node-id=1316-2), layar 02.11 dan 02.14 memperlihatkan batas satu kali revisi. Layar 06.11 menunjukkan hasil pembaruan setiap pelatihan. Pada layar 05.17 dan 05.18, staf HR menyimpan kembali baris yang gagal setelah koneksi pulih.
+
 [Langkah pemeriksaan](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup penyimpanan hingga detik dan pengulangan setelah koneksi terputus. Gunakan akun uji pada situs yang disepakati untuk memastikan hasilnya sebelum menerima versi gabungan.

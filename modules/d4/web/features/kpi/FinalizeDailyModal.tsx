@@ -71,6 +71,7 @@ export function FinalizeDailyModal({ employeeId, period, compiled, revision, onC
     <form id="d4-modal-form" onSubmit={submit} noValidate className="space-y-5">
       <FormError message={error} />
       {closed && <div data-testid="finalize-period-closed"><Notice tone="warning">{t(PERIOD_CLOSED)}</Notice></div>}
+      {revision && !closed && <div data-testid="revision-confirmation"><Notice tone="warning">{t("Anda hanya dapat merevisi penilaian satu kali per periode. Periksa isian sebelum menyimpan revisi.")}</Notice></div>}
       {finalOnly && <div data-testid="finalize-period-final"><Notice tone="warning">{t("{period} sudah ditutup. Hasil finalisasi ini tidak bisa direvisi lagi, jadi periksa Realisasi, Evaluasi & Rekomendasi, dan Referensi sebelum menyimpan.", { period: formatPeriod(period, language) })}</Notice></div>}
       <div className="grid gap-4 sm:grid-cols-3">
         <ReadOnlyField label={t("Period")} testId="finalize-period" value={formatPeriod(period, language)} />

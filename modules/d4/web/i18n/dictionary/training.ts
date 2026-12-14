@@ -104,6 +104,10 @@ export const training = {
   "Disalin juga ke catatan training ulang.": { id: "Disalin juga ke catatan pelatihan ulang.", en: "Also copied to the new training's notes." },
   // Bulk Add Training, Add Participants and bulk Update Progress
   "Save {count} Training": { id: "Simpan {count} Pelatihan" },
+  "Hasil pembaruan progres ({count})": { en: "Progress update results ({count})" },
+  "Progres tersimpan.": { en: "Progress saved." },
+  "Tidak disimpan. {reason}": { en: "Not saved. {reason}" },
+  "Pelatihan sudah berjalan. Status tidak berubah.": { en: "Training is already in progress. The status has not changed." },
   "{done} {what} tersimpan, {failed} gagal.": { en: "{done} {what} saved, {failed} failed." },
   "{done} {what} tersimpan.": { en: "{done} {what} saved." },
   "Save {count} Trainings": { id: "Simpan {count} Pelatihan", enOne: "Save {count} Training" },

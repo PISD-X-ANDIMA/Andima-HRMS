@@ -1102,3 +1102,11 @@ Pada salinan lokal, kami membuka menu dengan peran pegawai, staf HR, manajer, da
 Ketika pencarian tidak menemukan pegawai, pengguna ponsel hanya melihat garis di bawah daftar. Keterangan hasil pencarian berada di dalam tabel yang hanya tampil mulai lebar 640 piksel. Kami memindahkan keterangan ke luar tabel agar pengguna ponsel dapat membaca alasan daftar kosong dan cara mengubah pencariannya.
 
 Pada enam daftar, kami memeriksa 36 tampilan ponsel yang sebelumnya tidak memuat keterangan dan membandingkannya dengan 36 tampilan yang lebih lebar. Seluruhnya menampilkan petunjuk yang sesuai. Penguji dapat mengikuti [langkah 8 dan 9](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat). Di Katalon, periksa elemen `table-empty` pada bagian yang sedang dicari. Halaman KPI Harian dapat memuat dua keterangan berbeda untuk entri pribadi dan daftar pegawai.
+
+## Revisi Penilaian dan Penyimpanan Ulang pada 15 Desember 2026
+
+Kami menambahkan peringatan sebelum dan sesudah satu kali revisi sesuai [UIUX-01](https://planka.ayutrans.id/cards/1909732529183655313). Pada pelatihan, kami menampilkan hasil setiap baris sesuai [UIUX-05](https://planka.ayutrans.id/cards/1909739739326449214). Ketika hanya sebagian data yang tersimpan, pembaruan berikutnya tidak mengirim ulang baris yang berhasil.
+
+Dalam pemeriksaan [UIUX-08](https://planka.ayutrans.id/cards/1909745309764814608), pemberitahuan menutupi tombol simpan. Setelah koneksi pulih, pesan lama juga masih terlihat bersama hasil terbaru. Kami memindahkan pemberitahuan ke dalam formulir dan membersihkannya saat penyimpanan berikutnya dimulai.
+
+Pada salinan lokal, kami menguji lima keadaan dalam dua bahasa pada lebar 320, 390, 768, dan 1.440 piksel. Kami juga memeriksa kelima formulir di komputer dan ponsel. [Langkah 10 sampai 13](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup pengujian ulang dan perbandingan dasbor dengan sumber penilaian.

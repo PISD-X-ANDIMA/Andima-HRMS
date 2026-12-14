@@ -159,6 +159,7 @@ export const shared = {
   "Data D4 gagal dimuat": { en: "D4 data could not be loaded" },
   "SUCCEED": { id: "BERHASIL" },
   "FAILED": { id: "GAGAL" },
+  "Penyimpanan gagal": { en: "Save failed" },
   "Dismiss notification": { id: "Tutup notifikasi" },
   "Changed in the last 24 hours": { id: "Diubah dalam 24 jam terakhir" },
   // Data provider: load and save messages
