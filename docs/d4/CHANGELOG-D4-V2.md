@@ -1080,3 +1080,13 @@ Pengguna tidak dapat memfinalisasi Daily KPI dengan akun HR Manager, karena pola
 - **Belum dapat dipakai:** Buka Kembali Periode, yang juga khusus HR, belum berfungsi di situs gabungan karena tabel `d4_period_reopenings` belum ada di Neon (dicek read-only 6 Des 2026). Masalah ini sudah ada sebelum perubahan ini.
 - **Sandbox:** aturan yang sama dibawa oleh migrasi Supabase `20261206120000_d4_hr_manager_is_hr.sql`, yang disalin ke `supabase/migrations-d4` sebagai rujukan; situs gabungan tidak menjalankan file itu.
 - **Pengecekan:** ekspresi peran lama dan baru dibandingkan read-only terhadap data Neon, dan hanya 11 akun `HCC-HR-MGR` yang berubah dari Manager ke HR. TC-D4-008-37 ditambahkan ke TEST-PLAN-D4. Repo ini tidak memiliki tes otomatis untuk `D4_ROLE_SQL`.
+
+## Pilihan Periode dan Pemeriksaan Riwayat pada 15 Desember 2026
+
+Pada entri dan riwayat KPI Harian di ponsel, pengguna hanya dapat membaca huruf pertama bulan. Kami menyediakan ruang untuk ikon kalender, bulan, dan tahun. Perubahan yang sama membuat pilihan “Semua periode” terbaca utuh pada daftar penilaian, kebutuhan, dan pelatihan.
+
+Kami memeriksa perbaikan ini pada data contoh dalam bahasa Indonesia dan Inggris. Pada riwayat kelima fitur, waktu penyimpanan sudah mencantumkan detik. Tanggal kegiatan tetap mengikuti tanggal yang diisi pengguna.
+
+### Dampak terhadap Katalon
+
+Penguji dapat tetap menggunakan pengenal kolom periode dan urutan. Sesudah menyimpan, buka riwayat dan periksa waktu pada versi terbaru. Untuk periode yang sudah ditutup dan memiliki nilai harian, HR dapat mengesahkan penilaian pertama. Periksa bahwa revisi pada periode tersebut ditolak. Skenario lama yang mengharuskan pembukaan kembali periode perlu disesuaikan.

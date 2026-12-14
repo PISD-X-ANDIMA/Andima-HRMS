@@ -197,8 +197,8 @@ export function SelectFilter({ label, testId, value, onChange, options, emptyOpt
   const { t } = useLanguage();
   const inPanel = useContext(FilterPanelContext);
   const id = useId();
-  // A fixed width keeps a lone filter on a second row from stretching across the bar; two per row on a phone.
-  const width = "w-[calc(50%-6px)] sm:w-[180px]";
+  // The calendar and sort icons need room for the full label, even inside a narrow card header.
+  const width = icon ? "w-48 max-w-full max-sm:grow" : "w-[calc(50%-6px)] sm:w-[180px]";
   const select = <SearchableSelect label={label} value={value} onChange={onChange} options={options} triggerId={inPanel ? id : undefined}
     emptyLabel={emptyOption ? (inPanel ? t("All") : emptyLabel ?? t("All {label}", { label: label.toLowerCase() })) : undefined}
     testId={`filter-${testId ?? slug(sourceText(label))}`} wrapperClassName={inPanel ? undefined : width} highlightActive={emptyOption} icon={icon} visible={visible} />;

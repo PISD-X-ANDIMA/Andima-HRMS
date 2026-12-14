@@ -416,3 +416,11 @@ Rekomendasi: QA memakai ID RTM ini saat mencatat hasil agar tidak ada dua nomor 
 3. Ketik 82 segera setelah memilih kolom kosong, hapus kedua angka, lalu ketik 90. Uji 101 dan 0 pada skala 1 sampai 100. Pastikan formulir menampilkan peringatan dan dapat menerima 85 setelah koreksi.
 4. Pada data contoh, putuskan koneksi saat menyimpan penilaian kompetensi. Periksa nama penilai yang masih ada, sambungkan kembali, lalu simpan ulang. Ulangi pemeriksaan isian untuk nilai dan komentar KPI Harian.
 5. Pada TC-D4-005-03 gunakan `link-summary-page-kpi` untuk membuka penilaian kinerja dari ringkasan. Pada TC-D4-005-04 cari pegawai melalui `input-search` sebelum membuka daftar peserta di dasbor. Penguji tetap perlu menjalankan kedua kasus di Katalon.
+
+## 10. Pengujian Tampilan dan Riwayat
+
+1. Buka entri pegawai dan riwayat KPI Harian pada ponsel. Pilih bulan yang memiliki data. Periksa apakah bulan dan tahun terbaca utuh, lalu ganti periode dan cocokkan isinya. Pada daftar penilaian, kebutuhan pengembangan, dan pelatihan, periksa pula pilihan “Semua periode”.
+2. Ulangi dalam bahasa Indonesia dan Inggris pada lebar 320, 360, 375, 390, 429, 640, 768, 1.024, dan 1.440 piksel. Pastikan tidak ada bagian halaman yang melebar melewati layar.
+3. Gunakan pegawai contoh yang belum mengisi KPI hari ini. Catat jam saat mengonfirmasi penyimpanan. Buka riwayat dan cocokkan tanggal serta jam, menit, dan detik. Pada penilaian kinerja, kompetensi, kebutuhan, dan pelatihan, bedakan tanggal kegiatan dari waktu perubahan.
+4. Saat menguji formulir pada salinan lokal, putuskan koneksi sebelum permintaan dikirim. Nilai dan catatan harus tetap ada ketika pesan gagal muncul. Sambungkan kembali dan simpan satu kali. Bila koneksi terputus setelah permintaan terkirim, periksa riwayat dahulu untuk menghindari pencatatan ganda.
+5. Sesudah mengulang migrasi, bandingkan jumlah pegawai, pegawai yang membutuhkan pelatihan, peserta pelatihan berjalan, penilaian selesai, serta masing-masing kategori kinerja pada dasbor dan ringkasan MID. Gunakan periode, cakupan pegawai, dan sumber data yang sama. Pada skala lama, penilaian selesai tetap dihitung, sedangkan ketiga kategori skala 100 tidak digunakan.

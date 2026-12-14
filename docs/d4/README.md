@@ -52,17 +52,14 @@ Kami mempertahankan aturan yang saat ini berlaku untuk satu kali pengisian haria
 | [PRISMA-CONTRACT-D4.md](PRISMA-CONTRACT-D4.md) | Ringkasan konsep contract, schema, dan signature di Prisma ORM 8, kondisi D4, dan usulan |
 | [QA-STABILITY-D4.md](QA-STABILITY-D4.md) | Uji stabilitas (`npm test`, 90 tes + crawl browser) dan bug log BUG-D4-001…004 |
 | [PLANKA-D4.md](PLANKA-D4.md) | Konvensi board Planka "Squad D4" (layout, nama, label peran) + matriks kartu ↔ bukti |
-| [drafts/](drafts/README.md) | Teks siap tempel untuk Docmost (belum diterapkan) dan Planka (diterapkan 30 Sep 2026) |
+| [RN-D4-016 di Docmost](https://docmost.ayutrans.id/s/hrms/p/jcmHV9cJ64) | Catatan rilis V2.15 dan pemeriksaan awal integrasi pada 15 Desember. Perubahan tampilan berikutnya tercatat dalam riwayat perubahan D4. |
 
 ## Figma
 
-File **D4 V2**: https://www.figma.com/design/blDVBM6m8VC02A7PvouX4F (tim student)
+Kami menempatkan [tampilan integrasi D4 pada 15 Desember 2026](https://www.figma.com/design/blDVBM6m8VC02A7PvouX4F/PISD-D4-V2?node-id=1305-2) di halaman tersendiri. Kami menggunakan data contoh dan membedakan tampilan komputer selebar 1.440 piksel dari tampilan ponsel selebar 390 piksel. Halaman 5 Desember tetap tersedia untuk membandingkan versi sebelumnya.
 
-Dibuat sebagai file baru karena file PISD tim hanya bisa dibaca oleh akun ini. File pertama (`bpUIPDcmpjGbYzg0JuZnPH`) tidak bisa diakses lagi, jadi semua isi dibangun ulang di file ini. Isi saat ini:
+## Pengujian Ulang Tanggal 15 Desember
 
-- Variable collection **D4 V2 Tokens** (warna) dan text style `D4/*`.
-- Board **00 Foundations & Components** dengan component set Button, Status Badge, Source Chip, Row Action Trigger, Menu Item, Toast, Metric Card, Form Field, Sidebar (6 varian menu aktif), Topbar, dan Pagination.
-- Frame layar 01–34 di page `D4`, 7 baris per fitur, dengan 9 prototype link (⋮ → menu → Detail/History/Create, Save → Success Toast). Kode pembangunnya ada di plugin lokal [`figma-plugin/d4-v2-builder`](../../figma-plugin/d4-v2-builder/README.md), jadi frame bisa dibangun ulang di file lain.
-- Section **D4 Web 1:1 (fix/D4-masukan-pst2, 23 Nov 2026)** di page `D4`: 36 frame tangkapan halaman asli (21 layar desktop, 9 state termasuk Loading dan Error, 6 layar ponsel 390). Ini acuan 1:1 terbaru; section 17 Nov diberi nama "arsip".
+Setelah memperbaiki lebar pilihan periode, kami memeriksa tulisan bulan dan tahun pada entri dan riwayat KPI Harian serta pilihan “Semua periode” pada daftar penilaian, kebutuhan, dan pelatihan. Kami juga membandingkan tujuh angka dasbor dengan ringkasan MID untuk September dan Desember 2026 pada PostgreSQL 16 dan 17. Hasil kedua perhitungan sesuai pada data contoh.
 
-Setelah frame selesai, file ini dapat disalin ke page `D4` di file PISD oleh anggota tim yang punya akses edit.
+[Langkah pemeriksaan](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup penyimpanan hingga detik dan pengulangan setelah koneksi terputus. Gunakan akun uji pada situs yang disepakati untuk memastikan hasilnya sebelum menerima versi gabungan.
