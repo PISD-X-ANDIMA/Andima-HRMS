@@ -1,4 +1,6 @@
-# Runbook migrasi D4 (8 Nov 2026)
+# Arsip Migrasi Supabase D4
+
+Dokumen ini mencatat proses pada sistem lama. Untuk PostgreSQL dan Neon, gunakan [petunjuk instalasi D4](../../README.md#pemasangan-dan-pengujian-d4).
 
 Database D4 adalah project Supabase bersama (`ufjbbwqaztgkqmpdmcyv`), dipakai juga oleh squad lain. Semua langkah di bawah **hanya dijalankan setelah PO D4 memberi izin**.
 

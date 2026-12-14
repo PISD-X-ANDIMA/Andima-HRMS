@@ -13,7 +13,7 @@ Panduan ini menjelaskan urutan kerja D4 dari awal sampai akhir: siapa mengisi ap
 | Peran | Siapa | Bisa menulis | Halaman awal |
 |---|---|---|---|
 | HR | Posisi HR (`POS-HR`, staf HR `HCC-*`) dan HR Manager (`HCC-HR-MGR`, sejak 6 Des 2026) | Semua data D4, kecuali penilaian untuk dirinya sendiri | People Dashboard |
-| Manager | Posisi `*-MGR` selain HR Manager | Sama dengan HR, kecuali Finalisasi dari Daily KPI dan Buka Kembali Periode | People Dashboard |
+| Manager | Posisi `*-MGR` selain HR Manager | Sama dengan HR, kecuali finalisasi dari Daily KPI | People Dashboard |
 | Management | Direktur (`DIR-*`) | Tidak ada. Hanya membaca, termasuk KPI-nya sendiri | People Dashboard |
 | Employee | Pegawai lain | Hanya Daily KPI miliknya sendiri | My Performance (profilnya sendiri) |
 
@@ -42,12 +42,13 @@ People Dashboard: ringkasan semua langkah di atas, tanpa data sendiri.
 
 ### 2.2 Performance Review: HR memfinalisasi Daily KPI
 
-- **Dasar:** wawancara Mas Bram 1 Des 2026: tidak ada penilaian per periode yang diisi terpisah; Performance Review adalah finalisasi Daily KPI oleh HR.
+- Kami mengikuti rangkuman peserta D4 pada 4 Desember 2026. HR melakukan finalisasi berdasarkan nilai harian yang tersimpan. Rekaman pertemuan 1 Desember berakhir sebelum sesi D4.
 - **Siapa:** HR saja, untuk pegawai lain. Pegawai HR difinalisasi oleh HR lain. Manager dan direktur hanya membaca.
 - **Di mana:** menu **Performance Review**, **Daily KPI** (tim), atau People Dashboard → **Finalisasi dari Daily KPI**. Tidak ada lagi tombol **Tambah Performance Review** untuk mengisi skor sendiri.
 - **Isinya:** skor per KPI diambil dari rata-rata Daily KPI pegawai pada periode itu dan tidak bisa diubah. HR mengisi Realisasi per KPI (opsional), Evaluasi & Rekomendasi, dan Referensi (wajib), lalu menyimpan. Server menyusun skornya sendiri dari Daily KPI yang tersimpan, jadi skor yang dikirim browser diabaikan.
 - **Tanpa Daily KPI:** periode tanpa satu pun entri harian tidak bisa difinalisasi.
 - **Revisi:** dari halaman detail, tombol **Revisi dari Daily KPI** menyimpan finalisasi kedua untuk periode yang sama, dengan isian versi pertama sudah terisi. Batasnya tetap satu revisi per periode (wawancara 13 Nov 2026), hanya pada versi terbaru dan selama periodenya terbuka.
+- Sejak 8 Desember 2026, HR dapat melakukan finalisasi pertama untuk periode tertutup mulai September 2026. HR hanya dapat merevisi bulan berjalan dan satu bulan sebelumnya.
 - **Kalender Daily KPI:** hari yang sudah masuk ke finalisasi diberi tanda centang ganda hijau "Difinalisasi HR".
 
 ### 2.3 Competency Gap: dihitung, bukan diketik

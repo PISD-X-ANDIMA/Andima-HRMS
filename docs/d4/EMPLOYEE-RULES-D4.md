@@ -16,11 +16,11 @@ Dokumen ini menetapkan apa yang boleh dan tidak boleh dilakukan akun berperan **
 
 | ID | Ketetapan |
 | --- | --- |
-| SR-D4-EMP-01 | Sumber data karyawan dan login adalah **B2** (`b2_register`). Data karyawan D3 (`d3_employee`, `d3_user_access`) tidak dipakai lagi oleh D4. |
-| SR-D4-EMP-02 | Sebuah akun dikenali D4 hanya bila: ada baris `b2_register` dengan `id` = id akun Supabase Auth, `is_active` tidak `false`, dan `full_name` terisi. Selain itu akun dapat login tetapi D4 menampilkan "akun ini belum punya akses ke data HRMS". |
+| SR-D4-EMP-01 | D4 menggunakan identitas B2 dan membaca data kompetensi serta catatan pegawai dari D3 sesuai hak aksesnya. |
+| SR-D4-EMP-02 | D4 mencocokkan akun melalui `b2_register.auth_user_id`. Akun harus aktif, memiliki nama, dan berstatus `APPROVED` atau `PROVISIONED`. |
 | SR-D4-EMP-03 | Peran ditentukan otomatis dari jabatan B2 (`position_id` → `d3_positions.code`): `DIR-*` → **Management**; `POS-HR`, HR Manager `HCC-HR-MGR`, dan staf HR `HCC-*` → **HR**; `*-MGR` lainnya → **Manager**; jabatan lain → **Employee**. Di situs gabungan aturan ini ada di `lib/neon/d4-rules.ts`; HR Manager menjadi HR sejak 6 Des 2026 agar dapat memfinalisasi Daily KPI. Buka Kembali Periode juga khusus HR, tetapi belum dapat dipakai di situs gabungan karena tabel `d4_period_reopenings` belum ada di Neon. Peran tidak dapat dipilih sendiri dan tidak dapat diubah dari request. |
 | SR-D4-EMP-04 | Perubahan jabatan atau status aktif di B2 berlaku pada request berikutnya; tidak ada salinan peran di D4. |
-| SR-D4-EMP-05 | Login memakai email dan password Supabase Auth. Perubahan email dan password di `b2_register` disinkronkan ke Auth oleh trigger `trigger_sync_email` dan `trigger_sync_password`. |
+| SR-D4-EMP-05 | D4 menggunakan sesi masuk bersama. Pengelola B2 menangani perubahan data akun. |
 | SR-D4-EMP-06 | Data yang hanya ada di D3 (skill karyawan, standar kompetensi jabatan, `employee_kpi`) tidak disalin ke B2 dan tampil kosong untuk akun B2. |
 
 ## 2. User story Employee
@@ -51,7 +51,7 @@ Dokumen ini menetapkan apa yang boleh dan tidak boleh dilakukan akun berperan **
 
 | ID | Ketetapan | Ditegakkan di |
 | --- | --- | --- |
-| SR-D4-EMP-20 | Employee **tidak boleh** membuat atau mengubah data D4 apa pun. Semua `POST` ke `/api/d4/*` dari Employee dijawab `403 FORBIDDEN` dengan pesan "Hanya HR atau manager yang dapat mengubah data ini." | `requireWriter()` di `modules/d4/server/_lib/session.ts` |
+| SR-D4-EMP-20 | Pegawai hanya dapat menyimpan Daily KPI miliknya sendiri satu kali per tanggal dalam bulan berjalan sampai hari ini. |
 | SR-D4-EMP-21 | Insert langsung ke database (melewati API) juga ditolak. | RLS insert `d4_*`: peran wajib HR atau MANAGER |
 | SR-D4-EMP-22 | Tombol buat, ubah, dan "Update Progress" disembunyikan untuk Employee. | `canWrite()` di `selectors.ts` |
 | SR-D4-EMP-23 | Tidak ada yang dapat menilai dirinya sendiri: HR/Manager tidak dapat membuat evaluasi atau scorecard untuk akunnya sendiri, dan Employee tidak dapat menilai siapa pun. | `canAssess()` di `selectors.ts`; validasi API |

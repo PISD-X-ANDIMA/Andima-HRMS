@@ -941,7 +941,7 @@ Pada 3 Des 2026 pengguna meminta agar penghitung karakter juga dipasang di kolom
 
 ## Performance Review hanya finalisasi Daily KPI oleh HR · 4 Des 2026
 
-Pada wawancara 1 Desember 2026, Mas Bram menegaskan bahwa tidak ada penilaian per periode yang diisi terpisah, karena Performance Review adalah finalisasi Daily KPI oleh HR, dan HR tidak boleh memfinalisasi dirinya sendiri sehingga finalisasinya dilakukan HR lain. Pengguna menyetujui rekomendasi kami untuk sembilan pertanyaan turunannya pada 4 Desember 2026.
+Berdasarkan catatan peserta D4 pada 1 dan 4 Desember 2026, kami menggunakan nilai harian untuk finalisasi oleh HR. Pegawai HR memerlukan petugas HR lain untuk memfinalisasi nilainya. Rekaman pertemuan HRMS tanggal 1 Desember berakhir sebelum pembahasan D4.
 
 - **Form isi manual dihapus:** tombol dan aksi Tambah Performance Review di daftar, riwayat, detail, dan tile dashboard dihapus bersama komponen form-nya. Performance Review hanya dibuat lewat Finalisasi dari Daily KPI, dan scorecard lama tetap bisa dilihat.
 - **Hanya HR:** aksi finalisasi hanya muncul untuk HR (`canFinalize`), API `POST kpi-assessments` menjawab 403 untuk peran lain, dan aturan tidak boleh untuk diri sendiri tetap berlaku.
