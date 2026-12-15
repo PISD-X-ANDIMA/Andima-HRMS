@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { clearHeaderAccountCache } from "@/components/HeaderAccount";
 import Sidebar from "@/components/Sidebar";
+import type { SidebarAccess } from "@/lib/sidebar-access";
 import SessionIdleGuard from "@/components/SessionIdleGuard";
 import { SidebarProvider, useSidebar } from "@/components/SidebarContext";
 import { TicketNotificationProvider, TicketNotificationSource } from "@/components/TicketNotificationBell";
@@ -47,7 +48,7 @@ const APP_ROUTE_PREFIXES = [
 // Layout bergaya Andima CRM week9 (components/dashboard/DashboardShell.tsx):
 // - Desktop (>= 1024px): sidebar sticky 260px, dibuka/tutup lewat tombol hamburger biru di navbar.
 // - HP: drawer 275px dari kiri dengan latar gelap; tertutup saat pindah halaman atau tekan Escape.
-function ShellLayout({ children }: { children: ReactNode }) {
+function ShellLayout({ children, sidebarAccess }: { children: ReactNode; sidebarAccess: SidebarAccess | null }) {
   const pathname = usePathname();
   const { isCollapsed, isMobileOpen, closeMobileSidebar } = useSidebar();
 
@@ -76,7 +77,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
         }`}
       >
         <div className={`h-full w-[260px] transition-transform duration-300 ease-in-out ${isCollapsed ? "-translate-x-full" : "translate-x-0"}`}>
-          <Sidebar />
+          <Sidebar initialAccess={sidebarAccess} />
         </div>
       </aside>
 
@@ -96,7 +97,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
           isMobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <Sidebar />
+        <Sidebar initialAccess={sidebarAccess} />
       </div>
 
       {/* 3. Konten */}
@@ -105,7 +106,7 @@ function ShellLayout({ children }: { children: ReactNode }) {
   );
 }
 
-export default function AppShell({ children }: { children: ReactNode }) {
+export default function AppShell({ children, sidebarAccess = null }: { children: ReactNode; sidebarAccess?: SidebarAccess | null }) {
   const pathname = usePathname();
   const isAppRoute = APP_ROUTE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   const isAuthRoute = pathname === "/login" || pathname === "/register" || pathname.startsWith("/auth/");
@@ -128,7 +129,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <FeedbackNotificationSource />
           <D4NotificationCache />
           <SessionIdleGuard />
-          <ShellLayout>{children}</ShellLayout>
+          <ShellLayout sidebarAccess={sidebarAccess}>{children}</ShellLayout>
         </TicketNotificationProvider>
       </NotificationCenterProvider>
     </SidebarProvider>

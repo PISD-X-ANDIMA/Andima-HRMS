@@ -8,6 +8,7 @@ import AppShell from "@/components/AppShell";
 import { LanguageProvider } from "@/components/i18n/LanguageProvider";
 import { LanguageProvider as D2LanguageProvider } from "@/lib/d2-i18n/LanguageContext";
 import { getServerLanguage } from "@/lib/i18n-server";
+import { getSidebarAccess } from "@/lib/sidebar-access";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,7 +21,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const language = await getServerLanguage();
+  const [language, sidebarAccess] = await Promise.all([getServerLanguage(), getSidebarAccess()]);
   return (
     <html
       lang={language}
@@ -31,7 +32,7 @@ export default async function RootLayout({
             D1 memasang provider bahasanya di app/manajemen-posisi-dan-kompetensi/layout.tsx. */}
         <LanguageProvider initialLanguage={language}>
           <D2LanguageProvider initialLanguage={language}>
-            <AppShell>{children}</AppShell>
+            <AppShell sidebarAccess={sidebarAccess}>{children}</AppShell>
           </D2LanguageProvider>
         </LanguageProvider>
       </body>

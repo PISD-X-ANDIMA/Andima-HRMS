@@ -9,6 +9,7 @@ import { createClient } from "@/utils/supabase/client";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { useSidebar } from "@/components/SidebarContext";
 import type { AppRole } from "@/lib/access-rules";
+import type { D4Role, SidebarAccess } from "@/lib/sidebar-access";
 
 // Sidebar gabungan HRMS. Gaya visual diambil dari Andima CRM
 // (branch week9, components/dashboard/Sidebar.tsx);
@@ -27,8 +28,6 @@ type MenuItem = {
   d4Roles?: D4Role[];
 };
 
-/** Role D4 dari view d4_user_access (lib/db/d4-rules.ts), ditentukan dari jabatan. */
-type D4Role = "HR" | "MANAGER" | "MANAGEMENT" | "EMPLOYEE";
 const D4_TEAM_ROLES: D4Role[] = ["HR", "MANAGER", "MANAGEMENT"];
 
 type MenuSection = {
@@ -118,7 +117,9 @@ function isItemActive(pathname: string, item: MenuItem) {
   return [item.href, ...(item.activePrefixes ?? [])].some((route) => isRouteOrChild(pathname, route));
 }
 
-export default function Sidebar() {
+// initialAccess: role yang sudah dibaca server (app/layout.tsx -> lib/sidebar-access.ts), supaya semua menu langsung
+// tampil saat halaman pertama kali dirender. Browser tetap membaca ulang role untuk memperbarui menu.
+export default function Sidebar({ initialAccess = null }: { initialAccess?: SidebarAccess | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const { language } = useLanguage();
@@ -128,11 +129,11 @@ export default function Sidebar() {
   const [hrmsOpen, setHrmsOpen] = useState(true);
   // null = ikuti rute aktif; true/false = pilihan pengguna.
   const [sectionOpen, setSectionOpen] = useState<Record<string, boolean | null>>({ d1: null, d2: null, d3: null });
-  const [appRole, setAppRole] = useState<AppRole | null>(null);
+  const [appRole, setAppRole] = useState<AppRole | null>(initialAccess?.appRole ?? null);
   // undefined = belum dimuat, null = akun tidak punya identitas D4.
-  const [d4Role, setD4Role] = useState<D4Role | null | undefined>(undefined);
+  const [d4Role, setD4Role] = useState<D4Role | null | undefined>(initialAccess ? initialAccess.d4Role : undefined);
   // Kode pegawai akun ini (b2_register.employee_id), untuk tautan profil sendiri.
-  const [ownEmployeeCode, setOwnEmployeeCode] = useState<string | null>(null);
+  const [ownEmployeeCode, setOwnEmployeeCode] = useState<string | null>(initialAccess?.employeeCode ?? null);
   const [isSigningOut, setIsSigningOut] = useState(false);
   // BUG-D3-044 (D3-revision-done 1ff9cad): bagi Employee, "Manajemen Profil Karyawan" adalah profilnya sendiri.
   // Tautan langsung ke profil melewati redirect /employees, yang sempat menampilkan skeleton direktori HR dulu.
