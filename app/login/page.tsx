@@ -108,6 +108,12 @@ export default function LoginPage() {
         password,
       });
 
+      // Error server (mis. slot koneksi database penuh) bukan password salah: jangan dihitung sebagai percobaan gagal.
+      if (error && (!error.status || error.status >= 500)) {
+        setErrorMessage('Server atau database sedang sibuk, login belum bisa diproses. Silakan coba lagi sebentar lagi.');
+        return;
+      }
+
       if (error || !data.user) {
         handleFailedAttempt('Email atau password salah.');
         return;
