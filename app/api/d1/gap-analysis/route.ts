@@ -157,9 +157,9 @@ export async function GET(request: Request) {
     const certsByEmployee = new Map<string, EmployeeCertRow[]>();
     let certNote: string | null = null;
     if (employeeIds.length > 0) {
-      const { data: certRows, error: certError } = await callD3('view_employee_certifications', () =>
+      const { data: certRows, error: certError } = await callD3('d3_employee_certifications', () =>
         employeeClient
-          .from('view_employee_certifications')
+          .from('d3_employee_certifications')
           .select('employee_id, title, expiry_date')
           .in('employee_id', employeeIds)
           .returns<EmployeeCertRow[]>()

@@ -29,9 +29,9 @@ export async function findCertHolders(positionName: string, certificationName: s
     const inPosition = (employees.data || []).filter((employee) => normalize(employee.position_title) === target);
     if (inPosition.length === 0) return { status: 'ok', holders: [] };
 
-    const certs = await callD3('view_employee_certifications (cek sertifikasi)', () =>
+    const certs = await callD3('d3_employee_certifications (cek sertifikasi)', () =>
       client
-        .from('view_employee_certifications')
+        .from('d3_employee_certifications')
         .select('employee_id, title')
         .in('employee_id', inPosition.map((employee) => employee.id))
         .returns<{ employee_id: string; title: string | null }[]>()
