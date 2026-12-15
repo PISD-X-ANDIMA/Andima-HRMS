@@ -11,6 +11,7 @@ import {
   CandidateSubmissionResult, 
   normalizeRegistrationWay 
 } from '@/app/squad-d2/src/types/candidate';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 export const dynamic = 'force-dynamic';
 
@@ -395,7 +396,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       if (Array.isArray(candRows) && candRows.length > 0) {
         const activeCandRows = candRows.filter(
-          (r: any) =>
+          (r: SqlRow) =>
             r.is_deleted !== true &&
             r.stage !== 'deleted' &&
             r.status !== 'deleted' &&
@@ -404,7 +405,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
         // Pencegahan Duplikasi: Jika pelamar masih aktif di posisi lowongan yang sama
         const duplicateActive = activeCandRows.find(
-          (r: any) =>
+          (r: SqlRow) =>
             r.job_id === validJobId &&
             r.status !== 'rejected' &&
             r.status !== 'deleted'
@@ -425,7 +426,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
         totalPrior += candRows.length;
         maxCandidateRound = candRows.reduce(
-          (max: number, r: any) => Math.max(max, r.application_count || 1),
+          (max: number, r: SqlRow) => Math.max(max, r.application_count || 1),
           0
         );
       }
@@ -433,7 +434,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (Array.isArray(histRows) && histRows.length > 0) {
         totalPrior += histRows.length;
         maxHistoryRound = histRows.reduce(
-          (max: number, r: any) => Math.max(max, r.application_round || 1),
+          (max: number, r: SqlRow) => Math.max(max, r.application_round || 1),
           0
         );
       }

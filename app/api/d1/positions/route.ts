@@ -84,7 +84,7 @@ export async function GET(request: Request) {
         positions
       }
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
       ? requestedCode.trim()
       : await nextJobCode(supabase);
 
-    const payload: Record<string, any> = {
+    const payload: Record<string, unknown> = {
       nama_posisi: String(namaPosisi).trim(),
       id_departments: departmentId,
       // Kolom teks lama (NOT NULL) ikut diisi supaya konsisten dengan id_departments.
@@ -215,7 +215,7 @@ export async function POST(request: Request) {
       data: data,
       warning
     }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }

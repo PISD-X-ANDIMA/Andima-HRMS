@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ posi
       success: true,
       data: data || []
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }
@@ -116,7 +116,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pos
       data: data,
       warning
     }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }

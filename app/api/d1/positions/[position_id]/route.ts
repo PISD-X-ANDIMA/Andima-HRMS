@@ -239,7 +239,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ posi
     }
 
     return NextResponse.json({ success: true, message: 'Position updated successfully', data, warning });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }
@@ -296,7 +296,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ p
       new_value: { status_posisi: 'Deleted' },
     });
     return NextResponse.json({ success: true, message: 'Position moved to Deleted', data, warning });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }

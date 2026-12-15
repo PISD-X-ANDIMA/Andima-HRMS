@@ -18,7 +18,7 @@ export async function PUT(
     const { position_id, certification_id } = await params;
     const body = await request.json();
 
-    const updatePayload: Record<string, any> = {};
+    const updatePayload: Record<string, unknown> = {};
     if (body.certification_name !== undefined) updatePayload.certification_name = body.certification_name;
     if (body.name !== undefined) updatePayload.certification_name = body.name;
     if (body.issuing_authority !== undefined) updatePayload.issuing_authority = body.issuing_authority;
@@ -67,7 +67,7 @@ export async function PUT(
       data: data,
       warning
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }
@@ -161,7 +161,7 @@ export async function DELETE(
       message: 'Certification deleted successfully',
       warning
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }

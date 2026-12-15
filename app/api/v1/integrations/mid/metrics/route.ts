@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbSql } from '@/app/squad-d2/src/lib/supabaseServer';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 export const dynamic = 'force-dynamic';
 
@@ -136,7 +137,7 @@ export async function GET(request: NextRequest) {
 
       // Hitung frekuensi kelemahan/gap per item kualifikasi
       if (Array.isArray(ev.evaluation_details)) {
-        ev.evaluation_details.forEach((item: any) => {
+        ev.evaluation_details.forEach((item: SqlRow) => {
           if (item && item.status !== 'Fullfilled' && item.name) {
             skillGapFrequency[item.name] = (skillGapFrequency[item.name] || 0) + 1;
           }

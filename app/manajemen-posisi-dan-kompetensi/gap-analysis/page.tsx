@@ -148,6 +148,7 @@ function GapAnalysisContent() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ambil data Gap Analysis saat scope/dummy berubah; state loading diatur di awal pengambilan
     const controller = fetchData(scope, includeDummy);
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -175,9 +176,13 @@ function GapAnalysisContent() {
     });
   }, [tableData, search, selectedDept, selectedStatus]);
 
-  useEffect(() => {
+  // Kembali ke halaman 1 saat filter berubah. Disesuaikan saat render (pola resmi React), bukan lewat effect.
+  const filterKey = JSON.stringify([search, selectedDept, selectedStatus]);
+  const [pagedFilterKey, setPagedFilterKey] = useState(filterKey);
+  if (pagedFilterKey !== filterKey) {
+    setPagedFilterKey(filterKey);
     setCurrentPage(1);
-  }, [search, selectedDept, selectedStatus]);
+  }
 
   const pageSize = itemsPerPage === "all" ? Math.max(1, filteredItems.length) : itemsPerPage;
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));

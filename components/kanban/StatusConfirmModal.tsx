@@ -177,6 +177,7 @@ export const StatusConfirmModal: React.FC<StatusConfirmModalProps> = ({
       if (candidate?.cv_file_path) {
         initial['cv_pdf_valid'] = true;
       }
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- isi ulang checklist setiap kali modal dibuka/kandidat berganti
       setCheckedIds(initial);
     } else {
       setCheckedIds({});

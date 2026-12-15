@@ -66,6 +66,7 @@ export const EmployeeProvisioningModal: React.FC<EmployeeProvisioningModalProps>
   useEffect(() => {
     if (isOpen && candidate) {
       const generated = generateNip('trainee');
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- isi ulang form provisioning setiap kali modal dibuka
       setTier('trainee');
       setEmployeeId(generated);
       setPositionTitle(candidate.job_title || 'Staf Operasional');

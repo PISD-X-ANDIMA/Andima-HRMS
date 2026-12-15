@@ -45,7 +45,7 @@ export const DEFAULT_ACTIVE_JOB_POSTS: JobPost[] = [
     id: 'placeholder-xxx-future',
     title: 'XXX',
     department: 'Future Operations',
-    status: 'coming_soon' as any,
+    status: 'coming_soon',
     isPlaceholder: true,
     description: '',
     tags: [],

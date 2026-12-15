@@ -182,6 +182,7 @@ function RegistrationFormContent() {
   useEffect(() => {
     let active = true;
     if (rawJobId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- muat info lowongan dari parameter URL saat halaman dibuka
       setJobId(rawJobId);
       setIsJobUnavailable(false);
 

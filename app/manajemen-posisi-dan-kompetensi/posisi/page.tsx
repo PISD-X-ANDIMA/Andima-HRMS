@@ -221,6 +221,7 @@ function PosisiContent() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ambil data posisi saat halaman/posisi dibuka; state loading diatur di awal pengambilan
     fetchPositions();
     // Hanya dimuat sekali saat halaman dibuka; muat ulang dipicu manual setelah aksi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,9 +246,13 @@ function PosisiContent() {
     }).sort((a, b) => statusOrder[getStatus(a)] - statusOrder[getStatus(b)]);
   }, [positions, search, departmentFilter, statusFilter]);
 
-  useEffect(() => {
+  // Kembali ke halaman 1 saat filter berubah. Disesuaikan saat render (pola resmi React), bukan lewat effect.
+  const filterKey = JSON.stringify([search, departmentFilter, statusFilter]);
+  const [pagedFilterKey, setPagedFilterKey] = useState(filterKey);
+  if (pagedFilterKey !== filterKey) {
+    setPagedFilterKey(filterKey);
     setCurrentPage(1);
-  }, [search, departmentFilter, statusFilter]);
+  }
 
   const pageSize = itemsPerPage === "all" ? Math.max(1, filteredPositions.length) : itemsPerPage;
   const totalPages = Math.max(1, Math.ceil(filteredPositions.length / pageSize));
@@ -1318,6 +1323,7 @@ function PositionRequirementChecklist({ positionId, canEdit, canDelete }: { posi
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ambil data posisi saat halaman/posisi dibuka; state loading diatur di awal pengambilan
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [positionId]);
@@ -1487,6 +1493,7 @@ function CertificationRequirements({ positionId, canEdit, canDelete }: { positio
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ambil data posisi saat halaman/posisi dibuka; state loading diatur di awal pengambilan
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [positionId]);

@@ -36,6 +36,7 @@ import { CandidateWithJob, FitProperRequirement, RequirementStatus } from '../..
 import { createClient } from '@/utils/supabase/client';
 import { getAuthenticatedUserProfile, UserProfile, isHRManager, isHRRecruiter } from '@/utils/auth';
 import { useLanguage } from '@/lib/d2-i18n/LanguageContext';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 function formatOrdinal(n: number): string {
   const pr = new Intl.PluralRules('en-US', { type: 'ordinal' });
@@ -127,7 +128,7 @@ function FitProperContent() {
     isRepeat: boolean;
     count: number;
     label: string | null;
-    history: any[];
+    history: SqlRow[];
   } | null>(null);
 
   // Authentication & Role Authorization Guard (FR-D2 Security)
@@ -531,7 +532,7 @@ function FitProperContent() {
       return rReason.split('Portfolio: ')[1]?.split(' | ')[0]?.trim() || 'https://github.com/rusdi-dev';
     }
     return 'https://github.com/rusdi-dev';
-  }, [candidate?.portfolio_url, candidate?.rejection_reason]);
+  }, [candidate]);
 
   const portfolioHref = useMemo(() => {
     const raw = candidatePortfolio || 'https://github.com/rusdi-dev';
@@ -549,7 +550,7 @@ function FitProperContent() {
       );
     }
     return 'Spesialis Backend dengan keahlian Node.js, optimasi query PostgreSQL, arsitektur microservices, dan perancangan REST API berskala besar.';
-  }, [candidate?.skills, candidate?.rejection_reason]);
+  }, [candidate]);
 
   const candidateGender = useMemo(() => {
     if (candidate?.gender) return candidate.gender;
@@ -558,11 +559,11 @@ function FitProperContent() {
       return rReason.split('Gender: ')[1]?.split(' | ')[0]?.trim() || '-';
     }
     return '-';
-  }, [candidate?.gender, candidate?.rejection_reason]);
+  }, [candidate]);
 
   // Combined Rejected History (All previous applications + current rejection if rejected)
   const allRejectedHistory = useMemo(() => {
-    let list: any[] = [];
+    let list: SqlRow[] = [];
     if (repeatInfo?.history && repeatInfo.history.length > 0) {
       list = [...repeatInfo.history];
     }
@@ -630,7 +631,7 @@ function FitProperContent() {
     }
 
     return list;
-  }, [repeatInfo?.history, candidate?.status, candidate?.stage, candidate?.rejection_reason, candidate?.rejected_at_stage, candidate?.updated_at, candidate?.created_at, candidate?.id, candidate?.email, candidate?.full_name, candidateRole, candidateName]);
+  }, [repeatInfo, candidate, candidateRole, candidateName]);
 
   // Decision Making Handler (FR-03.3 & FR-03.4)
   const handleExecuteDecision = async (decision: 'Lolos Fit & Proper' | 'Tolak', reason?: string) => {
@@ -663,7 +664,7 @@ function FitProperContent() {
         showFeedback(`Keputusan "${decision}" berhasil dieksekusi ke database.`);
         setCandidate((prev) => (prev ? { 
           ...prev, 
-          status: json.status as any,
+          status: json.status as CandidateWithJob['status'],
           rejection_reason: decision === 'Tolak' ? (trimmedReason || 'Tidak memenuhi kualifikasi standar posisi (Gagal Fit & Proper)') : prev.rejection_reason,
         } : prev));
         setIsRejectModalOpen(false);
@@ -1515,7 +1516,7 @@ function FitProperContent() {
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
-                    {allRejectedHistory.map((row: any, idx: number) => (
+                    {allRejectedHistory.map((row: SqlRow, idx: number) => (
                       <div
                         key={`reject-${row.id || idx}`}
                         className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors"

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbSql } from '@/app/squad-d2/src/lib/supabaseServer';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status');
     const email = searchParams.get('email');
 
-    let rawData: any[] = [];
+    let rawData: SqlRow[] = [];
 
     // 1. Try querying d2_applications view via SQL
     try {
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
     }
 
     const formattedData = Array.isArray(rawData)
-      ? rawData.map((item: any) => ({
+      ? rawData.map((item: SqlRow) => ({
           application_id: item.application_id || item.id,
           id: item.id,
           candidate_id: item.candidate_id,

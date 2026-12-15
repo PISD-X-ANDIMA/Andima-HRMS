@@ -8,6 +8,7 @@ import {
 } from '@/app/squad-d2/src/lib/supabaseServer';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { getObject } from '@/lib/db/storage';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 export const dynamic = 'force-dynamic';
 
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get('type') || 'cv';
   const candidateId = searchParams.get('candidateId');
 
-  let candidate: any = null;
+  let candidate: SqlRow | null = null;
   let candidateName = 'Rusdi';
   let positionTitle = 'Backend Engineer';
 
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
         SELECT * FROM d2_candidates WHERE id::text = ${candidateId} LIMIT 1
       `;
       if (rows && rows.length > 0) {
-        candidate = rows[0];
+        candidate = rows[0] as SqlRow;
         candidateName = candidate.full_name || candidateName;
         if (candidate.job_id) {
           const posRows = await sql`

@@ -129,6 +129,7 @@ export const TransferEmailModal: React.FC<TransferEmailModalProps> = ({
   useEffect(() => {
     const today = new Date();
     if (initialData) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- isi ulang form jadwal setiap kali modal dibuka dengan data awal
       setScheduleType(initialData.scheduleType || 'online');
       setDate(initialData.date || '');
       setHour(initialData.hour || '00');

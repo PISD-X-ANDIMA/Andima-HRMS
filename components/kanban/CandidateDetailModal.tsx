@@ -20,6 +20,7 @@ import { KANBAN_COLUMNS, getColumnConfig } from '@/app/squad-d2/src/types/kanban
 import { getAuditLogsAction } from '@/app/squad-d2/src/app/kanban/actions';
 import { formatOrdinal } from '@/utils/formatOrdinal';
 import { useLanguage } from '@/lib/d2-i18n/LanguageContext';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 export interface CandidateDetailModalProps {
   isOpen: boolean;
@@ -40,13 +41,14 @@ export const CandidateDetailModal: React.FC<CandidateDetailModalProps> = ({
   const [activeTab, setActiveTab] = useState<'details' | 'history' | 'audit'>('details');
   const [candidateLogs, setCandidateLogs] = useState<AuditLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
-  const [repeatHistory, setRepeatHistory] = useState<any[]>([]);
+  const [repeatHistory, setRepeatHistory] = useState<SqlRow[]>([]);
   const [repeatInfo, setRepeatInfo] = useState<{ isRepeat: boolean; count: number; label: string | null } | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   useEffect(() => {
     if (isOpen && candidate?.id) {
       let isMounted = true;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- ambil audit log kandidat saat modal dibuka; state loading diatur di awal pengambilan
       setLoadingLogs(true);
       getAuditLogsAction(candidate.id)
         .then((logs) => {

@@ -33,6 +33,13 @@ function normalizePrismaRows<T extends Record<string, unknown>>(rows: T[]): T[] 
   });
 }
 
+/**
+ * Satu baris hasil query SQL mentah D2 (kolom sesuai tabel/view yang di-SELECT, belum diberi tipe per tabel).
+ * Satu-satunya tempat `any` untuk data baris D2; ganti dengan tipe per tabel bila skemanya sudah stabil.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type SqlRow = Record<string, any>;
+
 export function getDbSql() {
   const prisma = getPrisma();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -324,7 +331,7 @@ export async function getJobOpeningsForManagement(): Promise<JobOpeningItem[]> {
     ORDER BY p.nama_posisi ASC
   `;
 
-  return (Array.isArray(rows) ? rows : []).map((row: any) => ({
+  return (Array.isArray(rows) ? rows : []).map((row: SqlRow) => ({
     id: String(row.id),
     opening_id: row.opening_id ? String(row.opening_id) : null,
     job_code: String(row.job_code || ''),
@@ -402,7 +409,7 @@ export async function upsertJobOpeningStatus(params: {
       LIMIT 1
     `;
 
-    const row: any = updatedRows?.[0];
+    const row: SqlRow = updatedRows?.[0];
     if (!row) {
       return { success: false, error: 'Gagal membaca ulang status lowongan setelah disimpan.' };
     }
@@ -505,7 +512,7 @@ export async function getActiveJobPosts(): Promise<JobPost[]> {
     `;
 
     if (Array.isArray(data) && data.length > 0) {
-      return data.map((item: any) => ({
+      return data.map((item: SqlRow) => ({
         id: String(item.id),
         title: String(item.nama_posisi),
         department: item.departemen || 'PT Andima Transportindo',
@@ -559,7 +566,7 @@ export async function getJobPostById(id: string): Promise<JobPost | null> {
     `;
 
     if (Array.isArray(rows) && rows.length > 0) {
-      const item: any = rows[0];
+      const item: SqlRow = rows[0];
       return {
         id: String(item.id),
         title: String(item.nama_posisi),
@@ -595,7 +602,7 @@ export async function insertCandidate(
   const sql = getDbSql();
 
   try {
-    const safePayload: Record<string, any> = {
+    const safePayload: Record<string, unknown> = {
       job_id: payload.job_id,
       full_name: payload.full_name,
       gender: payload.gender || null,
@@ -625,8 +632,8 @@ export async function insertCandidate(
     }
 
     const startTime = Date.now();
-    let insertedRows: any[];
-    const safeJobUuid = toUuidOrNull(safePayload.job_id);
+    let insertedRows: SqlRow[];
+    const safeJobUuid = toUuidOrNull(payload.job_id);
     try {
       insertedRows = await sql`
         INSERT INTO d2_candidates (
@@ -689,7 +696,7 @@ export async function insertCandidate(
     const candidateData: Candidate | null = insertedRows[0]
       ? {
           ...(insertedRows[0] as unknown as Candidate),
-          gender: (insertedRows[0] as any).gender ?? payload.gender ?? null,
+          gender: (insertedRows[0] as SqlRow).gender ?? payload.gender ?? null,
           skills: payload.skills || null,
           certificate_file_path: payload.certificate_file_path || null,
           social_media: payload.social_media || null,
@@ -734,20 +741,20 @@ export async function getCandidatesWithJobs(): Promise<CandidateWithJob[]> {
 
     const posMap = new Map<string, { nama_posisi: string; departemen: string }>();
     if (Array.isArray(posRows)) {
-      posRows.forEach((p: any) => {
+      posRows.forEach((p: SqlRow) => {
         posMap.set(p.id, { nama_posisi: p.nama_posisi, departemen: p.departemen });
       });
     }
 
     const evaluatedSet = new Set<string>();
     if (Array.isArray(evalRows)) {
-      evalRows.forEach((r: any) => {
+      evalRows.forEach((r: SqlRow) => {
         if (r.candidate_id) evaluatedSet.add(r.candidate_id);
       });
     }
 
     // Filter active valid candidates (excluding soft-deleted)
-    const validCandRows = (candRows as any[]).filter(
+    const validCandRows = (candRows as SqlRow[]).filter(
       (row) => row.is_deleted !== true && row.stage !== 'deleted' && row.status !== 'deleted' && !row.rejection_reason?.startsWith('__SOFT_DELETED__')
     );
 
@@ -778,7 +785,7 @@ export async function getCandidatesWithJobs(): Promise<CandidateWithJob[]> {
     });
 
     if (Array.isArray(histRows)) {
-      histRows.forEach((h: any) => {
+      histRows.forEach((h: SqlRow) => {
         const em = (h.email || '').toLowerCase().trim();
         const nk = (h.nik ? String(h.nik).trim() : '');
         const nm = (h.full_name || '').toLowerCase().trim();
@@ -863,7 +870,7 @@ export async function getCandidatesWithJobs(): Promise<CandidateWithJob[]> {
         initial_level: row.initial_level || row.employee_tier || null,
         rejected_at_stage: row.rejected_at_stage || null,
         is_deleted: row.is_deleted || false,
-      };
+      } as CandidateWithJob;
     });
   } catch (err) {
     console.error('[Squad D2 DB] Network exception fetching candidates:', err);
@@ -973,7 +980,7 @@ export async function updateCandidateStatusAndLog(params: {
           created_at: nowIso,
           updated_at: nowIso,
           rejection_reason: reason || null,
-        } as any,
+        } as unknown as CandidateWithJob,
         latencyMs: 15,
       };
     }
@@ -991,7 +998,7 @@ export async function updateCandidateStatusAndLog(params: {
 
     const effectiveRejectedStage = formatStageName(rejectedAtStage || oldStatus);
 
-    const patchPayload: Record<string, any> = {
+    const patchPayload: Record<string, unknown> = {
       status: normalizedStatus,
       stage: targetStage,
       updated_at: nowIso,
@@ -1073,7 +1080,7 @@ export async function updateCandidateStatusAndLog(params: {
 
     const [updatedRows, auditResult] = await Promise.all([patchPromise, auditPromise]);
 
-    if (!updatedRows || (updatedRows as any[]).length === 0) {
+    if (!updatedRows || (updatedRows as SqlRow[]).length === 0) {
       return {
         success: false,
         error: `Failed to update candidate status: candidate with id ${candidateId} not found`,
@@ -1083,19 +1090,19 @@ export async function updateCandidateStatusAndLog(params: {
 
     const resolvedTitle = jobTitle || 'Backend Engineer';
     const updatedCandidate: CandidateWithJob = updatedRows[0]
-      ? {
-          ...(updatedRows[0] as any),
+      ? ({
+          ...(updatedRows[0] as SqlRow),
           job_title: resolvedTitle !== 'Unknown Position' ? resolvedTitle : 'Backend Engineer',
-          application_count: typeof (updatedRows[0] as any).application_count === 'number' ? (updatedRows[0] as any).application_count : 1,
-          employee_user_id: resolvedUserId || (updatedRows[0] as any).employee_user_id || (updatedRows[0] as any).employee_id || null,
-          initial_level: isAccepted ? formattedInitialLevel : ((updatedRows[0] as any).initial_level || (updatedRows[0] as any).employee_tier || null),
-          rejected_at_stage: newStatus === 'rejected' ? effectiveRejectedStage : ((updatedRows[0] as any).rejected_at_stage || null),
-        }
-      : (null as any);
+          application_count: typeof (updatedRows[0] as SqlRow).application_count === 'number' ? (updatedRows[0] as SqlRow).application_count : 1,
+          employee_user_id: resolvedUserId || (updatedRows[0] as SqlRow).employee_user_id || (updatedRows[0] as SqlRow).employee_id || null,
+          initial_level: isAccepted ? formattedInitialLevel : ((updatedRows[0] as SqlRow).initial_level || (updatedRows[0] as SqlRow).employee_tier || null),
+          rejected_at_stage: newStatus === 'rejected' ? effectiveRejectedStage : ((updatedRows[0] as SqlRow).rejected_at_stage || null),
+        } as CandidateWithJob)
+      : (null as unknown as CandidateWithJob);
 
     let auditLogId: string | undefined;
     if (Array.isArray(auditResult) && auditResult.length > 0) {
-      auditLogId = (auditResult as any[])[0]?.id;
+      auditLogId = (auditResult as SqlRow[])[0]?.id;
     }
 
     // 3. Record Rejection into d2_application_history if rejected (FR-D2-005 FR-05.5, TR-10 Read-Only)
@@ -1380,7 +1387,7 @@ export async function getAuditLogs(candidateId?: string, limit = 50): Promise<Au
   const sql = getDbSql();
 
   try {
-    let data: any[];
+    let data: SqlRow[];
     if (candidateId) {
       data = await sql`
         SELECT a.*,

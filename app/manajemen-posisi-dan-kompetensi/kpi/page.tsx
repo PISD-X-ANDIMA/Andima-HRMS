@@ -194,6 +194,7 @@ function KpiContent() {
     }
   };
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- ambil data KPI saat halaman dibuka; state loading diatur di awal pengambilan
   useEffect(() => { fetchAll(); }, []);
   // Pembersih draft: hapus draft Multi-Step Form KPI yang lebih tua dari 7 hari.
   useEffect(() => { purgeExpiredKpiDrafts(); }, []);
@@ -560,7 +561,8 @@ function MultiStepKpiModal({
   const posName = selectedPos?.nama_posisi || selectedPos?.name || positionId;
   const posDepart = selectedPos?.departemen || selectedPos?.department || "";
 
-  const [kpis, setKpis] = useState<KpiRow[]>(
+  // Nilai awal dibuat sekali saat form dibuka (fungsi penginisialisasi), jadi Date.now() tidak dipanggil setiap render.
+  const [kpis, setKpis] = useState<KpiRow[]>(() =>
     existing?.kpis || [
       { id: `k-${Date.now()}-1`, kpi_name: "", kpi_target: String(KPI_DEFAULT_TARGET), kpi_weight: 50 },
       { id: `k-${Date.now()}-2`, kpi_name: "", kpi_target: String(KPI_DEFAULT_TARGET), kpi_weight: 50 },

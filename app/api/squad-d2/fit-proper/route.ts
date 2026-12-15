@@ -3,6 +3,7 @@ import { resolveD2Role } from '@/lib/d2-roles';
 import { createClient } from '@/utils/supabase/server';
 import { FitProperRequirement, RequirementStatus } from '@/app/squad-d2/src/types/candidate';
 import { getDbSql, updateCandidateStatusAndLog } from '@/app/squad-d2/src/lib/supabaseServer';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 export const dynamic = 'force-dynamic';
 
@@ -37,9 +38,9 @@ const DEFAULT_REQUIREMENT_NAMES = [
  * Specification: FR-D2-003 FR-03.1, TR-D2-002 TR-03 (< 500ms target)
  */
 async function getJoinedCandidateAndPosition(candidateId: string) {
-  let candidate: any = null;
-  let position: any = null;
-  let certifications: any[] = [];
+  let candidate: SqlRow | null = null;
+  let position: SqlRow | null = null;
+  let certifications: SqlRow[] = [];
 
   try {
     const sql = getDbSql();
@@ -165,7 +166,7 @@ async function getOrCreateCandidateState(candidateId: string): Promise<Candidate
 /**
  * Persist evaluation to database d2_fit_proper_evaluations
  */
-async function tryPersistToSupabase(state: CandidateEvaluationState, calculation: any) {
+async function tryPersistToSupabase(state: CandidateEvaluationState, calculation: SqlRow) {
   try {
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!uuidRegex.test(state.candidateId)) return;

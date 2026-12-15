@@ -79,6 +79,7 @@ function LogAktivitasContent() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ambil log aktivitas saat halaman dibuka; state loading diatur di awal pengambilan
     loadLogs();
   }, []);
 

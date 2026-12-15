@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDbSql } from '@/app/squad-d2/src/lib/supabaseServer';
 import { ApplicationHistoryItem } from '@/app/squad-d2/src/types/candidate';
 import { formatOrdinal } from '@/utils/formatOrdinal';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 export const dynamic = 'force-dynamic';
 
@@ -88,7 +89,7 @@ export async function GET(request: NextRequest) {
     let resolvedEmail = emailParam?.trim().toLowerCase() || '';
     let resolvedNik = nikParam?.trim() || '';
     let candidateName = '';
-    let currentCandidate: any = null;
+    let currentCandidate: SqlRow | null = null;
 
     // 1. If candidateId provided, fetch candidate from d2_candidates via SQL
     if (candidateId) {
@@ -96,7 +97,7 @@ export async function GET(request: NextRequest) {
         SELECT * FROM d2_candidates WHERE id::text = ${candidateId} LIMIT 1
       `.catch(() => []);
       if (Array.isArray(rows) && rows.length > 0) {
-        currentCandidate = rows[0];
+        currentCandidate = rows[0] as SqlRow;
         resolvedEmail = currentCandidate.email?.trim().toLowerCase() || resolvedEmail;
         resolvedNik = currentCandidate.nik?.trim() || resolvedNik;
         candidateName = currentCandidate.full_name?.trim() || '';
@@ -104,7 +105,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 2. Fetch all candidate tickets for this applicant from d2_candidates via SQL
-    let applicantTickets: any[] = [];
+    let applicantTickets: SqlRow[] = [];
     if (resolvedEmail || resolvedNik || candidateName || candidateId) {
       try {
         const nameFallback = !resolvedEmail && !resolvedNik && candidateName ? candidateName : null;
@@ -146,13 +147,13 @@ export async function GET(request: NextRequest) {
           SELECT id, nama_posisi FROM d1_job_positions WHERE id::text = ANY(${jobIds})
         `.catch(() => []);
         if (Array.isArray(jobs)) {
-          jobs.forEach((j: any) => jobTitleMap.set(j.id, j.nama_posisi));
+          jobs.forEach((j: SqlRow) => jobTitleMap.set(j.id, j.nama_posisi));
         }
       } catch {}
     }
 
     // 4. Query history records from database d2_application_history
-    let dbHistoryRows: any[] = [];
+    let dbHistoryRows: SqlRow[] = [];
     if (resolvedEmail || resolvedNik || applicantTickets.length > 0 || candidateId) {
       try {
         const ticketIds = applicantTickets.map((t) => String(t.id)).filter(Boolean);
@@ -185,7 +186,7 @@ export async function GET(request: NextRequest) {
     const historyMap = new Map<string, ApplicationHistoryItem>();
 
     // First, populate from d2_application_history
-    dbHistoryRows.forEach((r: any) => {
+    dbHistoryRows.forEach((r: SqlRow) => {
       const key = r.candidate_id || r.id;
       const rowStatus = (r.status || 'REJECTED').toUpperCase();
       const existing = historyMap.get(key);
@@ -222,7 +223,7 @@ export async function GET(request: NextRequest) {
     });
 
     // Second, ensure all rejected tickets from d2_candidates are represented with their actual rejection reason & stage
-    const missingHistoryInserts: any[] = [];
+    const missingHistoryInserts: SqlRow[] = [];
     applicantTickets.forEach((ticket) => {
       const isRejected = ticket.status === 'rejected' || ticket.stage === 'rejected';
       if (!isRejected) return;

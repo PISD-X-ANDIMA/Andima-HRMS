@@ -16,7 +16,7 @@ export async function GET() {
     const positions = posRes.data || [];
     const kpis = kpiRes.data || [];
 
-    const activePositions = positions.filter(p => p.status_posisi === 'Active' || (p as any).status === 'Active');
+    const activePositions = positions.filter(p => p.status_posisi === 'Active' || (p as { status?: string }).status === 'Active');
     const inactivePositions = positions.length - activePositions.length;
 
     const positionKpiWeights: Record<string, number> = {};
@@ -41,7 +41,7 @@ export async function GET() {
         departments_count: new Set(positions.map(p => p.id_departments).filter(Boolean)).size
       }
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: friendlyErrorMessage(err) } },
       { status: 500 }

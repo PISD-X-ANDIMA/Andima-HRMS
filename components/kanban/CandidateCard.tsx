@@ -109,6 +109,7 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({
       try {
         const stored = JSON.parse(localStorage.getItem('andima_fit_proper_calculated') || '[]');
         if (Array.isArray(stored) && stored.includes(candidate.id)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- baca localStorage setelah tampil (tidak tersedia saat render di server)
           setIsCalculatedLocally(true);
         }
       } catch {}

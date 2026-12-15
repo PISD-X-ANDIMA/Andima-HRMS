@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbSql } from '@/app/squad-d2/src/lib/supabaseServer';
+import type { SqlRow } from "@/app/squad-d2/src/lib/supabaseServer";
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
     const candidateId = searchParams.get('candidateId');
     const employeeId = searchParams.get('employeeId');
 
-    let data: any[] = [];
+    let data: SqlRow[] = [];
     let resolvedView = 'v_d2_accepted_employees';
 
     // 1. Try querying v_d2_accepted_employees via SQL
