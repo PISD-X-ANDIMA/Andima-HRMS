@@ -1110,3 +1110,9 @@ Kami menambahkan peringatan sebelum dan sesudah satu kali revisi sesuai [UIUX-01
 Dalam pemeriksaan [UIUX-08](https://planka.ayutrans.id/cards/1909745309764814608), pemberitahuan menutupi tombol simpan. Setelah koneksi pulih, pesan lama juga masih terlihat bersama hasil terbaru. Kami memindahkan pemberitahuan ke dalam formulir dan membersihkannya saat penyimpanan berikutnya dimulai.
 
 Pada salinan lokal, kami menguji lima keadaan dalam dua bahasa pada lebar 320, 390, 768, dan 1.440 piksel. Kami juga memeriksa kelima formulir di komputer dan ponsel. [Langkah 10 sampai 13](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup pengujian ulang dan perbandingan dasbor dengan sumber penilaian.
+
+## Catatan Penilaian pada 15 Desember 2026
+
+Kami menemukan bahwa dasbor berpindah ke riwayat pegawai saat pembaca meringkas catatan penilaian sepanjang 4.000 karakter. Dalam empat percobaan, isi catatan tetap utuh, tetapi tombol untuk membukanya kembali keluar dari layar. Kami memperbaiki posisi tampilan setelah catatan diringkas.
+
+Pada salinan lokal, kami memeriksa dasbor dan rincian penilaian pada delapan ukuran layar dalam bahasa Indonesia dan Inggris. Sebelas percobaan dengan teks panjang dan dua dengan teks pendek lulus. Kami mencocokkan seluruh isi catatan dengan teks yang dimasukkan. [Langkah 14](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) memuat cara mengulangi pemeriksaan dengan data contoh.

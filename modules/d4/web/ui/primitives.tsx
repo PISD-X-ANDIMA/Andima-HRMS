@@ -146,9 +146,14 @@ export function ClampedText({ children, lines = 4, testId, className }: { childr
     observer.observe(node);
     return () => observer.disconnect();
   }, [open]);
+  function toggle() {
+    setOpen(!open);
+    // Collapsing a long note can leave the reader several cards below the toggle.
+    if (open) requestAnimationFrame(() => box.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" }));
+  }
   return <div className={className}>
-    <div ref={box} data-testid={testId} className={cx("whitespace-pre-wrap [overflow-wrap:anywhere]", !open && clampLines[lines])}>{children}</div>
-    {(cut || open) && <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} data-testid={testId && `${testId}-toggle`}
+    <div ref={box} data-testid={testId} className={cx("scroll-mt-[min(16rem,55dvh)] whitespace-pre-wrap [overflow-wrap:anywhere]", !open && clampLines[lines])}>{children}</div>
+    {(cut || open) && <button type="button" aria-expanded={open} onClick={toggle} data-testid={testId && `${testId}-toggle`}
       className={cx("mt-1.5", buttonClass("secondary", "sm"))}>{open ? t("View less") : t("View more")}</button>}
   </div>;
 }
