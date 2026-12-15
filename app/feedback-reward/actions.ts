@@ -174,13 +174,48 @@ export async function updateRewardStatus(form: FormData): Promise<ActionResult> 
   return { success: true };
 }
 
+// BUG-D3-043: when an employee reads a notification, HR sees it too. Each
+// recipient has their own notification row, so HR follows an employee's
+// reading through the feedback status: a notification about the employee's own
+// feedback that is still NEW moves that feedback to READ, which HR's lists show
+// as "Sudah dibaca". That status change makes the database send an "updated"
+// notification; the employee caused it, so every unread notification of theirs
+// about the same item is marked read along with the one they clicked.
 export async function markNotificationRead(form: FormData): Promise<ActionResult> {
-  const { supabase } = await getFeedbackContext();
+  const { supabase, access } = await getFeedbackContext();
   const id = line(form, "id");
   if (!uuid(id)) return reject("invalid_input", "Notifikasi tidak valid.");
-  const result = await supabase.from("d3_feedback_reward_notifications").update({ read_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle();
+  const readAt = new Date().toISOString();
+  const result = await supabase
+    .from("d3_feedback_reward_notifications")
+    .update({ read_at: readAt })
+    .eq("id", id)
+    .select("id, entity_type, entity_id")
+    .maybeSingle<{ id: string; entity_type: "FEEDBACK" | "REWARD"; entity_id: number }>();
   if (result.error) return fail(result.error, "mark_notification_read");
   if (!result.data) return reject("not_found", "Notifikasi tidak ditemukan atau tidak dapat diakses.");
+  const { entity_type, entity_id } = result.data;
+
+  if (access.app_role === "EMPLOYEE" && entity_type === "FEEDBACK") {
+    const seen = await supabase
+      .from("d3_employee_feedback")
+      .update({ follow_up_status: "READ" })
+      .eq("id", entity_id)
+      .eq("employee_id", access.employee_id)
+      .eq("follow_up_status", "NEW")
+      .select("id");
+    if (seen.error) return fail(seen.error, "mark_feedback_read");
+  }
+
+  // RLS limits this to the signed-in user's own notifications.
+  const sameItem = await supabase
+    .from("d3_feedback_reward_notifications")
+    .update({ read_at: readAt })
+    .eq("entity_type", entity_type)
+    .eq("entity_id", entity_id)
+    .is("read_at", null);
+  if (sameItem.error) return fail(sameItem.error, "mark_related_notifications_read");
+
   revalidatePath("/feedback-reward", "layout");
   return { success: true };
 }

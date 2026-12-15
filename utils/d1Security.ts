@@ -67,7 +67,11 @@ export function checkCsrf(request: NextRequest): NextResponse | null {
   if (!request.nextUrl.pathname.startsWith(API_PREFIX)) return null;
   if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return null;
 
-  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const forwardedHosts = (request.headers.get("x-forwarded-host") || "")
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean);
+  const host = forwardedHosts[0] || request.headers.get("host");
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
 
@@ -80,7 +84,21 @@ export function checkCsrf(request: NextRequest): NextResponse | null {
     }
   }
 
-  const crossSite = (originHost !== null && originHost !== host) || fetchSite === "cross-site";
+  const knownHosts = new Set([host, request.headers.get("host"), request.nextUrl.host, ...forwardedHosts].filter(Boolean));
+  const isLocalProxyTunnel =
+    fetchSite === "same-origin" &&
+    originHost !== null &&
+    originHost !== "invalid" &&
+    (originHost.endsWith(".devtunnels.ms") ||
+      originHost.endsWith(".trycloudflare.com") ||
+      originHost.endsWith(".pinggy-free.link") ||
+      originHost.endsWith(".pinggy.link") ||
+      originHost.endsWith(".ngrok-free.app") ||
+      process.env.NODE_ENV === "development");
+
+  const crossSite =
+    fetchSite === "cross-site" ||
+    (originHost !== null && !knownHosts.has(originHost) && !isLocalProxyTunnel);
   if (!crossSite) return null;
 
   return NextResponse.json(

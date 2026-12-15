@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPrisma } from '@/lib/neon/prisma';
+import { getPrisma } from '@/lib/db/prisma';
 import { requireD1Access } from '@/utils/d1Access';
 import { getSupabaseApiClient } from '@/utils/supabase/api';
 import { logActivity } from '@/utils/d1ActivityLog';

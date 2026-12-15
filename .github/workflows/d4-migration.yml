@@ -3,11 +3,11 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "database/neon/**"
+      - "database/schema/**"
       - "app/(d4)/**"
       - "app/api/d4/**"
       - "modules/d4/**"
-      - "lib/neon/d4-rules.ts"
+      - "lib/db/d4-rules.ts"
       - "scripts/d4/**"
       - ".github/workflows/d4-migration.yml"
 
@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Check the D4 files
-        run: node_modules/.bin/eslint 'app/(d4)' app/api/d4 modules/d4 lib/neon/d4-rules.ts scripts/d4 --max-warnings 0
+        run: node_modules/.bin/eslint 'app/(d4)' app/api/d4 modules/d4 lib/db/d4-rules.ts scripts/d4 --max-warnings 0
       - run: npm run typecheck
       - name: Run isolated PostgreSQL migrations twice
         run: |

@@ -4,7 +4,7 @@ import { JobItem } from '../../types/job';
 import { getActiveJobPosts } from '../../lib/supabaseServer';
 
 /**
- * Server Action to fetch open job positions from Neon (d1_job_positions + d2_job_openings).
+ * Server Action to fetch open job positions from the database (d1_job_positions + d2_job_openings).
  */
 export async function getJobsAction(): Promise<JobItem[]> {
   try {

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import LandingPage from "@/components/landing/LandingPage";
-import { getPrisma } from "@/lib/neon/prisma";
+import { getPrisma } from "@/lib/db/prisma";
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { LANGUAGE_COOKIE, normalizeAppLanguage } from "@/lib/language";

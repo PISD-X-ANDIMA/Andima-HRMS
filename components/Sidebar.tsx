@@ -27,7 +27,7 @@ type MenuItem = {
   d4Roles?: D4Role[];
 };
 
-/** Role D4 dari view d4_user_access (lib/neon/d4-rules.ts), ditentukan dari jabatan. */
+/** Role D4 dari view d4_user_access (lib/db/d4-rules.ts), ditentukan dari jabatan. */
 type D4Role = "HR" | "MANAGER" | "MANAGEMENT" | "EMPLOYEE";
 const D4_TEAM_ROLES: D4Role[] = ["HR", "MANAGER", "MANAGEMENT"];
 
@@ -131,7 +131,13 @@ export default function Sidebar() {
   const [appRole, setAppRole] = useState<AppRole | null>(null);
   // undefined = belum dimuat, null = akun tidak punya identitas D4.
   const [d4Role, setD4Role] = useState<D4Role | null | undefined>(undefined);
+  // Kode pegawai akun ini (b2_register.employee_id), untuk tautan profil sendiri.
+  const [ownEmployeeCode, setOwnEmployeeCode] = useState<string | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  // BUG-D3-044 (D3-revision-done 1ff9cad): bagi Employee, "Manajemen Profil Karyawan" adalah profilnya sendiri.
+  // Tautan langsung ke profil melewati redirect /employees, yang sempat menampilkan skeleton direktori HR dulu.
+  const hrefFor = (item: MenuItem) =>
+    item.href === "/employees" && appRole === "EMPLOYEE" && ownEmployeeCode ? `/employees/${encodeURIComponent(ownEmployeeCode)}` : item.href;
 
   // Role hanya dipakai untuk menyembunyikan menu yang tidak boleh diakses (aturan D3).
   useEffect(() => {
@@ -143,12 +149,14 @@ export default function Sidebar() {
         if (!userData.user) return;
         const { data: access } = await supabase
           .from("b2_register")
-          .select("app_role")
+          .select("app_role, employee_id")
           .eq("auth_user_id", userData.user.id)
           .eq("is_active", true)
           .maybeSingle();
         const role = access?.app_role as AppRole | undefined;
         if (isMounted && role) setAppRole(role);
+        const code = typeof access?.employee_id === "string" ? access.employee_id.trim() : "";
+        if (isMounted && code) setOwnEmployeeCode(code);
         const { data: d4Access } = await supabase.from("d4_user_access").select("app_role").maybeSingle();
         if (isMounted) setD4Role((d4Access?.app_role as D4Role | undefined) ?? null);
       } catch {
@@ -270,7 +278,7 @@ export default function Sidebar() {
                             return (
                               <Link
                                 key={`${item.href}-${item.label.en}`}
-                                href={item.href}
+                                href={hrefFor(item)}
                                 aria-current={isActive ? "page" : undefined}
                                 className={`flex min-h-[36px] items-center rounded-[8px] px-3 py-1.5 text-[14px] leading-snug transition-colors ${
                                   isActive

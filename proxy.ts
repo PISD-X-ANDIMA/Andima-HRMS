@@ -30,7 +30,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // /api/neon (API database Neon) tidak perlu lewat proxy: auth-nya diperiksa di lib/neon/handler.ts.
-    "/((?!_next/static|_next/image|favicon.ico|api/neon|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|map|txt)$).*)",
+    // /api/db (API database PostgreSQL) tidak perlu lewat proxy: auth-nya diperiksa di lib/db/handler.ts.
+    "/((?!_next/static|_next/image|favicon.ico|api/db|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|map|txt)$).*)",
   ],
 };

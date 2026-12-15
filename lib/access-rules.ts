@@ -1,4 +1,4 @@
-// Aturan akses per role untuk web gabungan (dipakai sidebar, proxy/middleware, dan API Neon).
+// Aturan akses per role untuk web gabungan (dipakai sidebar, proxy/middleware, dan API database).
 //
 //   D1 Manajemen Posisi & Kompetensi  -> HR + Manager (hak di dalam: Manager ubah+hapus, HR ubah; lihat utils/d1AccessRules.ts)
 //   D2 Recruitment Pipeline           -> HR + Manager; HR Manager (jabatan HR Manager) memutuskan Fit & Proper,
@@ -57,7 +57,7 @@ export function isD1Table(table: string) {
   return table.startsWith("d1_");
 }
 
-/** Tabel database milik D1/D2: lewat API Neon hanya boleh diakses HR/Manager (atau kode server dengan kunci server). */
+/** Tabel database milik D1/D2: lewat API database hanya boleh diakses HR/Manager (atau kode server dengan kunci server). */
 export function isStaffOnlyTable(table: string) {
   return isD1Table(table) || table.startsWith("d2_");
 }

@@ -1,15 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { NEON_API_BASE, NEON_AUTH_COOKIE, NEON_PUBLIC_KEY } from "@/lib/neon/config";
-import { neonServerFetch } from "@/lib/neon/server-fetch";
+import { DB_API_BASE, AUTH_COOKIE, DB_PUBLIC_KEY } from "@/lib/db/config";
+import { dbServerFetch } from "@/lib/db/server-fetch";
 
-// Klien "Supabase" untuk Server Component / Route Handler, dijalankan langsung ke Neon (lib/neon).
+// Klien "Supabase" untuk Server Component / Route Handler, dijalankan langsung ke database (lib/db).
 export async function createClient() {
   const cookieStore = await cookies();
 
-  return createServerClient(NEON_API_BASE, NEON_PUBLIC_KEY, {
-    cookieOptions: { name: NEON_AUTH_COOKIE },
-    global: { fetch: neonServerFetch },
+  return createServerClient(DB_API_BASE, DB_PUBLIC_KEY, {
+    cookieOptions: { name: AUTH_COOKIE },
+    global: { fetch: dbServerFetch },
     cookies: {
       getAll() {
         return cookieStore.getAll();

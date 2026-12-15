@@ -63,22 +63,22 @@ export default function EmployeeSyncHistory({ events }: { events: EmployeeSyncHi
   const copy = language === "id" ? { title: "Riwayat sinkronisasi pegawai", description: "Data baru dari registrasi B2 dengan status PROVISIONED disinkronkan otomatis.", empty: "Belum ada riwayat sinkronisasi." } : { title: "Employee synchronization history", description: "New B2 registration data with PROVISIONED status is synchronized automatically.", empty: "No synchronization history yet." };
   return (
     <>
-    <button type="button" onClick={() => dialog.current?.showModal()} className="mt-5 rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm font-bold text-blue-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600">{copy.title}</button>
-    <dialog ref={dialog} aria-labelledby="sync-history-title" className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-900/50 sm:p-6">
+    <button type="button" onClick={() => dialog.current?.showModal()} className="shrink-0 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600">{copy.title}</button>
+    <dialog ref={dialog} aria-labelledby="sync-history-title" className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-900/50">
     <section>
-      <div>
-        <div className="flex items-start justify-between gap-4"><h2 id="sync-history-title" className="text-sm font-bold text-slate-900">{copy.title}</h2><button type="button" onClick={() => dialog.current?.close()} className="rounded-lg border border-slate-200 px-3 py-1 text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-blue-600">{language === "id" ? "Tutup" : "Close"}</button></div>
+      <div className="sticky top-0 z-10 border-b border-slate-100 bg-white px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-4"><h2 id="sync-history-title" className="text-sm font-bold text-slate-900">{copy.title}</h2><button type="button" onClick={() => dialog.current?.close()} className="shrink-0 rounded-lg border-2 border-[#3B6FF5] bg-[#F8F9FC] px-3 py-1 text-sm font-semibold text-[#3B6FF5] hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">{language === "id" ? "Tutup" : "Close"}</button></div>
         <p className="mt-1 text-xs text-slate-500">{copy.description}</p>
       </div>
       {events.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-500">{copy.empty}</p>
+        <p className="p-5 text-sm text-slate-500 sm:px-6">{copy.empty}</p>
       ) : (
-        <ul className="mt-4 space-y-3">
+        <ul className="space-y-3 p-5 sm:px-6">
           {events.map((event) => (
             <li className="flex flex-col gap-2 border-b border-slate-100 pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between" key={event.id}>
-              <div>
+              <div className="min-w-0">
                 <span className={badgeClass(eventTone(event.event_kind))}>{eventLabel(event.event_kind, language)}</span>
-                <p className="mt-2 text-sm font-medium text-slate-700">{event.message}</p>
+                <p className="mt-2 text-sm font-medium text-slate-700 [overflow-wrap:anywhere]">{event.message}</p>
               </div>
               <time className="shrink-0 text-xs text-slate-500" dateTime={event.created_at}>{formatTimestamp(event.created_at, language)}</time>
             </li>

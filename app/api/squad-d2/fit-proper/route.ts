@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { resolveD2Role } from '@/lib/d2-roles';
 import { createClient } from '@/utils/supabase/server';
 import { FitProperRequirement, RequirementStatus } from '@/app/squad-d2/src/types/candidate';
-import { getNeonSql, updateCandidateStatusAndLog } from '@/app/squad-d2/src/lib/supabaseServer';
+import { getDbSql, updateCandidateStatusAndLog } from '@/app/squad-d2/src/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,9 +42,9 @@ async function getJoinedCandidateAndPosition(candidateId: string) {
   let certifications: any[] = [];
 
   try {
-    const sql = getNeonSql();
+    const sql = getDbSql();
 
-    // 1. Fetch candidate from d2_candidates via Neon SQL
+    // 1. Fetch candidate from d2_candidates via SQL
     const candidates = await sql`
       SELECT * FROM d2_candidates WHERE id::text = ${candidateId} LIMIT 1
     `;
@@ -54,7 +54,7 @@ async function getJoinedCandidateAndPosition(candidateId: string) {
 
     const jobId = candidate?.job_id;
     if (jobId) {
-      // 2. Cross-schema query JOIN to Squad D1 tables via Neon SQL (safe fallback if D1 certifications table is not in Neon)
+      // 2. Cross-schema query JOIN to Squad D1 tables via SQL (safe fallback if D1 certifications table is not in the database)
       const [positions, certs] = await Promise.all([
         sql`SELECT * FROM d1_job_positions WHERE id::text = ${String(jobId)} LIMIT 1`.catch(() => []),
         sql`SELECT * FROM d1_position_certifications WHERE position_id::text = ${String(jobId)}`.catch(() => []),
@@ -68,7 +68,7 @@ async function getJoinedCandidateAndPosition(candidateId: string) {
       }
     }
   } catch (err) {
-    console.warn('[Fit & Proper API] Neon JOIN query error:', err);
+    console.warn('[Fit & Proper API] SQL JOIN query error:', err);
   }
 
   /* --- Supabase Fetch (Archived for History) ---
@@ -163,14 +163,14 @@ async function getOrCreateCandidateState(candidateId: string): Promise<Candidate
 }
 
 /**
- * Persist evaluation to Neon DB d2_fit_proper_evaluations
+ * Persist evaluation to database d2_fit_proper_evaluations
  */
 async function tryPersistToSupabase(state: CandidateEvaluationState, calculation: any) {
   try {
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!uuidRegex.test(state.candidateId)) return;
 
-    const sql = getNeonSql();
+    const sql = getDbSql();
     const nowIso = new Date().toISOString();
     const detailsJson = JSON.stringify(state.requirements);
     const safePositionId = state.positionId && uuidRegex.test(String(state.positionId))
@@ -234,7 +234,7 @@ async function tryPersistToSupabase(state: CandidateEvaluationState, calculation
       `;
     }
   } catch {
-    // Graceful fallback if table not yet created in Neon DB
+    // Graceful fallback if table not yet created in database
   }
 
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { 
-  getNeonSql,
+  getDbSql,
   uploadApplicantCv, 
   uploadApplicantCertificate,
   insertCandidate, 
@@ -85,8 +85,8 @@ function countSocialMediaEntries(value: string): number {
 
 /**
  * POST /api/squad-d2/register
- * Memproses pendaftaran pelamar multi-jalur, upload CV ke Neon Object Storage,
- * mendeteksi pelamar berulang berbasis Email/NIK (< 100ms TR-D2-002 TR-08) via NeonDB,
+ * Memproses pendaftaran pelamar multi-jalur, upload CV ke S3 Object Storage,
+ * mendeteksi pelamar berulang berbasis Email/NIK (< 100ms TR-D2-002 TR-08) via database,
  * menyimpan ke tabel d2_candidates, dan menyinkronkan ke d2_application_history (FR-D2-005).
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -351,9 +351,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // ==============================================================================
     // 5.5. Detect Repeat Applicant (FR-D2-005 FR-05.1 & TR-D2-002 TR-08 < 100ms)
-    // Identity Matching: Email OR NIK match against NeonDB d2_candidates & d2_application_history
+    // Identity Matching: Email OR NIK match against database d2_candidates & d2_application_history
     // ==============================================================================
-    const sql = getNeonSql();
+    const sql = getDbSql();
 
     let totalPrior = 0;
     let maxCandidateRound = 0;
@@ -361,7 +361,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const lookupStart = Date.now();
     try {
-      // Execute parallel lookups across d2_candidates and d2_application_history via NeonDB
+      // Execute parallel lookups across d2_candidates and d2_application_history via database
       const [candRows, histRows] = await Promise.all([
         sql`
           SELECT id, job_id, application_count, status, stage, is_deleted, rejection_reason
@@ -371,7 +371,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             OR (${nik || null}::text IS NOT NULL AND nik = ${nik})
           )
         `.catch((err) => {
-          console.warn('[Squad D2 Neon] Warning querying d2_candidates for repeat check:', err);
+          console.warn('[Squad D2 DB] Warning querying d2_candidates for repeat check:', err);
           return [];
         }),
         sql`
@@ -383,7 +383,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
               OR (${nik || null}::text IS NOT NULL AND nik = ${nik})
             )
         `.catch((err) => {
-          console.warn('[Squad D2 Neon] Warning querying d2_application_history for repeat check:', err);
+          console.warn('[Squad D2 DB] Warning querying d2_application_history for repeat check:', err);
           return [];
         }),
       ]);
@@ -446,7 +446,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const isRepeatApplicant = applicationCount >= 2;
     const repeatLabel = isRepeatApplicant ? `Pelamar ke-${applicationCount} Kali` : 'Kandidat Baru';
 
-    // 6. Insert Candidate into NeonDB (d2_candidates)
+    // 6. Insert Candidate into database (d2_candidates)
     const insertResult = await insertCandidate({
       job_id: validJobId,
       full_name: fullName,
@@ -476,7 +476,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // 6.5. Synchronize initial record to NeonDB d2_application_history (FR-D2-005 FR-05.6, TR-10 Read-Only)
+    // 6.5. Synchronize initial record to database d2_application_history (FR-D2-005 FR-05.6, TR-10 Read-Only)
     if (insertResult.data?.id) {
       try {
         const jobInfo = await getJobPostById(validJobId);
@@ -513,7 +513,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           )
         `;
       } catch (histInsertErr) {
-        console.warn('[Squad D2 API] Warning: Failed to record into NeonDB d2_application_history:', histInsertErr);
+        console.warn('[Squad D2 API] Warning: Failed to record into database d2_application_history:', histInsertErr);
       }
     }
 

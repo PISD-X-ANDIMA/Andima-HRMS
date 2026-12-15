@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
-import { NEON_API_BASE, NEON_AUTH_COOKIE, NEON_PUBLIC_KEY } from "@/lib/neon/config";
-import { getPrisma } from "@/lib/neon/prisma";
-import { neonServerFetch } from "@/lib/neon/server-fetch";
+import { DB_API_BASE, AUTH_COOKIE, DB_PUBLIC_KEY } from "@/lib/db/config";
+import { getPrisma } from "@/lib/db/prisma";
+import { dbServerFetch } from "@/lib/db/server-fetch";
 import { isHrOrManager, isStaffOnlyApi, isStaffOnlyPage } from "@/lib/access-rules";
 
 // Rute internal yang wajib login (gabungan D1 + D2 + D3).
@@ -58,13 +58,13 @@ export async function updateSession(request: NextRequest, extraRequestHeaders: R
     },
   });
 
-  // Sesi login & query dijalankan langsung ke Neon (lib/neon), bukan ke Supabase.
+  // Sesi login & query dijalankan langsung ke database (lib/db), bukan ke Supabase.
   const supabase = createServerClient(
-    NEON_API_BASE,
-    NEON_PUBLIC_KEY,
+    DB_API_BASE,
+    DB_PUBLIC_KEY,
     {
-      cookieOptions: { name: NEON_AUTH_COOKIE },
-      global: { fetch: neonServerFetch },
+      cookieOptions: { name: AUTH_COOKIE },
+      global: { fetch: dbServerFetch },
       cookies: {
         getAll() {
           return request.cookies.getAll()

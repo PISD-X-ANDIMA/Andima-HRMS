@@ -104,7 +104,7 @@ function ChangePassword() {
 }
 
 /**
- * Web gabungan: password lama diperiksa oleh server saat updateUser (lib/neon/auth.ts), bukan dengan login ulang,
+ * Web gabungan: password lama diperiksa oleh server saat updateUser (lib/db/auth.ts), bukan dengan login ulang,
  * karena login ulang membuat sesi baru yang langsung dikeluarkan oleh auto-logout D3.
  */
 async function changeLivePassword(current: string, next: string): Promise<Omit<Errors, "confirm">> {

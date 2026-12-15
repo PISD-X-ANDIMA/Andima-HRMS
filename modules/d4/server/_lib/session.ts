@@ -5,8 +5,8 @@ import { databaseError } from "../../shared/errors";
 import { effectiveRole } from "../../shared/rules";
 import { ApiError } from "./http";
 
-// Web gabungan: sesi login dibaca dari cookie bersama dan query dijalankan ke Neon (lib/neon).
-// Aturan baris D4 (pengganti RLS) ditegakkan di lib/neon/d4-rules.ts; cek role di bawah tetap berlaku (TR-12, TR-13).
+// Web gabungan: sesi login dibaca dari cookie bersama dan query dijalankan ke database (lib/db).
+// Aturan baris D4 (pengganti RLS) ditegakkan di lib/db/d4-rules.ts; cek role di bawah tetap berlaku (TR-12, TR-13).
 export async function d4Session() {
   const client = await createClient();
   const { data, error } = await client.auth.getUser();

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readAccessToken } from '@/lib/neon/auth';
-import { NEON_AUTH_COOKIE } from '@/lib/neon/config';
+import { readAccessToken } from '@/lib/db/auth';
+import { AUTH_COOKIE } from '@/lib/db/config';
 import {
   getJobOpeningsForManagement,
   upsertJobOpeningStatus,
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 function extractUpdatedBy(request: NextRequest, fallback?: unknown): string {
   try {
-    const rawCookie = request.cookies.get(NEON_AUTH_COOKIE)?.value;
+    const rawCookie = request.cookies.get(AUTH_COOKIE)?.value;
     if (rawCookie) {
       const jsonStr = rawCookie.startsWith('base64-')
         ? Buffer.from(rawCookie.slice(7), 'base64url').toString('utf8')

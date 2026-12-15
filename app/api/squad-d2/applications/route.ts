@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getNeonSql } from '@/app/squad-d2/src/lib/supabaseServer';
+import { getDbSql } from '@/app/squad-d2/src/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: NextRequest) {
   try {
-    const sql = getNeonSql();
+    const sql = getDbSql();
     const { searchParams } = new URL(request.url);
 
     const candidateId = searchParams.get('candidateId') || searchParams.get('candidate_id');
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 
     let rawData: any[] = [];
 
-    // 1. Try querying d2_applications view via Neon SQL
+    // 1. Try querying d2_applications view via SQL
     try {
       rawData = await sql`
         SELECT * FROM d2_applications
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
         ORDER BY application_date DESC
       `;
     } catch {
-      // 2. Fallback to d2_application_history if view is not yet executed in Neon DB
+      // 2. Fallback to d2_application_history if view is not yet executed in database
       rawData = await sql`
         SELECT * FROM d2_application_history
         WHERE is_deleted IS NOT TRUE

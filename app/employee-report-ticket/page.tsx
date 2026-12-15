@@ -23,7 +23,6 @@ import { useNotificationSource } from "@/components/notifications/NotificationCe
 import { buildTicketNotifications, readTicketNotificationIds, writeTicketNotificationIds } from "@/lib/ticket-notifications";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import TablePagination, { DEFAULT_TABLE_PAGE_SIZE } from "@/components/hrms/TablePagination";
-import { useStableTableHeight } from "@/components/hrms/useStableTableHeight";
 import TimeSelect from "@/components/hrms/TimeSelect";
 import Select from "@/components/ui/Select";
 import { PageSkeleton, SkeletonPanel, SkeletonTableRows } from "@/components/hrms/Skeleton";
@@ -497,7 +496,6 @@ export default function EmployeeReportTicketPage() {
   const totalPages = Math.max(1, Math.ceil(visibleTickets.length / tablePageSize));
   const currentPage = Math.min(tablePage, totalPages);
   const paginatedTickets = visibleTickets.slice((currentPage - 1) * tablePageSize, currentPage * tablePageSize);
-  const ticketTableAreaAttach = useStableTableHeight({ pageSize: tablePageSize, rowCount: paginatedTickets.length, ready: !isTicketLoading, fallbackRowHeight: 61 });
 
   const selectedTicket = visibleTickets.find((ticket) => ticket.id === selectedId);
 
@@ -742,7 +740,7 @@ export default function EmployeeReportTicketPage() {
           <div className="mt-5 flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
             <section className={`${cardClass} overflow-hidden`}>
               <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex flex-wrap items-center gap-2"><Select size="sm" fullWidth={false} className="min-w-44" leadingIcon={<Filter size={14} />} ariaLabel={language === "id" ? "Filter status tiket" : "Filter ticket status"} value={statusFilter} onChange={(next) => { setStatusFilter(next as "ALL" | TicketStatus); setTablePage(1); }} options={[{ value: "ALL", label: `${copy.all} (${accessibleTickets.length})` }, ...(["PENDING", "TODO", "IN_PROGRESS", "RESOLVED", "REJECTED"] as TicketStatus[]).map((status) => ({ value: status, label: statusLabel(status, language) }))]} /><div role="group" aria-label={copy.sortBy} className={segmentedClass.group}>{([["NEWEST", copy.newest], ["DUE_DATE", copy.dueDate]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={ticketSort === value} onClick={() => { setTicketSort(value); setTablePage(1); }} className={`${segmentedClass.item} ${ticketSort === value ? segmentedClass.active : segmentedClass.idle}`}>{label}</button>)}</div></div><label className="relative md:hidden"><Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => { setQuery(event.target.value); setTablePage(1); }} className={searchInputClass} placeholder={copy.search} maxLength={TICKET_LIMITS.searchMax} /></label></div>
-              <div ref={ticketTableAreaAttach} className="overflow-x-auto"><table className={`${tableClass.table} min-w-[620px] 2xl:min-w-[760px]`}><thead className={tableClass.head}><tr className="border-b border-slate-200"><th className={tableClass.headCell}>{copy.employee}</th><th className={tableClass.headCell}>{copy.ticket}</th><th className={`${tableClass.headCell} hidden 2xl:table-cell`}>{copy.submitted}</th><th className={tableClass.headCell}>{copy.dueDate}</th><th className={tableClass.headCell}>{copy.status}</th><th className={`${tableClass.headCell} w-10`}><span className="sr-only">{copy.openDetail}</span></th></tr></thead><tbody className="divide-y divide-slate-100">{isTicketLoading ? <SkeletonTableRows rows={tablePageSize} columns={6} /> : paginatedTickets.map((ticket) => {
+              <div className="overflow-x-auto"><table className={`${tableClass.table} min-w-[620px] 2xl:min-w-[760px]`}><thead className={tableClass.head}><tr className="border-b border-slate-200"><th className={tableClass.headCell}>{copy.employee}</th><th className={tableClass.headCell}>{copy.ticket}</th><th className={`${tableClass.headCell} hidden 2xl:table-cell`}>{copy.submitted}</th><th className={tableClass.headCell}>{copy.dueDate}</th><th className={tableClass.headCell}>{copy.status}</th><th className={`${tableClass.headCell} w-10`}><span className="sr-only">{copy.openDetail}</span></th></tr></thead><tbody className="divide-y divide-slate-100">{isTicketLoading ? <SkeletonTableRows rows={tablePageSize} columns={6} /> : paginatedTickets.map((ticket) => {
                 // BUG-D3-008: the whole row is the one way to open a ticket. The
                 // chevron and the highlighted row show that, so there is no
                 // separate "View" button doing the same thing.

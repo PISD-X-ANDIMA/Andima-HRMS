@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { pageList, paginationClass as p } from "@/components/ui/pagination";
@@ -14,8 +12,6 @@ type PageCapsuleProps = {
   totalPages: number;
   /** Halaman di state komponen: tombol biasa. */
   onPageChange?: (page: number) => void;
-  /** Halaman di URL: tautan per halaman (dipakai UrlPageCapsule). */
-  hrefFor?: (page: number) => string;
   /** Awalan data-testid tombol (D4: "btn-page" -> btn-page-prev, btn-page-3, btn-page-next). */
   testIdPrefix?: string;
 };
@@ -25,7 +21,7 @@ type PageCapsuleProps = {
  *   ‹ 1 2 3 4 5 … 24 ›   /   ‹ 1 … 4 5 6 … 24 ›
  * Halaman aktif ditandai lingkaran biru yang bergeser halus saat pindah halaman.
  */
-export default function PageCapsule({ page, totalPages, onPageChange, hrefFor, testIdPrefix }: PageCapsuleProps) {
+export default function PageCapsule({ page, totalPages, onPageChange, testIdPrefix }: PageCapsuleProps) {
   const { language } = useLanguage();
   const isId = language === "id";
   const listRef = useRef<HTMLDivElement>(null);
@@ -46,11 +42,6 @@ export default function PageCapsule({ page, totalPages, onPageChange, hrefFor, t
 
   const control = (target: number, disabled: boolean, className: string, children: React.ReactNode, extra: { label?: string; current?: boolean; id: string | number }) => {
     const common = { className, "aria-label": extra.label, "aria-current": extra.current ? ("page" as const) : undefined, "data-testid": testId(extra.id) };
-    if (hrefFor) {
-      return disabled
-        ? <span {...common} aria-disabled="true">{children}</span>
-        : <Link {...common} href={hrefFor(target)}>{children}</Link>;
-    }
     return <button {...common} type="button" disabled={disabled} onClick={() => onPageChange?.(target)}>{children}</button>;
   };
 
@@ -84,14 +75,3 @@ export default function PageCapsule({ page, totalPages, onPageChange, hrefFor, t
   );
 }
 
-/** Untuk halaman server yang menyimpan halaman di URL (Feedback & Reward): tautan yang mengganti ?<pageParam>=. */
-export function UrlPageCapsule({ page, totalPages, pageParam = "page" }: { page: number; totalPages: number; pageParam?: string }) {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const hrefFor = (target: number) => {
-    const query = new URLSearchParams(searchParams.toString());
-    query.set(pageParam, String(target));
-    return `${pathname}?${query.toString()}`;
-  };
-  return <PageCapsule page={page} totalPages={totalPages} hrefFor={hrefFor} />;
-}

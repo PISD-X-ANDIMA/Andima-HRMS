@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getNeonSql } from '@/app/squad-d2/src/lib/supabaseServer';
+import { getDbSql } from '@/app/squad-d2/src/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,9 +56,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const sql = getNeonSql();
+    const sql = getDbSql();
 
-    // 2. Tarik data dari tabel/view ber-prefix d2_ secara paralel via Neon SQL
+    // 2. Tarik data dari tabel/view ber-prefix d2_ secara paralel via SQL
     const [acceptedRows, candidateRows, historyRows, evalRows] = await Promise.all([
       // View karyawan diterima untuk perhitungan Time-to-Hire (safe fallback jika view belum dibuat)
       sql`SELECT * FROM d2_accepted_employees`.catch(() => []),

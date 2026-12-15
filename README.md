@@ -33,7 +33,7 @@ Aplikasi **Human Resource Management System (HRMS)** terpadu untuk **PT. Andima 
 | `react`, `react-dom` | `19.2.8` | UI rendering |
 | `@prisma/client`, `@prisma/adapter-pg`, `prisma` | `7.10.1` | Prisma Client & PostgreSQL pool adapter untuk D1–D4 |
 | `pg`, `@types/pg` | `^8.23.1` | Koneksi pool PostgreSQL |
-| `@supabase/ssr`, `@supabase/supabase-js` | `^0.12.7`, `^2.117.2` | Client adapter menuju internal API `/api/neon` |
+| `@supabase/ssr`, `@supabase/supabase-js` | `^0.12.7`, `^2.117.2` | Client adapter menuju internal API `/api/db` |
 | `@vladmandic/human` | `3.3.6` | Deteksi & pengenalan wajah di browser (presensi biometrik D3) |
 | `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` | `^3.1181.0` | Penyimpanan file opsional berbasis S3/R2 (dokumen D2) |
 | `nodemailer` | `^10.1.0` | Pengiriman email notifikasi kandidat (D2) |
@@ -68,7 +68,7 @@ Isi variabel berikut di `.env.local`:
 | --- | --- | --- |
 | `DATABASE_URL` | `postgresql://USER:PASS@HOST-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require` | Connection string PostgreSQL/Neon (disarankan memakai endpoint `-pooler`) |
 | `AUTH_SECRET` | *(min. 32 karakter acak)* | Kunci penandatanganan JWT sesi login. Buat dengan:<br>`node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
-| `NEXT_PUBLIC_SUPABASE_URL` | `http://neon.local/api/neon` | **Jangan diganti ke `supabase.co`** — mengarahkan adapter ke API Neon internal |
+| `NEXT_PUBLIC_SUPABASE_URL` | `http://db.local/api/db` | **Jangan diganti ke `supabase.co`** — mengarahkan adapter ke API Neon internal |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `neon-public` | Kunci publik adapter internal |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `neon-public` | Kunci anon adapter internal |
 | `SUPABASE_SERVICE_ROLE_KEY` | *(string acak rahasia, server-only)* | Kunci internal server untuk API D1 & D2 (jangan diawali `NEXT_PUBLIC_`) |
@@ -77,17 +77,17 @@ Isi variabel berikut di `.env.local`:
 #### Variabel Opsional (Sesuai Fitur yang Digunakan)
 | Variabel | Keterangan |
 | --- | --- |
-| `NEON_STORAGE_DIR` | Folder lokal penyimpanan file upload jika tidak memakai S3 (default `.neon-storage`). Pastikan folder ini bisa ditulis oleh user proses Node.js di server. |
-| `NEON_PUBLIC_BUCKETS` | Daftar nama bucket publik (dipisah koma, default kosong). |
+| `STORAGE_DIR` | Folder lokal penyimpanan file upload jika tidak memakai S3 (default `.neon-storage`). Pastikan folder ini bisa ditulis oleh user proses Node.js di server. |
+| `PUBLIC_BUCKETS` | Daftar nama bucket publik (dipisah koma, default kosong). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Konfigurasi SMTP untuk email notifikasi kandidat D2 (`nodemailer`). |
 | `MID_INTEGRATION_API_KEY` | API key untuk endpoint integrasi MID (`/api/v1/integrations/mid/metrics`). |
-| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_BUCKET_CERTIFICATES` | Konfigurasi S3 / R2 / Neon Object Storage untuk penyimpanan dokumen pelamar D2 secara persisten. |
+| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `STORAGE_BUCKET`, `STORAGE_BUCKET_CERTIFICATES` | Konfigurasi S3 / R2 / Neon Object Storage untuk penyimpanan dokumen pelamar D2 secara persisten. |
 
 ---
 
 ## 3. Cara Menjalankan Migrasi Database
 
-Proyek ini menggunakan **skema PostgreSQL bersama** (Neon / PostgreSQL 17) dengan berkas migrasi SQL di `database/neon/`, serta **Prisma Client** (`prisma/schema.prisma`) untuk akses data D1–D4.
+Proyek ini menggunakan **skema PostgreSQL bersama** (Neon / PostgreSQL 17) dengan berkas migrasi SQL di `database/schema/`, serta **Prisma Client** (`prisma/schema.prisma`) untuk akses data D1–D4.
 
 ### 3.1 Menjalankan Migrasi SQL ke PostgreSQL / Neon
 Pastikan `DATABASE_URL` sudah diset di terminal (untuk migrasi, gunakan **direct connection** jika tersedia, atau pooled URL yang mendukung DDL):
@@ -95,20 +95,20 @@ Pastikan `DATABASE_URL` sudah diset di terminal (untuk migrasi, gunakan **direct
 export DATABASE_URL="postgresql://USER:PASSWORD@HOST/neondb?sslmode=require"
 ```
 
-Jalankan file migrasi inti di `database/neon/` **secara berurutan**:
+Jalankan file migrasi inti di `database/schema/` **secara berurutan**:
 ```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/01_tabel.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/03_relasi_index.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/04_fungsi_trigger_view.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/05_b2_register.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/08_d3_feedback_audit.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/09_d3_sync_concurrency.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/10_d3_attendance_and_ticket_guards.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/01_tabel.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/03_relasi_index.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/04_fungsi_trigger_view.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/05_b2_register.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/08_d3_feedback_audit.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/09_d3_sync_concurrency.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/10_d3_attendance_and_ticket_guards.sql
 ```
 
 > **Catatan Penting Migrasi:**
-> - `06_relasi_ke_b2_register.sql` dan `07_trigger_di_b2_register.sql` bersifat **opsional** (menyentuh tabel bersama `b2_register` milik MID; jika tidak dijalankan, aplikasi tetap berjalan normal karena relasi virtual ditangani di `lib/neon/schema.ts`).
-> - **`90_ditunda_auth.sql` JANGAN dijalankan** di PostgreSQL/Neon biasa karena bergantung pada `auth.users` / `auth.uid()` milik Supabase; aturan akses & fungsi D3/D4 di Neon sudah di-porting di `lib/neon/ported-functions.ts` dan `lib/neon/d4-rules.ts`.
+> - `06_relasi_ke_b2_register.sql` dan `07_trigger_di_b2_register.sql` bersifat **opsional** (menyentuh tabel bersama `b2_register` milik MID; jika tidak dijalankan, aplikasi tetap berjalan normal karena relasi virtual ditangani di `lib/db/schema.ts`).
+> - **`90_ditunda_auth.sql` JANGAN dijalankan** di PostgreSQL/Neon biasa karena bergantung pada `auth.users` / `auth.uid()` milik Supabase; aturan akses & fungsi D3/D4 di Neon sudah di-porting di `lib/db/ported-functions.ts` dan `lib/db/d4-rules.ts`.
 > - Folder `supabase/migrations-d4/` menyimpan riwayat Supabase. Skrip awal memerlukan `auth.uid()` dan `auth.users` sehingga akan gagal pada PostgreSQL biasa.
 > - Skrip inti di atas menyiapkan bagian D3. Pemasangan lengkap tetap memerlukan tabel akun B2 dan data jabatan serta indikator D1 dari pengelola masing-masing.
 
@@ -127,8 +127,8 @@ Perintah uji membuat basis data sementara di komputer tersebut, menggunakan data
 Untuk pemasangan pada salinan basis data integrasi yang sudah disetujui, pastikan `b2_register`, `d1_job_positions`, `d1_kpi_definitions`, `d3_positions`, dan `d3_d1_position_mappings` tersedia. Pastikan alamat tujuan mengarah ke salinan tersebut dan siapkan cadangan terlebih dahulu. Pada instalasi D4 baru, jalankan kedua perintah berikut secara berurutan.
 
 ```bash
-psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/12_d4_tables.sql
-psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/13_d4_rules_views.sql
+psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/12_d4_tables.sql
+psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/13_d4_rules_views.sql
 ```
 
 Untuk instalasi yang sudah memiliki sebelas tabel D4 beserta katalog V5.1 dan V6, periksa kesesuaian kolom dengan `prisma/schema.prisma` dan jalankan hanya skrip 13 pada salinan uji. Setiap berkas memakai transaksi terpisah. Saat skrip 13 gagal, perubahan dalam skrip itu dibatalkan dan tabel dari skrip 12 tetap ada. Periksa pesan kesalahan sebelum mencoba lagi. Pengelola basis data bersama perlu meninjau hasil uji dan menyetujui penerapan. [Catatan integrasi D4](docs/d4/README.md) menjelaskan pemeriksaan setelah migrasi.
@@ -291,7 +291,7 @@ pm2 restart andima-hrms
 | `npm run lint` | `eslint` | Menjalankan linter ESLint |
 | `npm run typecheck` | `tsc --noEmit` | Pengecekan tipe TypeScript |
 | `npm run generate:prisma` | `prisma generate` | Generate Prisma Client (`lib/generated/prisma`) |
-| `npm run generate:d3-rules` | `node scripts/generate-neon-d3-rules.mjs` | Regenerasi aturan porting D3 untuk Neon |
+| `npm run generate:d3-rules` | `node scripts/generate-d3-rules.mjs` | Regenerasi aturan porting D3 untuk Neon |
 | `npm run test:rls:d3` | `bash scripts/test-d3-profile-rls.sh` | Uji aturan akses profil D3 |
 | `npm run test:session-idle` | `bash scripts/test-d3-automatic-idle-logout.sh` | Uji automatic idle logout D3 |
 
@@ -301,11 +301,11 @@ pm2 restart andima-hrms
 
 ```text
 hrms-gabungan/
-├── app/                     # Next.js App Router (halaman & API routes D1–D4 + /api/neon)
+├── app/                     # Next.js App Router (halaman & API routes D1–D4 + /api/db)
 ├── components/              # Komponen UI bersama (Sidebar, AppShell, LandingPage, dll.)
-├── database/neon/           # Skrip migrasi SQL PostgreSQL/Neon
+├── database/schema/           # Skrip migrasi SQL PostgreSQL/Neon
 ├── docs/                    # Dokumentasi & runbook modul
-├── lib/neon/                # Koneksi DB, Prisma Client (prisma.ts), handler PostgREST, auth, storage
+├── lib/db/                # Koneksi DB, Prisma Client (prisma.ts), handler PostgREST, auth, storage
 ├── modules/d4/              # Logika server & komponen modul D4 (Performance & Training)
 ├── prisma/                  # schema.prisma (56 model & 3 enum untuk D1–D4)
 ├── prisma.config.ts         # Konfigurasi Prisma 7 (membaca DATABASE_URL / .env.local)

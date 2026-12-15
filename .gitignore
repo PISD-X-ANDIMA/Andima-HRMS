@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-rusak-ntfs/
 /out/
 
 # production
@@ -143,3 +144,7 @@ neon.env
 
 # Prisma Client generated from the D1 schema
 /lib/generated/prisma/
+
+# Data D1-D4 untuk Aiven (berisi data pegawai; jangan di-commit)
+database/aiven/0[34]_*.sql
+database/aiven/editor-aiven/0[34]_*.sql

@@ -2,8 +2,8 @@
 
 import { createClient } from "@/utils/supabase/client";
 
-// Web gabungan: klien browser D4 memakai klien bersama yang diarahkan ke API Neon (/api/neon).
-// Akses baris tetap dibatasi: aturan D4 ditiru di lib/neon/d4-rules.ts dan di API D4.
+// Web gabungan: klien browser D4 memakai klien bersama yang diarahkan ke API database (/api/db).
+// Akses baris tetap dibatasi: aturan D4 ditiru di lib/db/d4-rules.ts dan di API D4.
 export function hasSupabaseConfig(): boolean {
   return true;
 }

@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { getPool } from '@/lib/neon/db';
+import { getPool } from '@/lib/db/pool';
 
 export type D1ReportType = 'POSITIONS' | 'KPI' | 'GAP';
 export type D1ExportFormat = 'CSV' | 'EXCEL' | 'PDF';

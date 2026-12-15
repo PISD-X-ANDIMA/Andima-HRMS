@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/d1-server';
 import { getSupabaseApiClient } from '@/utils/supabase/api';
-import { getPrisma } from '@/lib/neon/prisma';
+import { getPrisma } from '@/lib/db/prisma';
 import { scaleMaxOf } from '@/modules/d4/kpi/scale';
 import { KPI_DEFAULT_TARGET, getKpiCategory, weightedScore } from '@/utils/kpiScore';
 import type { CertComplianceItem, GapAnalysisResponse, GapItem, KpiIndicatorItem } from '@/types/gap';

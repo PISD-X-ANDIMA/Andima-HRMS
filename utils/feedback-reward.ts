@@ -4,6 +4,7 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { currentD3EmployeeId } from "@/lib/d3-employee-id";
+import { DEFAULT_TABLE_PAGE_SIZE, TABLE_PAGE_SIZES } from "@/components/hrms/table-page-sizes";
 import type { AuditEntry, EmployeeIdentity, Feedback, OrganizationAccess, Reward } from "@/types/feedback-reward";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
@@ -59,15 +60,16 @@ export function param(params: SearchParams, key: string) {
   return typeof value === "string" ? value : "";
 }
 
-function pageNumber(params: SearchParams) {
-  return Math.max(1, Math.min(100000, Number.parseInt(param(params, "page"), 10) || 1));
+// The current query string limited to the given keys, for the table footers,
+// which change one key (page or page size) and keep the filters.
+export function queryFrom(params: SearchParams, keys: readonly string[]) {
+  const query = new URLSearchParams();
+  for (const key of keys) { const value = param(params, key); if (value) query.set(key, value); }
+  return query.toString();
 }
 
-// Jumlah baris per halaman dari ?page_size= (pilihan "per page" yang sama dengan tabel lain: 10/20/50/100).
-const PAGE_SIZES = [10, 20, 50, 100];
-function pageSizeParam(params: SearchParams) {
-  const size = Number.parseInt(param(params, "page_size"), 10);
-  return PAGE_SIZES.includes(size) ? size : 10;
+function pageNumber(params: SearchParams) {
+  return Math.max(1, Math.min(100000, Number.parseInt(param(params, "page"), 10) || 1));
 }
 
 function periodBounds(period: string) {
@@ -120,8 +122,11 @@ export async function getEmployeeOptions(): Promise<EmployeeIdentity[]> {
 export async function getOverview(params: SearchParams = {}) {
   const { supabase } = await getFeedbackContext();
   const b2EmployeeIds = await getB2EmployeeIds(supabase);
-  const feedbackPageSize = 10;
-  const rewardPageSize = 3;
+  // The dashboard cards keep their own default page sizes (10 feedback, 3
+  // rewards); the table footer can change them through ?feedback_size= and
+  // ?reward_size= (BUG-D3-045).
+  const feedbackPageSize = pageSizeParam(params, "feedback_size", 10);
+  const rewardPageSize = pageSizeParam(params, "reward_size", 3);
   const feedbackPage = Math.max(1, Math.min(100000, Number.parseInt(param(params, "feedback_page"), 10) || 1));
   const rewardPage = Math.max(1, Math.min(100000, Number.parseInt(param(params, "reward_page"), 10) || 1));
   const emptyFollowUps = { NEW: 0, READ: 0, IN_PROGRESS: 0, SUBMITTED: 0 };
@@ -143,24 +148,42 @@ export async function getOverview(params: SearchParams = {}) {
   return { feedback: feedback.data ?? [], rewards: rewards.data ?? [], feedbackCount: feedback.count ?? 0, rewardCount: rewards.count ?? 0, followUps, feedbackPage, rewardPage, feedbackPageSize, rewardPageSize };
 }
 
+// An employee only ever sees their own records, and their own record is the
+// one in d3_user_access (access.employee_id), which is what RLS checks. The
+// B2 source list is read through a policy that matches the older email-based
+// employee row, and for accounts whose two rows differ it came back empty:
+// their list showed 0 records and every detail link from a notification
+// opened a 404 (BUG-D3-043). So employees are filtered by their own row only;
+// HR and managers keep the B2 source filter.
+async function employeeScope(supabase: Awaited<ReturnType<typeof createClient>>, access: { app_role: string; employee_id: string }) {
+  if (access.app_role === "EMPLOYEE") return { own: access.employee_id, b2EmployeeIds: [access.employee_id] };
+  return { own: null, b2EmployeeIds: await getB2EmployeeIds(supabase) };
+}
+
+// Rows per page from ?page_size= (or another key), limited to the sizes the
+// table footer offers plus the list's own default.
+function pageSizeParam(params: SearchParams, key: string, fallback: number) {
+  const requested = Number.parseInt(param(params, key), 10);
+  return requested === fallback || (TABLE_PAGE_SIZES as readonly number[]).includes(requested) ? requested : fallback;
+}
+
 export async function getRecords(kind: "feedback" | "reward", params: SearchParams) {
   const { supabase, access } = await getFeedbackContext();
-  const b2EmployeeIds = await getB2EmployeeIds(supabase);
-  if (!b2EmployeeIds.length) return { records: [], count: 0, page: pageNumber(params), pageSize: pageSizeParam(params) };
+  const { own, b2EmployeeIds } = await employeeScope(supabase, access);
+  const pageSize = pageSizeParam(params, "page_size", DEFAULT_TABLE_PAGE_SIZE);
+  if (!b2EmployeeIds.length) return { records: [], count: 0, page: pageNumber(params), pageSize };
   const page = pageNumber(params);
   const bounds = periodBounds(param(params, "period"));
   const search = param(params, "search").trim().slice(0, 100);
   // The generated Supabase relation type becomes too large when both shaped selects are unioned.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let query: any;
-  const pageSize = pageSizeParam(params);
   // Embedded filters normally leave unmatched parent rows in the result.
   // Only require a matching employee relation when actually searching.
   const searchFields = search ? feedbackFields.replace("d3_employee_feedback_employee_id_fkey(", "d3_employee_feedback_employee_id_fkey!inner(") : feedbackFields;
   if (kind === "feedback") query = supabase.from("d3_employee_feedback").select(searchFields, { count: "exact" }).order("date", { ascending: false }).order("id", { ascending: false });
-  else query = supabase.from("d3_employee_rewards").select(rewardFields, { count: "exact" }).order("date", { ascending: false }).order("id", { ascending: false });
-  query = query.in("employee_id", b2EmployeeIds);
-  if (access.app_role === "EMPLOYEE") query = query.eq("employee_id", access.employee_id);
+  else query = supabase.from("d3_employee_rewards").select(search ? rewardFields.replace("d3_employee_rewards_employee_id_fkey(", "d3_employee_rewards_employee_id_fkey!inner(") : rewardFields, { count: "exact" }).order("date", { ascending: false }).order("id", { ascending: false });
+  query = own ? query.eq("employee_id", own) : query.in("employee_id", b2EmployeeIds);
   if (bounds) query = query.gte("date", bounds.start).lt("date", bounds.end);
   if (search) {
     const safeSearch = search.replace(/[,\%_()*"\\]/g, "").trim();
@@ -171,6 +194,11 @@ export async function getRecords(kind: "feedback" | "reward", params: SearchPara
   const dateTo = param(params, "date_to");
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) query = query.gte("date", dateFrom);
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateTo)) query = query.lte("date", dateTo);
+  const employeeId = param(params, "employee_id");
+  if (employeeId) {
+    if (!b2EmployeeIds.includes(employeeId)) return { records: [], count: 0, page, pageSize };
+    query = query.eq("employee_id", employeeId);
+  }
   if (kind === "feedback") {
     const feedbackType = param(params, "feedback_type");
     const followUpStatus = param(params, "follow_up_status");
@@ -178,14 +206,9 @@ export async function getRecords(kind: "feedback" | "reward", params: SearchPara
     if (followUpStatus) query = query.eq("follow_up_status", followUpStatus);
   }
   if (kind === "reward") {
-    const employeeId = param(params, "employee_id");
     const rewardType = param(params, "reward_type");
     const status = param(params, "status");
     const proposedBy = param(params, "proposed_by");
-    if (employeeId) {
-      if (!b2EmployeeIds.includes(employeeId)) return { records: [], count: 0, page, pageSize };
-      query = query.eq("employee_id", employeeId);
-    }
     if (rewardType) query = query.eq("reward_type", rewardType);
     if (status) query = query.eq("status", status);
     if (proposedBy) query = query.eq("proposed_by", proposedBy);
@@ -198,14 +221,14 @@ export async function getRecords(kind: "feedback" | "reward", params: SearchPara
 export async function getRecord(kind: "feedback" | "reward", id: string) {
   if (!/^[1-9]\d*$/.test(id)) notFound();
   const { supabase, access } = await getFeedbackContext();
-  const b2EmployeeIds = await getB2EmployeeIds(supabase);
+  const { own, b2EmployeeIds } = await employeeScope(supabase, access);
   if (!b2EmployeeIds.length) notFound();
   // Keep the two shaped selects separate from the generated union type.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const query: any = kind === "feedback"
-    ? supabase.from("d3_employee_feedback").select(feedbackFields).eq("id", id).in("employee_id", b2EmployeeIds)
-    : supabase.from("d3_employee_rewards").select(rewardFields).eq("id", id).in("employee_id", b2EmployeeIds);
-  if (access.app_role === "EMPLOYEE") query.eq("employee_id", access.employee_id);
+  let query: any = kind === "feedback"
+    ? supabase.from("d3_employee_feedback").select(feedbackFields).eq("id", id)
+    : supabase.from("d3_employee_rewards").select(rewardFields).eq("id", id);
+  query = own ? query.eq("employee_id", own) : query.in("employee_id", b2EmployeeIds);
   const { data, error } = await query.maybeSingle();
   if (error) queryError(`${kind} detail`, error);
   if (!data) notFound();
@@ -219,11 +242,11 @@ export async function getAudit(params: SearchParams) {
   const page = pageNumber(params);
   const bounds = periodBounds(param(params, "period"));
   let query = supabase.from("d3_feedback_reward_audit_log").select(auditFields, { count: "exact" }).order("created_at", { ascending: false }).order("id", { ascending: false });
-  if (!b2EmployeeIds.length) return { records: [], count: 0, page, pageSize: pageSizeParam(params) };
+  if (!b2EmployeeIds.length) return { records: [], count: 0, page, pageSize: DEFAULT_TABLE_PAGE_SIZE };
   query = query.in("target_employee_id", b2EmployeeIds);
   if (param(params, "module") === "FEEDBACK" || param(params, "module") === "REWARD") query = query.eq("entity_type", param(params, "module"));
   if (bounds) query = query.gte("created_at", `${bounds.start}T00:00:00+07:00`).lt("created_at", `${bounds.end}T00:00:00+07:00`);
-  const pageSize = pageSizeParam(params);
+  const pageSize = pageSizeParam(params, "page_size", DEFAULT_TABLE_PAGE_SIZE);
   const { data, error, count } = await query.range((page - 1) * pageSize, page * pageSize - 1).returns<AuditEntry[]>();
   if (error) queryError("audit", error);
   return { records: data ?? [], count: count ?? 0, page, pageSize };

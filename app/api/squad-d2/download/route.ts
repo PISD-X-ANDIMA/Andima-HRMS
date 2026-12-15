@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  getNeonSql,
-  getNeonS3Client,
-  getNeonStorageBucket,
-  getNeonCertificateBucket,
-  hasNeonObjectStorage
+  getDbSql,
+  getS3Client,
+  getStorageBucket,
+  getCertificateBucket,
+  hasObjectStorage
 } from '@/app/squad-d2/src/lib/supabaseServer';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
-import { getObject } from '@/lib/neon/storage';
+import { getObject } from '@/lib/db/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
 
   if (candidateId && candidateId !== 'c-rusdi-default') {
     try {
-      const sql = getNeonSql();
+      const sql = getDbSql();
       const rows = await sql`
         SELECT * FROM d2_candidates WHERE id::text = ${candidateId} LIMIT 1
       `;
@@ -95,8 +95,8 @@ export async function GET(request: NextRequest) {
 
   const rawFilePath = isCertificate ? candidate?.certificate_file_path : candidate?.cv_file_path;
   if (typeof rawFilePath === 'string' && rawFilePath && !rawFilePath.includes('://')) {
-    const cvBucket = getNeonStorageBucket();
-    const certBucket = getNeonCertificateBucket();
+    const cvBucket = getStorageBucket();
+    const certBucket = getCertificateBucket();
     const bucket = isCertificate ? certBucket : cvBucket;
     const [prefix, ...rest] = rawFilePath.split('/');
     const hasBucketPrefix = [cvBucket, certBucket, 'd2-applicant-resumes', 'd2-certificates', 'd2_certificates'].includes(prefix);
@@ -108,12 +108,12 @@ export async function GET(request: NextRequest) {
       'Cache-Control': 'private, no-store',
     };
 
-    if (hasNeonObjectStorage()) {
+    if (hasObjectStorage()) {
       try {
-        const result = await getNeonS3Client().send(new GetObjectCommand({ Bucket: storageBucket, Key: key }));
+        const result = await getS3Client().send(new GetObjectCommand({ Bucket: storageBucket, Key: key }));
         if (result.Body) return new NextResponse(new Uint8Array(await result.Body.transformToByteArray()), { headers: responseHeaders });
       } catch (error) {
-        console.warn('[Download API] Neon Object Storage download failed:', error instanceof Error ? error.name : 'Unknown error');
+        console.warn('[Download API] S3 Object Storage download failed:', error instanceof Error ? error.name : 'Unknown error');
       }
     }
 

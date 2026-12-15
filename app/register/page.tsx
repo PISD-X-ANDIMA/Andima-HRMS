@@ -114,7 +114,7 @@ export default function RegisterPage() {
           password,
           options: {
             emailRedirectTo,
-            // Versi Neon: data profil ikut dikirim dan disimpan langsung ke b2_register oleh /api/neon/auth/v1/signup.
+            // Versi web gabungan: data profil ikut dikirim dan disimpan langsung ke b2_register oleh /api/db/auth/v1/signup.
             data: {
               full_name: fullName.trim(),
               position_id: positionId,
@@ -131,7 +131,7 @@ export default function RegisterPage() {
           throw new Error('Email ini sudah terdaftar. Gunakan halaman Login.');
         }
 
-        // Baris b2_register sudah dibuat oleh signUp (lihat lib/neon/auth.ts), jadi tidak perlu insert terpisah.
+        // Baris b2_register sudah dibuat oleh signUp (lihat lib/db/auth.ts), jadi tidak perlu insert terpisah.
 
         setSuccessMessage(`Registration successful! Your ID is ${employeeId}. Redirecting to login page...`);
         window.setTimeout(() => router.replace('/login'), 1500);

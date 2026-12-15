@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getNeonSql } from '@/app/squad-d2/src/lib/supabaseServer';
+import { getDbSql } from '@/app/squad-d2/src/lib/supabaseServer';
 import { ApplicationHistoryItem } from '@/app/squad-d2/src/types/candidate';
 import { formatOrdinal } from '@/utils/formatOrdinal';
 
@@ -77,7 +77,7 @@ const MOCK_HISTORY_STORE: Record<string, ApplicationHistoryItem[]> = {
  */
 export async function GET(request: NextRequest) {
   const startTime = performance.now();
-  const sql = getNeonSql();
+  const sql = getDbSql();
 
   try {
     const { searchParams } = new URL(request.url);
@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
     let candidateName = '';
     let currentCandidate: any = null;
 
-    // 1. If candidateId provided, fetch candidate from d2_candidates via Neon SQL
+    // 1. If candidateId provided, fetch candidate from d2_candidates via SQL
     if (candidateId) {
       const rows = await sql`
         SELECT * FROM d2_candidates WHERE id::text = ${candidateId} LIMIT 1
@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 2. Fetch all candidate tickets for this applicant from d2_candidates via Neon SQL
+    // 2. Fetch all candidate tickets for this applicant from d2_candidates via SQL
     let applicantTickets: any[] = [];
     if (resolvedEmail || resolvedNik || candidateName || candidateId) {
       try {
@@ -131,11 +131,11 @@ export async function GET(request: NextRequest) {
           }
         }
       } catch (err) {
-        console.warn('[Squad D2 API] Warning fetching applicant tickets via Neon SQL:', err);
+        console.warn('[Squad D2 API] Warning fetching applicant tickets via SQL:', err);
       }
     }
 
-    // 3. Resolve Job Titles for all tickets from d1_job_positions via Neon SQL
+    // 3. Resolve Job Titles for all tickets from d1_job_positions via SQL
     const jobTitleMap = new Map<string, string>();
     jobTitleMap.set('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Backend Engineer');
     jobTitleMap.set('38e72174-8f1f-4ad5-bcc4-f3a149d6fa16', 'Analis');
@@ -151,7 +151,7 @@ export async function GET(request: NextRequest) {
       } catch {}
     }
 
-    // 4. Query history records from Neon DB d2_application_history
+    // 4. Query history records from database d2_application_history
     let dbHistoryRows: any[] = [];
     if (resolvedEmail || resolvedNik || applicantTickets.length > 0 || candidateId) {
       try {
@@ -177,7 +177,7 @@ export async function GET(request: NextRequest) {
           dbHistoryRows = rows;
         }
       } catch (err) {
-        console.warn('[Squad D2 API] Warning fetching history rows via Neon SQL:', err);
+        console.warn('[Squad D2 API] Warning fetching history rows via SQL:', err);
       }
     }
 
@@ -301,7 +301,7 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // Asynchronously backfill missing history records into Neon DB d2_application_history
+    // Asynchronously backfill missing history records into database d2_application_history
     if (missingHistoryInserts.length > 0) {
       Promise.all(
         missingHistoryInserts.map((item) =>
@@ -318,7 +318,7 @@ export async function GET(request: NextRequest) {
             )
           `
         )
-      ).catch((e) => console.warn('[Squad D2 API] Warning syncing missing history to Neon:', e));
+      ).catch((e) => console.warn('[Squad D2 API] Warning syncing missing history to the database:', e));
 
       /* --- Supabase Fetch (Archived for History) ---
       fetch(`${baseUrl}/rest/v1/d2_application_history`, {
@@ -402,7 +402,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const sql = getNeonSql();
+    const sql = getDbSql();
     const body = await request.json();
     const {
       candidate_id,
@@ -425,7 +425,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Insert into Neon DB d2_application_history
+    // Insert into database d2_application_history
     const inserted = await sql`
       INSERT INTO d2_application_history (
         candidate_id, email, nik, full_name, job_id, job_title,

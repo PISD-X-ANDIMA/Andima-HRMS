@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getNeonSql } from '@/app/squad-d2/src/lib/supabaseServer';
+import { getDbSql } from '@/app/squad-d2/src/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: NextRequest) {
   try {
-    const sql = getNeonSql();
+    const sql = getDbSql();
     const { searchParams } = new URL(request.url);
     const candidateId = searchParams.get('candidateId');
     const employeeId = searchParams.get('employeeId');
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     let data: any[] = [];
     let resolvedView = 'v_d2_accepted_employees';
 
-    // 1. Try querying v_d2_accepted_employees via Neon SQL
+    // 1. Try querying v_d2_accepted_employees via SQL
     try {
       data = await sql`
         SELECT * FROM v_d2_accepted_employees
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
           ORDER BY accepted_at DESC
         `;
       } catch {
-        // 3. Direct JOIN fallback if views are not created yet in Neon DB
+        // 3. Direct JOIN fallback if views are not created yet in database
         resolvedView = 'd2_application_history_join';
         data = await sql`
           SELECT

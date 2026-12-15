@@ -83,7 +83,7 @@ export default function PosisiKompetensiShell({
           return;
         }
 
-        // Web gabungan: role dari b2_register (sumber role bersama), bukan d3_user_access yang tidak lagi disinkronkan di Neon.
+        // Web gabungan: role dari b2_register (sumber role bersama), bukan d3_user_access yang tidak lagi disinkronkan di database.
         const { data: access } = await supabase
           .from("b2_register")
           .select("app_role")

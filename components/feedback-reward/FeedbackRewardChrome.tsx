@@ -3,9 +3,6 @@ import { Award, ClipboardCheck, Gift, MessageSquareText } from "lucide-react";
 import type { ReactNode } from "react";
 import { TranslatedText } from "@/components/i18n/LocalizedText";
 import BackLink from "@/components/ui/BackLink";
-import { UrlPaginationInfo } from "@/components/ui/PaginationInfo";
-import { paginationClass as p } from "@/components/ui/pagination";
-import { UrlPageCapsule } from "@/components/ui/PageCapsule";
 import { cardClass, pageTitleClass, segmentedClass } from "@/components/ui/styles";
 import type { TranslationKey } from "@/lib/i18n";
 
@@ -59,16 +56,4 @@ export function FeedbackMetric({ label, value, icon, tone = "blue", detail }: { 
     navy: "bg-slate-100 text-slate-700",
   }[tone];
   return <article className={`min-w-0 ${cardClass} p-5`}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold text-slate-600">{label}</p><p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">{value}</p>{detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}</div><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${toneStyle}`}><Icon className="size-5" aria-hidden="true" /></span></div></article>;
-}
-
-// Same footer as components/hrms/TablePagination.tsx ("Page x of y | per page [10]" + page capsule), with links
-// because the feedback lists keep the page (?page= or pageParam) and ?page_size= in the URL.
-export function FeedbackPagination({ page, totalPages, pageParam = "page", pageSize, withPageSize = false }: { page: number; totalPages: number; pageParam?: string; pageSize?: number; withPageSize?: boolean }) {
-  if (totalPages <= 1 && !withPageSize) return null;
-  return (
-    <div className={p.nav}>
-      <UrlPaginationInfo page={page} totalPages={totalPages} pageSize={pageSize ?? 10} withPageSize={withPageSize} />
-      <UrlPageCapsule page={page} totalPages={totalPages} pageParam={pageParam} />
-    </div>
-  );
 }

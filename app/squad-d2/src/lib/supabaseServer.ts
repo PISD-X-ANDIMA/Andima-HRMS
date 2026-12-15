@@ -10,10 +10,10 @@ import { Candidate, CandidateWithJob, AuditLog, CandidateStatus, JobPost } from 
 import type { JobOpeningItem } from '../types/job';
 import { mapStatusToStage } from '../types/kanban';
 import type { InterviewDetails } from './emailService';
-import { getPrisma } from '@/lib/neon/prisma';
+import { getPrisma } from '@/lib/db/prisma';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { putObject } from '@/lib/neon/storage';
+import { putObject } from '@/lib/db/storage';
 
 export function getDatabaseUrl(): string {
   const url = process.env.DATABASE_URL;
@@ -33,7 +33,7 @@ function normalizePrismaRows<T extends Record<string, unknown>>(rows: T[]): T[] 
   });
 }
 
-export function getNeonSql() {
+export function getDbSql() {
   const prisma = getPrisma();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return async function prismaSql(strings: TemplateStringsArray, ...values: unknown[]): Promise<any[]> {
@@ -79,14 +79,14 @@ interface DbInsertResult<T> {
 }
 
 /**
- * Neon Object Storage S3 Client (Branch-aware S3-compatible Blob Storage)
+ * S3 Object Storage S3 Client (Branch-aware S3-compatible Blob Storage)
  */
-export function hasNeonObjectStorage() {
+export function hasObjectStorage() {
   return [process.env.AWS_ENDPOINT_URL_S3, process.env.AWS_ACCESS_KEY_ID, process.env.AWS_SECRET_ACCESS_KEY]
     .some((value) => Boolean(value?.trim()));
 }
 
-export function getNeonS3Client(): S3Client {
+export function getS3Client(): S3Client {
   const endpoint = (process.env.AWS_ENDPOINT_URL_S3 || '').trim();
   const accessKeyId = (process.env.AWS_ACCESS_KEY_ID || '').trim();
   const secretAccessKey = (process.env.AWS_SECRET_ACCESS_KEY || '').trim();
@@ -101,7 +101,7 @@ export function getNeonS3Client(): S3Client {
     secretAccessKey.endsWith('...')
   ) {
     throw new Error(
-      'Kredensial Neon Object Storage pada environment variables (.env.local / Vercel) belum diisi atau masih menggunakan nilai placeholder (br-xxx / nak_live_... / ...). Silakan isi AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, dan AWS_SECRET_ACCESS_KEY asli dari Neon Console (tab Object Storage).'
+      'Kredensial S3 Object Storage pada environment variables (.env.local / Vercel) belum diisi atau masih menggunakan nilai placeholder (br-xxx / nak_live_... / ...). Silakan isi AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, dan AWS_SECRET_ACCESS_KEY asli dari Neon Console (tab Object Storage).'
     );
   }
 
@@ -112,27 +112,27 @@ export function getNeonS3Client(): S3Client {
       accessKeyId,
       secretAccessKey,
     },
-    forcePathStyle: true, // Strictly required for Neon Object Storage
-    requestChecksumCalculation: 'WHEN_REQUIRED', // Required for AWS SDK v3 compatibility with Neon Object Storage
+    forcePathStyle: true, // Strictly required for S3 Object Storage
+    requestChecksumCalculation: 'WHEN_REQUIRED', // Required for AWS SDK v3 compatibility with S3 Object Storage
   });
 }
 
-export function getNeonStorageBucket(): string {
-  return (process.env.NEON_STORAGE_BUCKET || 'd2-applicant-resumes').trim();
+export function getStorageBucket(): string {
+  return (process.env.STORAGE_BUCKET || process.env.NEON_STORAGE_BUCKET || 'd2-applicant-resumes').trim();
 }
 
-export function getNeonCertificateBucket(): string {
-  return (process.env.NEON_STORAGE_BUCKET_CERTIFICATES || 'd2-certificates').trim();
+export function getCertificateBucket(): string {
+  return (process.env.STORAGE_BUCKET_CERTIFICATES || process.env.NEON_STORAGE_BUCKET_CERTIFICATES || 'd2-certificates').trim();
 }
 
 /**
- * Generate Presigned Download URL or Stream for an object from Neon Object Storage
+ * Generate Presigned Download URL or Stream for an object from S3 Object Storage
  */
-export async function getNeonStorageDownloadUrl(filePath: string, expiresIn = 3600): Promise<string | null> {
+export async function getStorageDownloadUrl(filePath: string, expiresIn = 3600): Promise<string | null> {
   try {
-    const s3 = getNeonS3Client();
-    const defaultBucket = getNeonStorageBucket();
-    const certBucket = getNeonCertificateBucket();
+    const s3 = getS3Client();
+    const defaultBucket = getStorageBucket();
+    const certBucket = getCertificateBucket();
     let bucket = filePath.startsWith('certificates/') ? certBucket : defaultBucket;
     let key = filePath;
 
@@ -157,32 +157,32 @@ export async function getNeonStorageDownloadUrl(filePath: string, expiresIn = 36
 
     return await getSignedUrl(s3, command, { expiresIn });
   } catch (err) {
-    console.warn('[Squad D2 Neon Storage] Failed to generate presigned URL:', err);
+    console.warn('[Squad D2 Storage] Failed to generate presigned URL:', err);
     return null;
   }
 }
 
 /**
- * Upload applicant resume PDF to Neon Object Storage (S3-compatible) (TR-05, TR-06)
+ * Upload applicant resume PDF to S3 Object Storage (S3-compatible) (TR-05, TR-06)
  */
 export async function uploadApplicantCv(
   fileName: string,
   fileBuffer: ArrayBuffer | Uint8Array,
   contentType = 'application/pdf'
 ): Promise<StorageUploadResult> {
-  // --- Neon Object Storage Implementation ---
+  // --- S3 Object Storage Implementation ---
   try {
     const startTime = Date.now();
-    const bucket = getNeonStorageBucket();
+    const bucket = getStorageBucket();
     const buffer = new Uint8Array(fileBuffer);
-    if (!hasNeonObjectStorage()) {
+    if (!hasObjectStorage()) {
       const result = await putObject(bucket, fileName, buffer.buffer, contentType, false);
       return result.ok
         ? { data: { path: result.key }, error: null }
         : { data: null, error: { message: result.message, statusCode: result.status } };
     }
 
-    await getNeonS3Client().send(
+    await getS3Client().send(
       new PutObjectCommand({
         Bucket: bucket,
         Key: fileName,
@@ -202,17 +202,17 @@ export async function uploadApplicantCv(
     };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error('[Squad D2 Neon Storage] CV Upload error:', message);
+    console.error('[Squad D2 Storage] CV Upload error:', message);
     return {
       data: null,
-      error: { message: `Neon Object Storage upload failed: ${message}` },
+      error: { message: `S3 Object Storage upload failed: ${message}` },
     };
   }
 
 }
 
 /**
- * Upload Applicant Certificate PDF to Neon Object Storage (formerly Supabase Storage bucket 'd2_certificates')
+ * Upload Applicant Certificate PDF to S3 Object Storage (formerly Supabase Storage bucket 'd2_certificates')
  * (Optional document, max 5 MB, PDF)
  */
 export async function uploadApplicantCertificate(
@@ -220,19 +220,19 @@ export async function uploadApplicantCertificate(
   fileBuffer: ArrayBuffer | Uint8Array,
   contentType = 'application/pdf'
 ): Promise<StorageUploadResult> {
-  // --- Neon Object Storage Implementation ---
+  // --- S3 Object Storage Implementation ---
   try {
     const startTime = Date.now();
-    const bucket = getNeonCertificateBucket();
+    const bucket = getCertificateBucket();
     const buffer = new Uint8Array(fileBuffer);
-    if (!hasNeonObjectStorage()) {
+    if (!hasObjectStorage()) {
       const result = await putObject(bucket, fileName, buffer.buffer, contentType, false);
       return result.ok
         ? { data: { path: result.key }, error: null }
         : { data: null, error: { message: result.message, statusCode: result.status } };
     }
 
-    await getNeonS3Client().send(
+    await getS3Client().send(
       new PutObjectCommand({
         Bucket: bucket,
         Key: fileName,
@@ -252,10 +252,10 @@ export async function uploadApplicantCertificate(
     };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error('[Squad D2 Neon Storage] Certificate Upload error:', message);
+    console.error('[Squad D2 Storage] Certificate Upload error:', message);
     return {
       data: null,
-      error: { message: `Neon Object Storage certificate upload failed: ${message}` },
+      error: { message: `S3 Object Storage certificate upload failed: ${message}` },
     };
   }
 
@@ -275,7 +275,7 @@ const toUuidOrNull = (value?: string | null): string | null =>
 let jobOpeningsTableReady = false;
 
 /**
- * Ensure Squad D2 job openings configuration table exists in Neon DB.
+ * Ensure Squad D2 job openings configuration table exists in database.
  */
 export async function ensureD2JobOpeningsTable(): Promise<void> {
   if (jobOpeningsTableReady) return;
@@ -301,7 +301,7 @@ export async function ensureD2JobOpeningsTable(): Promise<void> {
  * Fetch active D1 positions joined with Squad D2 open/closed status for HR management.
  */
 export async function getJobOpeningsForManagement(): Promise<JobOpeningItem[]> {
-  const sql = getNeonSql();
+  const sql = getDbSql();
   await ensureD2JobOpeningsTable();
 
   const rows = await sql`
@@ -353,7 +353,7 @@ export async function upsertJobOpeningStatus(params: {
     return { success: false, error: 'Format job_id tidak valid.' };
   }
 
-  const sql = getNeonSql();
+  const sql = getDbSql();
   try {
     await ensureD2JobOpeningsTable();
 
@@ -435,7 +435,7 @@ export async function upsertJobOpeningStatus(params: {
  * Verify that the selected (or first available) job position is Active in D1 AND Open (is_open = true) in d2_job_openings.
  */
 export async function getActiveJobPostId(preferredJobId?: string): Promise<string | null> {
-  const sql = getNeonSql();
+  const sql = getDbSql();
 
   try {
     await ensureD2JobOpeningsTable();
@@ -469,7 +469,7 @@ export async function getActiveJobPostId(preferredJobId?: string): Promise<strin
       return String(rows[0].id);
     }
   } catch (err) {
-    console.warn('[Squad D2 Neon] Job opening verification error:', err);
+    console.warn('[Squad D2 DB] Job opening verification error:', err);
   }
 
   return null;
@@ -482,7 +482,7 @@ export { DEFAULT_ACTIVE_JOB_POSTS };
  * Fetch list of public job positions: MUST be Active in d1_job_positions AND Open (is_open = true) in d2_job_openings.
  */
 export async function getActiveJobPosts(): Promise<JobPost[]> {
-  const sql = getNeonSql();
+  const sql = getDbSql();
 
   try {
     await ensureD2JobOpeningsTable();
@@ -525,7 +525,7 @@ export async function getActiveJobPosts(): Promise<JobPost[]> {
       }));
     }
   } catch (err) {
-    console.warn('[Squad D2 Neon] Failed to fetch open job positions from d2_job_openings:', err);
+    console.warn('[Squad D2 DB] Failed to fetch open job positions from d2_job_openings:', err);
   }
 
   return [];
@@ -535,7 +535,7 @@ export async function getActiveJobPosts(): Promise<JobPost[]> {
  * Fetch a single open job position by ID (Active in D1 AND is_open = true in d2_job_openings).
  */
 export async function getJobPostById(id: string): Promise<JobPost | null> {
-  const sql = getNeonSql();
+  const sql = getDbSql();
 
   try {
     await ensureD2JobOpeningsTable();
@@ -580,19 +580,19 @@ export async function getJobPostById(id: string): Promise<JobPost | null> {
       };
     }
   } catch (err) {
-    console.warn('[Squad D2 Neon] Failed to fetch open job position by ID:', err);
+    console.warn('[Squad D2 DB] Failed to fetch open job position by ID:', err);
   }
 
   return null;
 }
 
 /**
- * Insert candidate record into d2_candidates table in Neon DB (FR-01.6, TR-01, TR-02)
+ * Insert candidate record into d2_candidates table in database (FR-01.6, TR-01, TR-02)
  */
 export async function insertCandidate(
   payload: Omit<Candidate, 'id' | 'created_at' | 'updated_at'>
 ): Promise<DbInsertResult<Candidate>> {
-  const sql = getNeonSql();
+  const sql = getDbSql();
 
   try {
     const safePayload: Record<string, any> = {
@@ -651,10 +651,10 @@ export async function insertCandidate(
         RETURNING *
       `;
     } catch (insertErr: unknown) {
-      // Fallback if the gender column has not been added to Neon DB yet
+      // Fallback if the gender column has not been added to database yet
       const errMsg = insertErr instanceof Error ? insertErr.message : String(insertErr);
       if (errMsg.toLowerCase().includes('gender')) {
-        console.warn('[Squad D2 Neon] Column "gender" not found on d2_candidates yet; falling back to insert without gender column.');
+        console.warn('[Squad D2 DB] Column "gender" not found on d2_candidates yet; falling back to insert without gender column.');
         insertedRows = await sql`
           INSERT INTO d2_candidates (
             job_id, full_name, nik, email, phone_number,
@@ -715,11 +715,11 @@ export async function insertCandidate(
  * Fetch all candidates with linked job position titles for Kanban board (FR-D2-002, TR-01, TR-06 < 200ms)
  */
 export async function getCandidatesWithJobs(): Promise<CandidateWithJob[]> {
-  const sql = getNeonSql();
+  const sql = getDbSql();
   const startTime = Date.now();
 
   try {
-    // 1. Fetch candidates, job positions, evaluations, and application history concurrently via Neon SQL
+    // 1. Fetch candidates, job positions, evaluations, and application history concurrently via SQL
     const [candRows, posRows, evalRows, histRows] = await Promise.all([
       sql`SELECT * FROM d2_candidates ORDER BY created_at DESC`,
       sql`SELECT id, nama_posisi, departemen FROM d1_job_positions`,
@@ -866,7 +866,7 @@ export async function getCandidatesWithJobs(): Promise<CandidateWithJob[]> {
       };
     });
   } catch (err) {
-    console.error('[Squad D2 Neon] Network exception fetching candidates:', err);
+    console.error('[Squad D2 DB] Network exception fetching candidates:', err);
     return [];
   }
 
@@ -887,7 +887,7 @@ export async function generateAntiRedundantEmployeeId(
   if (tier === 'probation' || tier === 'probationary_staff') prefix = 'PRB';
   if (tier === 'permanent' || tier === 'contract' || tier === 'contract_permanent') prefix = 'EMP';
 
-  const sql = getNeonSql();
+  const sql = getDbSql();
 
   for (let attempt = 0; attempt < 10; attempt++) {
     // Generate a 4-digit unique sequence/random number to minimize initial collisions
@@ -895,7 +895,7 @@ export async function generateAntiRedundantEmployeeId(
     const candidateEmployeeId = `ANDIMA-${year}-${prefix}-${randomSuffix}`;
 
     try {
-      // Pengecekan anti-redundansi terhadap tabel d2_candidates dan d2_application_history via Neon SQL
+      // Pengecekan anti-redundansi terhadap tabel d2_candidates dan d2_application_history via SQL
       const [candRows, histRows] = await Promise.all([
         sql`SELECT id FROM d2_candidates WHERE employee_user_id = ${candidateEmployeeId} LIMIT 1`,
         sql`SELECT id FROM d2_application_history WHERE generated_user_id = ${candidateEmployeeId} LIMIT 1`,
@@ -949,7 +949,7 @@ export async function updateCandidateStatusAndLog(params: {
     interviewDetails, 
     jobTitle 
   } = params;
-  const sql = getNeonSql();
+  const sql = getDbSql();
   const startTime = Date.now();
 
   try {
@@ -960,7 +960,7 @@ export async function updateCandidateStatusAndLog(params: {
     // Validate candidateId format (must be UUID)
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidateId);
     if (!isUuid) {
-      console.warn(`[Squad D2 Neon] candidateId "${candidateId}" is not a valid UUID. Using local mock response.`);
+      console.warn(`[Squad D2 DB] candidateId "${candidateId}" is not a valid UUID. Using local mock response.`);
       return {
         success: true,
         candidate: {
@@ -1032,7 +1032,7 @@ export async function updateCandidateStatusAndLog(params: {
       patchPayload.initial_level = formattedInitialLevel;
     }
 
-    // 1. UPDATE d2_candidates via Neon SQL
+    // 1. UPDATE d2_candidates via SQL
     const patchPromise = sql`
       UPDATE d2_candidates
       SET
@@ -1047,7 +1047,7 @@ export async function updateCandidateStatusAndLog(params: {
       RETURNING *
     `;
 
-    // 2. Prepare Immutable Audit Log Record into d2_audit_logs (TR-09) via Neon SQL
+    // 2. Prepare Immutable Audit Log Record into d2_audit_logs (TR-09) via SQL
     const auditChangeReason = String(reason || `Pipeline stage transitioned from ${oldStatus} to ${newStatus}`).slice(0, 255);
     const auditPromise = sql`
       INSERT INTO d2_audit_logs (
@@ -1067,7 +1067,7 @@ export async function updateCandidateStatusAndLog(params: {
       )
       RETURNING id
     `.catch((e) => {
-      console.warn('[Squad D2 Neon] Audit log insert warning:', e);
+      console.warn('[Squad D2 DB] Audit log insert warning:', e);
       return [];
     });
 
@@ -1143,7 +1143,7 @@ export async function updateCandidateStatusAndLog(params: {
           )
         `;
       } catch (histErr) {
-        console.warn('[Squad D2 Neon] Warning: Failed to record rejection into d2_application_history:', histErr);
+        console.warn('[Squad D2 DB] Warning: Failed to record rejection into d2_application_history:', histErr);
       }
     }
 
@@ -1222,7 +1222,7 @@ export async function updateCandidateStatusAndLog(params: {
           `;
         }
       } catch (acceptErr) {
-        console.warn('[Squad D2 Neon] Warning: Failed to record accepted employee into d2_application_history:', acceptErr);
+        console.warn('[Squad D2 DB] Warning: Failed to record accepted employee into d2_application_history:', acceptErr);
       }
     }
 
@@ -1291,7 +1291,7 @@ export async function updateCandidateStatusAndLog(params: {
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    console.error('[Squad D2 Neon] Exception in updateCandidateStatusAndLog:', err);
+    console.error('[Squad D2 DB] Exception in updateCandidateStatusAndLog:', err);
     return {
       success: false,
       error: `Database error updating status: ${msg}`,
@@ -1315,13 +1315,13 @@ export async function softDeleteCandidate(params: {
 }> {
   const { candidateId, actorName = 'HR Specialist', reason = 'Pelamar dihapus dari papan Kanban (Soft Delete)' } = params;
   const startTime = Date.now();
-  const sql = getNeonSql();
+  const sql = getDbSql();
 
   try {
     const nowIso = new Date().toISOString();
     const rejectionReason = `__SOFT_DELETED__:${reason}`;
 
-    // 1. Soft delete in d2_candidates via Neon SQL: set is_deleted = true, stage = 'deleted', rejection_reason
+    // 1. Soft delete in d2_candidates via SQL: set is_deleted = true, stage = 'deleted', rejection_reason
     await sql`
       UPDATE d2_candidates
       SET
@@ -1377,7 +1377,7 @@ export async function softDeleteCandidate(params: {
  * Fetch Immutable Audit Trail Logs from d2_audit_logs (TR-09)
  */
 export async function getAuditLogs(candidateId?: string, limit = 50): Promise<AuditLog[]> {
-  const sql = getNeonSql();
+  const sql = getDbSql();
 
   try {
     let data: any[];
@@ -1404,7 +1404,7 @@ export async function getAuditLogs(candidateId?: string, limit = 50): Promise<Au
 
     return data as AuditLog[];
   } catch (err) {
-    console.error('[Squad D2 Neon] Exception fetching audit logs:', err);
+    console.error('[Squad D2 DB] Exception fetching audit logs:', err);
     return [];
   }
 

@@ -6,7 +6,6 @@ import { useMemo, useState } from "react";
 import { ArrowRight, Search } from "lucide-react";
 import HrmsStatusPill from "@/components/hrms/HrmsStatusPill";
 import TablePagination, { DEFAULT_TABLE_PAGE_SIZE } from "@/components/hrms/TablePagination";
-import { useStableTableHeight } from "@/components/hrms/useStableTableHeight";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { cardClass, searchInputClass, segmentedClass } from "@/components/ui/styles";
 import type { EmployeeListItem } from "@/types/employee";
@@ -54,7 +53,6 @@ export default function EmployeeTable({ employees, summary }: EmployeeTableProps
   const totalPages = Math.max(1, Math.ceil(visibleEmployees.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const paginatedEmployees = visibleEmployees.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const directoryAreaAttach = useStableTableHeight({ pageSize, rowCount: paginatedEmployees.length, ready: true, fallbackRowHeight: 118, mode: "grid" });
 
   return (
     <div className="mt-5 space-y-5">
@@ -88,13 +86,13 @@ export default function EmployeeTable({ employees, summary }: EmployeeTableProps
         })}
       </div>
 
-      <div ref={directoryAreaAttach} className="flex flex-col">
+      <div className="flex flex-col">
       {visibleEmployees.length === 0 ? (
         <div className="flex flex-1 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-500">
           {copy.noResult}
         </div>
       ) : (
-        <div data-stable-grid className="grid content-start gap-3 sm:grid-cols-2">
+        <div className="grid content-start gap-3 sm:grid-cols-2">
           {paginatedEmployees.map((employee) => (
             <Link
               className={`group relative min-h-[116px] overflow-hidden px-5 py-4 transition hover:border-blue-400 hover:bg-slate-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3B6FF5]/40 ${cardClass}`}

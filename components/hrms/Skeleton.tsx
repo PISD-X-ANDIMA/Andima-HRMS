@@ -133,11 +133,14 @@ type PageSkeletonProps = {
   layout?: "table" | "split" | "form";
   // Pages inside HrmsShell already have their own padded container.
   contained?: boolean;
+  // Extra classes for the content column, e.g. "mx-auto max-w-4xl" for the
+  // narrow form pages, so the skeleton has the width of the page it replaces.
+  bodyClassName?: string;
 };
 
-export function PageSkeleton({ withTopBar = false, stats = 0, layout = "table", contained = true }: PageSkeletonProps) {
+export function PageSkeleton({ withTopBar = false, stats = 0, layout = "table", contained = true, bodyClassName = "" }: PageSkeletonProps) {
   const body = (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${bodyClassName}`}>
       <div className="space-y-2.5 pb-1" aria-hidden="true">
         <SkeletonBlock className="h-4 w-28 rounded-full" />
         <SkeletonBlock className="h-7 w-64 max-w-full" />
@@ -161,6 +164,82 @@ export function PageSkeleton({ withTopBar = false, stats = 0, layout = "table", 
       <LoadingStatus />
       {withTopBar && <SkeletonTopBar />}
       {contained ? <div className={`${pageContainerClass} py-6`}>{body}</div> : body}
+    </div>
+  );
+}
+
+// BUG-D3-044: Employee Profile Management (HR directory). Same blocks as
+// app/employees/page.tsx + EmployeeTable: title and sync button, the signed-in
+// profile card, four counters, search, department chips, a two-column card
+// grid and the table footer, so nothing jumps when the data arrives.
+export function EmployeeDirectorySkeleton() {
+  return (
+    <div className={`min-h-screen ${pageBgClass}`} role="status" aria-live="polite" aria-busy="true">
+      <LoadingStatus />
+      <SkeletonTopBar />
+      <main className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8" aria-hidden="true">
+        <div className="mx-auto w-full max-w-[1376px]">
+          <div className="mb-6 flex flex-col items-start justify-between gap-4 sm:flex-row">
+            <div className="space-y-2.5"><SkeletonBlock className="h-7 w-56 max-w-full" /><SkeletonBlock className="h-3.5 w-80 max-w-full" /></div>
+            <SkeletonBlock className="h-9 w-44 rounded-xl" />
+          </div>
+          <div className="flex min-h-[104px] items-center gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-xs sm:px-6">
+            <SkeletonBlock className="size-12 shrink-0 rounded-xl" />
+            <div className="space-y-2"><SkeletonBlock className="h-4 w-40" /><SkeletonBlock className="h-3 w-24" /></div>
+          </div>
+          <div className="mt-5 space-y-5">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {Array.from({ length: 4 }, (_, card) => (
+                <div key={card} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"><SkeletonBlock className="h-3 w-20" /><SkeletonBlock className="mt-2.5 h-7 w-12" /></div>
+              ))}
+            </div>
+            <SkeletonBlock className="h-10 w-full rounded-xl" />
+            <div className="flex flex-wrap gap-2">{["w-16", "w-24", "w-20", "w-28"].map((width) => <SkeletonBlock key={width} className={`h-8 ${width} rounded-lg`} />)}</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {Array.from({ length: 10 }, (_, card) => (
+                <div key={card} className="flex min-h-[116px] items-start gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-xs">
+                  <SkeletonBlock className="size-11 shrink-0 rounded-xl" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-start justify-between gap-2"><SkeletonBlock className="h-4 w-40 max-w-[60%]" /><SkeletonBlock className="h-5 w-16 rounded-full" /></div>
+                    <SkeletonBlock className="h-3 w-32" />
+                    <div className="flex items-center justify-between pt-2"><SkeletonBlock className="h-3 w-16" /><SkeletonBlock className="h-3 w-20" /></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <SkeletonBlock className="h-12 w-full rounded-xl" />
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// BUG-D3-044: Biometric Registration and Face Attendance. Same blocks as
+// FaceBiometricWorkspace: the header card (registration note or attendance
+// clock), then the camera card with its title row, the round camera and the
+// start button, instead of the generic table skeleton.
+export function BiometricWorkspaceSkeleton() {
+  return (
+    <div className={`relative isolate h-[100dvh] overflow-hidden ${pageBgClass}`} role="status" aria-live="polite" aria-busy="true">
+      <LoadingStatus />
+      <SkeletonTopBar />
+      <div className={`${pageContainerClass} flex h-[calc(100dvh-58px)] min-h-0 flex-col py-3 sm:py-4`} aria-hidden="true">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-xs">
+          <SkeletonBlock className="size-10 shrink-0 rounded-xl" />
+          <div className="space-y-1.5"><SkeletonBlock className="h-3.5 w-48" /><SkeletonBlock className="h-2.5 w-64 max-w-full" /></div>
+        </div>
+        <section className="mx-auto mt-3 flex w-full max-w-[1440px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+            <div className="space-y-1.5"><SkeletonBlock className="h-2.5 w-24" /><SkeletonBlock className="h-3.5 w-20" /></div>
+            <SkeletonBlock className="h-6 w-20 rounded-full" />
+          </div>
+          <div className="mx-auto p-5 sm:p-7" style={{ width: "min(82vw, 45dvh, 430px)", height: "min(82vw, 45dvh, 430px)" }}>
+            <SkeletonBlock className="size-full rounded-full" />
+          </div>
+          <div className="flex justify-center border-t border-slate-100 px-4 py-3 sm:px-5"><SkeletonBlock className="h-11 w-40 rounded-xl" /></div>
+        </section>
+      </div>
     </div>
   );
 }

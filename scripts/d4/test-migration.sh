@@ -19,9 +19,9 @@ pg_ctl -D "$PGHOST/data" -l "$PGHOST/server.log" -o "-k $PGHOST -p $PGPORT -c li
 createdb "$PGDATABASE"
 sql() { psql -Xq -v ON_ERROR_STOP=1 "$@"; }
 sql -Atc "select version()"
-for file in database/neon/{01,03,04,05,08,09,10}_*.sql; do sql -f "$file"; done
-sql -f database/neon/12_d4_tables.sql
-if sql -f database/neon/13_d4_rules_views.sql 2>"$PGHOST/prerequisite.log"; then
+for file in database/schema/{01,03,04,05,08,09,10}_*.sql; do sql -f "$file"; done
+sql -f database/schema/12_d4_tables.sql
+if sql -f database/schema/13_d4_rules_views.sql 2>"$PGHOST/prerequisite.log"; then
   echo 'Unexpected success without B2 and D1' >&2
   exit 1
 fi
@@ -30,11 +30,11 @@ test "$(sql -Atc "select to_regclass('public.d4_kpi_catalog_rows') is null")" = 
 echo 'PASS missing prerequisites leave no partial views'
 sql -f scripts/d4/shared-fixtures.sql
 apply_d4() {
-  sql -f database/neon/12_d4_tables.sql
-  sql -f database/neon/13_d4_rules_views.sql
+  sql -f database/schema/12_d4_tables.sql
+  sql -f database/schema/13_d4_rules_views.sql
 }
 apply_d4
-node_modules/.bin/tsc lib/neon/d4-rules.ts --target es2020 --module commonjs --outDir "$PGHOST" --skipLibCheck
+node_modules/.bin/tsc lib/db/d4-rules.ts --target es2020 --module commonjs --outDir "$PGHOST" --skipLibCheck
 node scripts/d4/check-migration.mjs
 apply_d4
 node scripts/d4/check-migration.mjs --verify

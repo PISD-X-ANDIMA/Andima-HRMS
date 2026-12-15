@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { PAGE_SIZE_OPTIONS, paginationClass as p } from "@/components/ui/pagination";
@@ -54,16 +53,3 @@ export default function PaginationInfo({ page, totalPages, pageSize = 10, onPage
   );
 }
 
-/** Versi untuk halaman server yang menyimpan halaman di URL (Feedback & Reward): ganti ?page_size= dan kembali ke halaman 1. */
-export function UrlPaginationInfo({ page, totalPages, pageSize, withPageSize = true }: { page: number; totalPages: number; pageSize: number; withPageSize?: boolean }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const changePageSize = (size: number) => {
-    const query = new URLSearchParams(searchParams.toString());
-    query.set("page_size", String(size));
-    query.set("page", "1");
-    router.push(`${pathname}?${query.toString()}`);
-  };
-  return <PaginationInfo page={page} totalPages={totalPages} pageSize={pageSize} onPageSizeChange={withPageSize ? changePageSize : undefined} />;
-}
