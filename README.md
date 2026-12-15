@@ -132,6 +132,7 @@ Template lengkap ada di [`.env.example`](.env.example). Lokal → `.env.local`; 
 | `STORAGE_BUCKET` (default `d2-applicant-resumes`), `STORAGE_BUCKET_CERTIFICATES` (default `d2-certificates`) | Nama bucket D2. |
 | `STORAGE_DIR` (default `.neon-storage`) | Folder lokal untuk file yang diunggah lewat `/api/db/storage` (lampiran tiket, sampel wajah D3). Harus bisa ditulis proses Node. |
 | `PUBLIC_BUCKETS` | Daftar bucket yang boleh dibaca tanpa login (dipisah koma). |
+| `DB_POOL_MAX` | Jumlah maksimal koneksi database per server. Default **3 di Vercel**, 10 di server biasa. Turunkan bila slot koneksi Aiven sering penuh. |
 | `MID_INTEGRATION_API_KEY` | API key endpoint integrasi MID `/api/v1/integrations/mid/metrics` (juga menerima `MID_API_KEY` / `INTEGRATION_API_KEY`). |
 | `NEXT_PUBLIC_D4_DATA_MODE=fixture`, `NEXT_PUBLIC_D4_FIXTURE_ROLE`, `…_ROWS`, `…_ALERTS` | **Hanya** untuk pratinjau D4 dengan data contoh di `next dev`. Jangan diisi di production. |
 
@@ -304,7 +305,7 @@ Lint gagal = typecheck dan build tidak dijalankan. Peringatan (*warning*) tidak 
 
 - **Upload file D3** (lampiran tiket, sampel wajah) disimpan di disk lokal (`STORAGE_DIR`). Di Vercel disk tidak permanen (hanya `/tmp`), jadi file bisa hilang. Upload D2 aman bila S3 diisi.
 - **Email laporan otomatis D1** memakai timer di server ([`utils/d1ReportMailer.ts`](utils/d1ReportMailer.ts), `setInterval` tiap menit) yang tidak berjalan andal di serverless.
-- **Batas koneksi Aiven** paket gratis 20, sedangkan setiap instance membuka pool hingga 10 koneksi; saat ramai bisa muncul *too many connections*.
+- **Batas koneksi Aiven** paket gratis 20 untuk semua server sekaligus (Vercel, laptop, server lain). Di Vercel pool dibatasi 3 koneksi per instance, koneksi menganggur ditutup setelah 5 detik, dan transaksi tertinggal diputus setelah 30 detik (lihat `lib/db/pool.ts`). Bila masih penuh, isi `DB_POOL_MAX=2`.
 
 Untuk ketiganya, server sendiri (bagian 10) adalah pilihan paling aman.
 
@@ -459,8 +460,8 @@ Jangan `git push --force` ke `main` (menghapus commit anggota lain). Jangan comm
 | `function crypt(...) does not exist` saat login | Ekstensi `pgcrypto` belum ada di database. Jalankan `database/aiven/01_struktur_d1_d4.sql`. |
 | Diarahkan ke `/login?reason=idle` | Sesi berakhir karena tidak aktif 30 menit. Login ulang. |
 | `Work location is not configured for automatic logout` / `reason=location` | Data pegawai D3 akun itu belum punya lokasi kerja. Isi lokasi kerja di profil pegawai (D3) atau tabel `d3_employee.work_location`. |
-| `/?akses=ditolak` | Akun bukan HR/Manager tetapi membuka D1, D2, atau Presensi & Produktivitas. Cek `b2_register.app_role`. |
-| `too many connections` | Batas koneksi Aiven (paket gratis 20) habis, biasanya di Vercel saat ramai. Kurangi instance atau naikkan paket Aiven. |
+| `/?akses=ditolak` ("That page is only available to HR or Managers") | Akun bukan HR/Manager di `b2_register.app_role`. Jika akunnya HR, cek apakah database sedang penuh/tidak terhubung (lihat baris di atas) dan login ulang setelah role diubah. |
+| `too many connections` / `remaining connection slots are reserved for roles with the SUPERUSER attribute` | Slot koneksi Aiven (paket gratis 20) habis, biasanya oleh instance Vercel. Deploy ulang (instance lama dimatikan), matikan dev server yang tidak dipakai, atau turunkan `DB_POOL_MAX`. Saat database penuh, proxy memakai role dari token login sehingga HR/Manager tidak salah ditolak, tetapi data halaman tetap gagal dimuat sampai slot tersedia. |
 | SQL editor Aiven: *Maximum 10 queries allowed* | Pakai file di `database/aiven/editor-aiven/`, atau jalankan lewat `psql`. |
 | Dev server error `TurbopackInternalError … TaskId no longer exists` / build `Failed to open database … Invalid argument` | Cache `.next` rusak (sering terjadi di partisi NTFS). Hentikan server, pindahkan/hapus folder `.next`, jalankan ulang. Jangka panjang: pindahkan proyek ke partisi Linux. |
 | `Cannot find module './Function.js'` saat `npx prisma …` | File `node_modules` rusak (disk NTFS). Perbaiki disk (`chkdsk /f` di Windows atau `ntfsfix`), lalu `rm -rf node_modules && npm ci`. |

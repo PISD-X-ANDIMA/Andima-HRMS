@@ -31,13 +31,21 @@ export function getPool() {
       .replace(/([?&])(channel_binding|sslmode)=[^&]*/g, "$1")
       .replace(/([?&])&+/g, "$1")
       .replace(/[?&]+$/, "");
+    // Batas koneksi database dipakai bersama semua server yang menyala (Aiven paket gratis: 20). Di Vercel setiap
+    // instance punya pool sendiri dan instance bisa banyak, jadi pool dibuat kecil dan koneksi menganggur cepat ditutup.
+    // DB_POOL_MAX bisa dipakai untuk menyetel ulang tanpa mengubah kode.
+    const serverless = Boolean(process.env.VERCEL);
+    const poolMax = Number(process.env.DB_POOL_MAX) || (serverless ? 3 : 10);
     g.__dbPool = new Pool({
       // SSL aktif kecuali sslmode=disable (PostgreSQL lokal/Tailscale).
       connectionString: cleanedConnectionString,
       ssl: disableSsl ? false : { rejectUnauthorized: true, ca: databaseCa() },
-      max: 10,
-      idleTimeoutMillis: 30_000,
+      max: poolMax,
+      idleTimeoutMillis: serverless ? 5_000 : 30_000,
       connectionTimeoutMillis: 15_000,
+      // Transaksi yang tertinggal terbuka (mis. instance Vercel dibekukan di tengah request) diputus database setelah
+      // 30 detik, supaya tidak menahan slot koneksi dan kunci baris.
+      idle_in_transaction_session_timeout: 30_000,
     });
   }
   return g.__dbPool;

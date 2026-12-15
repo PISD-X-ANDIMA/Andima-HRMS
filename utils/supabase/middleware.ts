@@ -7,6 +7,9 @@ import { isHrOrManager, isStaffOnlyApi, isStaffOnlyPage } from "@/lib/access-rul
 
 // Rute internal yang wajib login (gabungan D1 + D2 + D3).
 // Rute publik D2 (/jobs, /registration-form) sengaja tidak dimasukkan.
+/** Penanda: query role ke database gagal (berbeda dengan akun tidak ditemukan). */
+const ROLE_LOOKUP_FAILED = Symbol("role-lookup-failed");
+
 const protectedPathPrefixes = [
   // D1 - Manajemen Posisi & Kompetensi
   "/manajemen-posisi-dan-kompetensi",
@@ -124,9 +127,17 @@ export async function updateSession(request: NextRequest, extraRequestHeaders: R
         ? getPrisma().b2_register.findFirst({
             where: { auth_user_id: user.id, is_active: true },
             select: { app_role: true },
-          }).catch(() => null)
+          }).catch((error: unknown) => {
+            console.error("[proxy] gagal membaca role dari b2_register:", error instanceof Error ? error.message : error);
+            return ROLE_LOOKUP_FAILED;
+          })
         : Promise.resolve(null),
     ]);
+    // Database sedang tidak bisa dihubungi (mis. slot koneksi penuh): pakai role yang tercatat di token login
+    // (ditandatangani AUTH_SECRET dari b2_register saat login), bukan langsung menganggap akun bukan HR/Manager.
+    const appRole = typeof account === "symbol"
+      ? ((user.app_metadata?.app_role ?? user.user_metadata?.role) as string | undefined)
+      : (account?.app_role as string | undefined);
 
     if (idleResult) {
       const idleSession = Array.isArray(idleResult.data) ? idleResult.data[0] as { status?: string } | undefined : undefined;
@@ -145,7 +156,7 @@ export async function updateSession(request: NextRequest, extraRequestHeaders: R
     }
 
     // Aturan role (lib/access-rules.ts): D1, D2, dan Presensi & Produktivitas D3 hanya untuk HR & Manager.
-    if ((staffOnlyApi || staffOnlyPage) && !isHrOrManager(account?.app_role as string | undefined)) {
+    if ((staffOnlyApi || staffOnlyPage) && !isHrOrManager(appRole)) {
       if (staffOnlyApi) return NextResponse.json({ success: false, message: "Fitur ini hanya untuk HR atau Manager." }, { status: 403 });
       const landingUrl = request.nextUrl.clone();
       landingUrl.pathname = "/";
