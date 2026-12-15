@@ -43,6 +43,79 @@ function escapeHtml(value: unknown): string {
     .replace(/"/g, '&quot;');
 }
 
+type ParsedRecipient = {
+  raw: string;
+  email: string;
+  explicitName: string | null;
+};
+
+function parseRecipient(input: string): ParsedRecipient | null {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+
+  const angleMatch = raw.match(/^(.+?)\s*<([^<>@\s]+@[^<>@\s]+)>$/);
+  if (angleMatch) {
+    const explicitName = angleMatch[1].replace(/^["']|["']$/g, '').trim() || null;
+    const email = angleMatch[2].trim().toLowerCase();
+    return { raw, email, explicitName };
+  }
+
+  return { raw, email: raw.toLowerCase(), explicitName: null };
+}
+
+function fallbackNameFromEmail(email: string): string {
+  const local = email.split('@')[0] || '';
+  const cleaned = local.replace(/[._-]+/g, ' ').replace(/\d+/g, ' ').trim();
+  const genericPrefixes = new Set(['hr', 'hrd', 'admin', 'info', 'noreply', 'no reply', 'support', 'team', 'tim', 'office', 'contact']);
+  if (!cleaned || cleaned.length < 2 || genericPrefixes.has(cleaned.toLowerCase())) {
+    return 'Tim HR & Manajemen';
+  }
+  return cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
+}
+
+async function resolveRecipientNames(parsed: ParsedRecipient[]): Promise<Map<string, string>> {
+  const nameByEmail = new Map<string, string>();
+  const emails = [...new Set(parsed.map((p) => p.email))];
+  if (emails.length === 0) return nameByEmail;
+
+  try {
+    const pool = getPool();
+    const [empRes, regRes] = await Promise.all([
+      pool.query<{ email: string; full_name: string | null }>(
+        `SELECT lower(email) AS email, full_name
+         FROM public.d3_employee
+         WHERE lower(email) = ANY($1::text[]) AND full_name IS NOT NULL`,
+        [emails]
+      ),
+      pool.query<{ email: string; full_name: string | null }>(
+        `SELECT lower(email) AS email, full_name
+         FROM public.b2_register
+         WHERE lower(email) = ANY($1::text[]) AND full_name IS NOT NULL`,
+        [emails]
+      ),
+    ]);
+
+    for (const row of regRes.rows) {
+      if (row.email && row.full_name?.trim()) {
+        nameByEmail.set(row.email, row.full_name.trim());
+      }
+    }
+    for (const row of empRes.rows) {
+      if (row.email && row.full_name?.trim()) {
+        nameByEmail.set(row.email, row.full_name.trim());
+      }
+    }
+  } catch (err) {
+    console.warn('[D1 Report Mailer] Gagal lookup nama penerima dari database:', err instanceof Error ? err.message : err);
+  }
+
+  return nameByEmail;
+}
+
 function getTransporter() {
   const host = process.env.SMTP_HOST?.trim();
   const port = Number(process.env.SMTP_PORT || 587);
@@ -126,8 +199,10 @@ function buildPdfAttachment(dataset: ReportDataset) {
 }
 
 export async function sendD1ReportEmail(settings: D1ReportSettingsRecord): Promise<{ sentTo: string[]; messageId: string; attachmentCount: number }> {
-  const recipients = (settings.recipients || []).map((r) => String(r).trim()).filter(Boolean);
-  if (recipients.length === 0) {
+  const parsedRecipients = (settings.recipients || [])
+    .map(parseRecipient)
+    .filter((r): r is ParsedRecipient => r !== null);
+  if (parsedRecipients.length === 0) {
     throw new Error('Tidak ada email penerima yang terdaftar.');
   }
 
@@ -142,15 +217,16 @@ export async function sendD1ReportEmail(settings: D1ReportSettingsRecord): Promi
   const selectedFormats: D1ExportFormat[] = exportFormats.length ? [...new Set(exportFormats)] : ['CSV'];
 
   const pool = getPool();
-  const [posRes, kpiRes, deptRes, gapRes] = await Promise.all([
+  const [posRes, kpiRes, deptRes, gapRes, dbNames] = await Promise.all([
     pool.query<{
+      id: string;
       job_code: string;
       nama_posisi: string;
       departemen: string;
       level_jabatan: string | null;
       status_posisi: string | null;
     }>(
-      `SELECT job_code, nama_posisi, departemen, level_jabatan, status_posisi
+      `SELECT id, job_code, nama_posisi, departemen, level_jabatan, status_posisi
        FROM public.d1_job_positions
        WHERE COALESCE(status_posisi, 'Active') <> 'Deleted'
        ORDER BY departemen ASC, nama_posisi ASC`
@@ -189,6 +265,7 @@ export async function sendD1ReportEmail(settings: D1ReportSettingsRecord): Promi
        FROM public.d1_gap_analysis_history
        ORDER BY employee_ref, is_dummy, period DESC, captured_at DESC`
     ),
+    resolveRecipientNames(parsedRecipients),
   ]);
 
   const positions = posRes.rows;
@@ -196,7 +273,8 @@ export async function sendD1ReportEmail(settings: D1ReportSettingsRecord): Promi
   const departments = deptRes.rows;
   const gaps = gapRes.rows;
 
-  const activePositions = positions.filter((p) => (p.status_posisi || 'Active') === 'Active').length;
+  const activePosList = positions.filter((p) => (p.status_posisi || 'Active') === 'Active');
+  const activePositions = activePosList.length;
   const inactivePositions = positions.length - activePositions;
 
   const weightByPos = new Map<string, number>();
@@ -204,6 +282,20 @@ export async function sendD1ReportEmail(settings: D1ReportSettingsRecord): Promi
     weightByPos.set(k.position_id, (weightByPos.get(k.position_id) || 0) + Number(k.kpi_weight || 0));
   }
   const compliantPositions = Array.from(weightByPos.values()).filter((w) => w === 100).length;
+  const nonCompliantPositions = activePosList
+    .map((p) => ({ nama_posisi: p.nama_posisi, totalWeight: weightByPos.get(p.id) || 0 }))
+    .filter((p) => p.totalWeight !== 100);
+
+  const gapStatusCounts = new Map<string, number>();
+  let attentionGapCount = 0;
+  for (const g of gaps) {
+    const statusLabel = String(g.status || 'Unknown').trim() || 'Unknown';
+    gapStatusCounts.set(statusLabel, (gapStatusCounts.get(statusLabel) || 0) + 1);
+    const numGap = Number(g.gap);
+    if ((!Number.isNaN(numGap) && numGap < 0) || /below|need|critical|kurang|buruk|warning/i.test(statusLabel)) {
+      attentionGapCount += 1;
+    }
+  }
 
   const dateLabel = new Date().toLocaleDateString('id-ID', {
     timeZone: 'Asia/Jakarta',
@@ -265,56 +357,207 @@ export async function sendD1ReportEmail(settings: D1ReportSettingsRecord): Promi
   };
   const nowStr = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' });
   const scheduleLabel = formatScheduleLabel(settings);
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3000').replace(/\/+$/, '');
+  const dashboardUrl = `${appUrl}/manajemen-posisi-dan-kompetensi`;
 
-  const summaryRows: string[] = [
-    `<tr><td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc;"><b>Total Departemen Aktif</b></td><td style="padding: 8px 10px; border: 1px solid #e2e8f0;">${departments.length}</td></tr>`,
+  const infoRows: Array<[string, string]> = [
+    ['Waktu Dibuat', `${nowStr} WIB`],
+    ['Jadwal Pengiriman', scheduleLabel],
+    ['Total Departemen Aktif', `${departments.length} Departemen`],
   ];
   if (selectedTypes.includes('POSITIONS')) {
-    summaryRows.push(
-      `<tr><td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc;"><b>Total Posisi / Jabatan</b></td><td style="padding: 8px 10px; border: 1px solid #e2e8f0;">${positions.length} (${activePositions} Aktif, ${inactivePositions} Nonaktif)</td></tr>`
-    );
+    infoRows.push(['Total Posisi / Jabatan', `${positions.length} (${activePositions} Aktif, ${inactivePositions} Nonaktif)`]);
   }
   if (selectedTypes.includes('KPI')) {
-    summaryRows.push(
-      `<tr><td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc;"><b>Total Definisi KPI Aktif</b></td><td style="padding: 8px 10px; border: 1px solid #e2e8f0;">${kpis.length} (${compliantPositions} posisi 100% patuh)</td></tr>`
-    );
+    infoRows.push(['Total Definisi KPI Aktif', `${kpis.length} KPI (${compliantPositions} posisi 100% patuh)`]);
   }
   if (selectedTypes.includes('GAP')) {
-    summaryRows.push(
-      `<tr><td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc;"><b>Total Karyawan Gap Analysis</b></td><td style="padding: 8px 10px; border: 1px solid #e2e8f0;">${gaps.length} karyawan</td></tr>`
-    );
+    infoRows.push(['Total Karyawan Gap Analysis', `${gaps.length} Karyawan`]);
+  }
+  infoRows.push(['Jenis Laporan Terpilih', selectedTypes.map((t) => typeLabels[t]).join(', ')]);
+  infoRows.push(['Format Lampiran', `${selectedFormats.join(', ')} (${attachments.length} file terlampir)`]);
+
+  const infoRowsHtml = infoRows
+    .map(([label, val], idx) => {
+      const bg = idx % 2 === 0 ? '#f8fafc' : '#ffffff';
+      return `<tr style="background: ${bg};">
+        <td style="padding: 9px 12px; border-bottom: 1px solid #e2e8f0; color: #475569; width: 42%; font-size: 13px;">${escapeHtml(label)}</td>
+        <td style="padding: 9px 12px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600; font-size: 13px;">${escapeHtml(val)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const alertItems: string[] = [];
+  if (selectedTypes.includes('KPI') && nonCompliantPositions.length > 0) {
+    alertItems.push(`<b>${nonCompliantPositions.length} posisi aktif</b> memiliki total bobot KPI belum 100%`);
+  }
+  if (selectedTypes.includes('GAP') && attentionGapCount > 0) {
+    alertItems.push(`<b>${attentionGapCount} karyawan</b> memiliki hasil Gap Analysis yang perlu ditindaklanjuti`);
   }
 
-  const html = `
-    <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 640px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
-      <div style="background: #1e3765; color: #ffffff; padding: 20px 24px;">
-        <h2 style="margin: 0; font-size: 18px;">Laporan HRMS — Manajemen Posisi &amp; Kompetensi</h2>
-        <p style="margin: 6px 0 0; font-size: 12px; color: #cbd5e1;">Dibuat pada ${escapeHtml(nowStr)} WIB • Jadwal: ${escapeHtml(scheduleLabel)}</p>
-      </div>
-      <div style="padding: 20px 24px;">
-        <p style="margin-top: 0; font-size: 14px;">Berikut ringkasan laporan terbaru dari sistem <b>ANDIMA HRMS</b>:</p>
-        <table style="width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px;">
-          ${summaryRows.join('')}
-        </table>
-        <p style="font-size: 12px; color: #475569; margin-bottom: 6px;">
-          <b>Laporan terpilih:</b> ${escapeHtml(selectedTypes.map((t) => typeLabels[t]).join(', '))}<br/>
-          <b>Format lampiran:</b> ${escapeHtml(selectedFormats.join(', '))} (${attachments.length} file terlampir)
+  const topAlertHtml = alertItems.length > 0
+    ? `<div style="margin: 16px 0; padding: 12px 16px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; color: #991b1b; font-size: 13px; line-height: 1.5; text-align: center;">
+        ⚠️ <b>Perhatian:</b> ${alertItems.join(' dan ')}.
+      </div>`
+    : '';
+
+  const nonCompliantListHtml = nonCompliantPositions
+    .slice(0, 5)
+    .map((p) => `<li style="margin: 3px 0;">${escapeHtml(p.nama_posisi)} (${p.totalWeight === 0 ? 'belum ada KPI' : `${p.totalWeight}%`})</li>`)
+    .join('');
+  const extraNonCompliant = nonCompliantPositions.length > 5 ? `<li style="margin: 3px 0; color: #64748b;">...dan ${nonCompliantPositions.length - 5} posisi lainnya</li>` : '';
+
+  const sectionBHtml = (selectedTypes.includes('POSITIONS') || selectedTypes.includes('KPI'))
+    ? `<div style="margin-top: 18px; padding: 16px 18px; background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #1e3765; border-radius: 8px;">
+        <h3 style="margin: 0 0 8px; font-size: 15px; color: #0f172a;">B. Status Kepatuhan Posisi &amp; KPI</h3>
+        <p style="margin: 0 0 10px; font-size: 13px; color: #475569; line-height: 1.5;">
+          Saat ini terdapat <b>${activePositions} posisi aktif</b> (${inactivePositions} nonaktif) dengan <b>${compliantPositions} posisi</b> yang total bobot KPI-nya sudah mencapai 100%.
         </p>
+        ${nonCompliantPositions.length > 0
+          ? `<div style="padding: 10px 14px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; font-size: 12.5px; color: #991b1b;">
+              <b>⚠️ Catatan — Posisi dengan bobot KPI ≠ 100%:</b>
+              <ul style="margin: 6px 0 0; padding-left: 18px;">${nonCompliantListHtml}${extraNonCompliant}</ul>
+            </div>`
+          : `<div style="padding: 10px 14px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; font-size: 12.5px; color: #166534;">
+              ✅ Seluruh posisi aktif sudah memiliki total bobot KPI 100%.
+            </div>`
+        }
+      </div>`
+    : '';
+
+  const gapRowsHtml = Array.from(gapStatusCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([status, count], idx) => {
+      const bg = idx % 2 === 0 ? '#f8fafc' : '#ffffff';
+      return `<tr style="background: ${bg};">
+        <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #334155;">${escapeHtml(status)}</td>
+        <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #0f172a; font-weight: 600; text-align: right;">${count} karyawan</td>
+      </tr>`;
+    })
+    .join('');
+
+  const sectionCHtml = selectedTypes.includes('GAP')
+    ? `<div style="margin-top: 16px; padding: 16px 18px; background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #1e3765; border-radius: 8px;">
+        <h3 style="margin: 0 0 10px; font-size: 15px; color: #0f172a;">${selectedTypes.includes('POSITIONS') || selectedTypes.includes('KPI') ? 'C' : 'B'}. Sorotan Gap Analysis Karyawan</h3>
+        ${gaps.length > 0
+          ? `<table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden;">
+              <tr style="background: #1e3765; color: #ffffff;">
+                <th style="padding: 9px 12px; text-align: left; font-size: 12.5px;">Status Gap Analysis</th>
+                <th style="padding: 9px 12px; text-align: right; font-size: 12.5px;">Jumlah</th>
+              </tr>
+              ${gapRowsHtml}
+            </table>`
+          : `<p style="margin: 0; font-size: 13px; color: #64748b;">Belum ada data Gap Analysis yang tercatat.</p>`
+        }
+      </div>`
+    : '';
+
+  const nextSectionLetter = (() => {
+    let idx = 1; // A is always present
+    if (sectionBHtml) idx += 1;
+    if (sectionCHtml) idx += 1;
+    return String.fromCharCode(65 + idx);
+  })();
+
+  const attachmentListHtml = attachments
+    .map((att) => `<li style="margin: 3px 0; color: #334155;">${escapeHtml(att.filename)}</li>`)
+    .join('');
+
+  const buildEmailHtml = (recipientName: string) => `
+    <div style="background-color: #f1f5f9; padding: 24px 12px; font-family: Arial, Helvetica, sans-serif; color: #1e293b;">
+      <div style="max-width: 640px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+        <div style="background: linear-gradient(135deg, #0f2347 0%, #1e3765 65%, #2b4c8c 100%); color: #ffffff; padding: 24px 26px; text-align: center;">
+          <div style="font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #93c5fd; font-weight: 700;">
+            ANDIMA HRMS • PT. ANDIMA TRANSPORTINDO
+          </div>
+          <h1 style="margin: 8px 0 6px; font-size: 20px; line-height: 1.3; color: #ffffff;">
+            Laporan Berkala Manajemen Posisi &amp; Kompetensi
+          </h1>
+          <p style="margin: 0; font-size: 12px; color: #cbd5e1;">
+            ${escapeHtml(nowStr)} WIB • Jadwal: ${escapeHtml(scheduleLabel)}
+          </p>
+        </div>
+
+        <div style="padding: 24px;">
+          <p style="margin: 0 0 10px; font-size: 14px; color: #0f172a;">
+            Halo <b>${escapeHtml(recipientName)}</b>,
+          </p>
+          <p style="margin: 0 0 16px; font-size: 13.5px; color: #475569; line-height: 1.6;">
+            Berikut adalah ringkasan laporan terbaru dari sistem <b>ANDIMA HRMS</b> berdasarkan data aktif di database.
+          </p>
+
+          <div style="margin: 14px 0; padding: 12px 16px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; text-align: center; font-size: 14px; font-weight: 700; color: #1e3765;">
+            📊 Ringkasan Laporan Periode ${escapeHtml(dateLabel)}
+          </div>
+
+          ${topAlertHtml}
+
+          <div style="margin-top: 18px;">
+            <h3 style="margin: 0 0 10px; font-size: 15px; color: #0f172a;">A. Informasi &amp; Ringkasan Laporan</h3>
+            <table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+              <tr>
+                <th colspan="2" style="background: #1e3765; color: #ffffff; padding: 10px 12px; text-align: left; font-size: 13px;">
+                  Metadata &amp; Ringkasan Eksekutif
+                </th>
+              </tr>
+              ${infoRowsHtml}
+            </table>
+          </div>
+
+          ${sectionBHtml}
+          ${sectionCHtml}
+
+          <div style="margin-top: 16px; padding: 16px 18px; background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #1e3765; border-radius: 8px;">
+            <h3 style="margin: 0 0 8px; font-size: 15px; color: #0f172a;">${nextSectionLetter}. Lampiran &amp; Tindak Lanjut</h3>
+            <p style="margin: 0 0 8px; font-size: 13px; color: #475569;">File berikut terlampir pada email ini:</p>
+            <ul style="margin: 0 0 16px; padding-left: 18px; font-size: 12.5px;">
+              ${attachmentListHtml}
+            </ul>
+            <div style="text-align: center; margin-top: 12px;">
+              <a href="${escapeHtml(dashboardUrl)}" style="display: inline-block; background: #1e3765; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 10px 20px; border-radius: 6px;">
+                Buka Dashboard ANDIMA HRMS
+              </a>
+            </div>
+          </div>
+
+          <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 12.5px; color: #64748b; line-height: 1.6;">
+            <p style="margin: 0 0 10px;">
+              Email ini dikirim secara otomatis sesuai jadwal laporan D1. Untuk mengubah penerima atau jadwal, silakan buka menu Pengaturan Laporan pada dashboard.
+            </p>
+            <p style="margin: 0; color: #334155;">
+              Salam hangat,<br/>
+              <b>Sistem ANDIMA HRMS — PT. Andima Transportindo</b>
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   `;
 
   const transporter = getTransporter();
   const from = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || 'hrms@andima.co.id';
-  const info = await transporter.sendMail({
-    from,
-    to: recipients.join(', '),
-    subject: `[ANDIMA HRMS] Laporan ${dateLabel}`,
-    html,
-    attachments,
-  });
+  const subject = `[ANDIMA HRMS] Laporan ${dateLabel}`;
 
-  return { sentTo: recipients, messageId: info.messageId, attachmentCount: attachments.length };
+  const sentTo: string[] = [];
+  const messageIds: string[] = [];
+  for (const recipient of parsedRecipients) {
+    const recipientName =
+      recipient.explicitName ||
+      dbNames.get(recipient.email) ||
+      fallbackNameFromEmail(recipient.email);
+
+    const info = await transporter.sendMail({
+      from,
+      to: recipient.raw,
+      subject,
+      html: buildEmailHtml(recipientName),
+      attachments,
+    });
+    sentTo.push(recipient.raw);
+    if (info.messageId) messageIds.push(info.messageId);
+  }
+
+  return { sentTo, messageId: messageIds[0] || '', attachmentCount: attachments.length };
 }
 
 function getJakartaClock(now = new Date()) {
