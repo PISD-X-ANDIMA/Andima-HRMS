@@ -5,6 +5,7 @@ import { getPrisma } from "@/lib/db/prisma";
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { LANGUAGE_COOKIE, normalizeAppLanguage } from "@/lib/language";
+import { getLandingModules } from "@/lib/landing-modules";
 
 export const metadata: Metadata = {
   title: "Pilih Modul",
@@ -23,7 +24,12 @@ export default async function RootPage({ searchParams }: { searchParams: Promise
 
   const account = await getPrisma().b2_register.findFirst({
     where: { auth_user_id: user.id, is_active: true },
-    select: { full_name: true, app_role: true },
+    select: { full_name: true, app_role: true, d3_positions: { select: { code: true } }, d3_departments: { select: { code: true } } },
+  });
+  // Card modul sesuai jabatan & departemen (aturan landing page MID).
+  const modules = getLandingModules({
+    positionCode: account?.d3_positions?.code ?? null,
+    departmentCode: account?.d3_departments?.code ?? null,
   });
 
   const role = (account?.app_role as string | null) ?? null;
@@ -36,6 +42,7 @@ export default async function RootPage({ searchParams }: { searchParams: Promise
   return (
     <LandingPage
       hrmsHref={hrmsHref}
+      modules={modules}
       userName={userName}
       roleLabel={role ? labels[role] ?? role : language === "id" ? "Pengguna HRMS" : "HRMS User"}
       accessDenied={akses === "ditolak"}

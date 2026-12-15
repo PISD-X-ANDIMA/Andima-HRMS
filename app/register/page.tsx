@@ -4,6 +4,7 @@ import React, { useState, useRef, FormEvent, ChangeEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
+import { useGreeting } from '@/lib/greeting';
 
 interface FieldErrors {
   fullName?: string;
@@ -15,20 +16,51 @@ interface FieldErrors {
   departementId?: string;
 }
 
+// Departemen & jabatan sesuai d3_departments / d3_positions di database (urutan & tampilan mengikuti register Andima-MID).
 const B2_DEPARTMENTS = [
-  { id: '72cd470d-216c-48b6-abd9-0cd05a4d8974', name: 'Human Resources' },
-  { id: 'd38c1ed7-abd4-4a57-ab9d-0ba1d396fbfc', name: 'Logistics & Shipment Operations' },
+  { id: '6e116b24-22fe-4b8f-be7e-2159b99022bd', name: 'Human Capital & Culture' },
   { id: '8113ab6f-d5cc-4c94-bbf6-e08047931fab', name: 'Information Technology' },
+  { id: '1653db5f-2b64-418f-b28b-68cb7b9dae8e', name: 'Finance, Accounting & Tax' },
+  { id: '97ac5d35-5da2-4f5d-9d36-78500f403cc7', name: 'Commercial & Customer Success' },
 ] as const;
 
+/** General Director (DIR-GEN) berlaku global; seperti MID, bisa dipilih untuk HCC, FAT, dan COM. */
+const DIRECTOR_POSITION_ID = '4acac2d4-8441-4cd8-bcd3-cf3ce4ca0ee0';
+const DIRECTOR_DEPARTMENTS: readonly string[] = [
+  '6e116b24-22fe-4b8f-be7e-2159b99022bd',
+  '1653db5f-2b64-418f-b28b-68cb7b9dae8e',
+  '97ac5d35-5da2-4f5d-9d36-78500f403cc7',
+];
+
 const B2_POSITIONS = [
-  { id: '40a8e1f1-0713-4e5d-a7af-061b6e5f495c', name: 'Freight Forwarding Specialist', departmentId: 'd38c1ed7-abd4-4a57-ab9d-0ba1d396fbfc' },
-  { id: '96c66ea1-44b6-474f-9410-ad992dd14b93', name: 'HR Administrator', departmentId: '72cd470d-216c-48b6-abd9-0cd05a4d8974' },
-  { id: '265c9357-105c-437c-a244-6897122f17c1', name: 'Tim IT', departmentId: '8113ab6f-d5cc-4c94-bbf6-e08047931fab' },
+  { id: '446c8f5a-e923-4668-924d-75e28002fa03', name: 'HR Manager', departmentId: '6e116b24-22fe-4b8f-be7e-2159b99022bd' },
+  { id: '7f6c629b-2300-4229-8c24-9df137c3cff2', name: 'Associate Officer', departmentId: '6e116b24-22fe-4b8f-be7e-2159b99022bd' },
+  { id: '265c9357-105c-437c-a244-6897122f17c1', name: 'Information Technology', departmentId: '8113ab6f-d5cc-4c94-bbf6-e08047931fab' },
+  { id: '69530b28-b35f-4559-afe5-72c0dde0110d', name: 'Director of Finance, Accounting & Digital Transformation', departmentId: '1653db5f-2b64-418f-b28b-68cb7b9dae8e' },
+  { id: '8669bd7b-bad6-497e-8bbd-39039949224a', name: 'Accounting Associate', departmentId: '1653db5f-2b64-418f-b28b-68cb7b9dae8e' },
+  { id: '8b14d133-0c6c-4867-a807-373cf462e5fe', name: 'Manager of Accounting', departmentId: '1653db5f-2b64-418f-b28b-68cb7b9dae8e' },
+  { id: '4b7c8e36-f133-4e2b-9b98-c1a1554d1545', name: 'Cash Manager', departmentId: '1653db5f-2b64-418f-b28b-68cb7b9dae8e' },
+  { id: 'a8be934a-5d25-46cc-94c7-3be79e3ba035', name: 'Cash Associate', departmentId: '1653db5f-2b64-418f-b28b-68cb7b9dae8e' },
+  { id: '67a8e1ba-daa7-4230-9c82-8dfef7e8fd15', name: 'Tax Manager', departmentId: '1653db5f-2b64-418f-b28b-68cb7b9dae8e' },
+  { id: '44f4f4b2-edb9-46c8-933d-9c0dc0fd3646', name: 'Tax Associate', departmentId: '1653db5f-2b64-418f-b28b-68cb7b9dae8e' },
+  { id: 'bc015ef6-0515-4875-a15d-0f38dbf3d2c3', name: 'Sales Executive', departmentId: '97ac5d35-5da2-4f5d-9d36-78500f403cc7' },
+  { id: '48e90a83-86bd-4bd9-8b34-0fe7da11cc18', name: 'Manager of Customer Success', departmentId: '97ac5d35-5da2-4f5d-9d36-78500f403cc7' },
+  { id: 'ba43f1eb-7e99-4a85-8471-9d3e54e526b9', name: 'Sales Administration Associate', departmentId: '97ac5d35-5da2-4f5d-9d36-78500f403cc7' },
+  { id: '2f1901c6-0617-45ba-852f-9556ed957f21', name: 'Field Agent', departmentId: '97ac5d35-5da2-4f5d-9d36-78500f403cc7' },
 ] as const;
+
+function positionsForDepartment(departmentId: string) {
+  const positions: { id: string; name: string }[] = [];
+  if (!departmentId || DIRECTOR_DEPARTMENTS.includes(departmentId)) positions.push({ id: DIRECTOR_POSITION_ID, name: 'Director' });
+  for (const position of B2_POSITIONS) {
+    if (!departmentId || position.departmentId === departmentId) positions.push(position);
+  }
+  return positions;
+}
 
 export default function RegisterPage() {
   const router = useRouter();
+  const greeting = useGreeting();
   const [fullName, setFullName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -46,7 +78,7 @@ export default function RegisterPage() {
   const [generalError, setGeneralError] = useState<string>('');
   const [successMessage, setSuccessMessage] = useState<string>('');
 
-  const availablePositions = B2_POSITIONS.filter((position) => !departementId || position.departmentId === departementId);
+  const availablePositions = positionsForDepartment(departementId);
 
   const generateNextEmployeeId = async (supabase: ReturnType<typeof createClient>): Promise<string> => {
     const { data, error } = await supabase
@@ -148,14 +180,15 @@ export default function RegisterPage() {
       <div className="w-full min-h-full lg:w-1/2 min-w-0 flex flex-col justify-center p-4 sm:p-8 lg:p-10 relative z-10">
         <div className="w-full max-w-2xl shrink-0 mx-auto p-6 sm:p-9 rounded-3xl bg-gradient-to-b from-white/85 via-white/70 to-white/60 backdrop-blur-2xl border border-white/80 shadow-[0_20px_50px_rgba(7,17,31,0.5),inset_0_2px_4px_rgba(255,255,255,0.9)] relative overflow-hidden">
 
-          {/* Header */}
-          <div className="mb-5 sm:mb-6 relative z-10">
-            <span className="text-xs sm:text-sm text-[#172033] uppercase tracking-widest block mb-1 font-bold">
-              Register Account
-            </span>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-wide text-[#172033] uppercase leading-tight">
-              PT ANDIMA TRANSPORTINDO
-            </h1>
+          {/* Header (sapaan seperti register MID) */}
+          <div className="mb-7 text-left relative z-10">
+            <h2 className="font-[family-name:var(--font-poppins)] text-xl sm:text-2xl font-bold text-[#0D1B2A] tracking-tight">
+              {/* Empty until the browser knows its local hour; the nbsp keeps the line height. */}
+              {greeting ? `${greeting},` : '\u00a0'}
+            </h2>
+            <p className="font-[family-name:var(--font-inter)] text-sm text-[#334155] mt-1.5 font-medium">
+              Please register with your identity.
+            </p>
           </div>
 
           {/* Form */}
@@ -286,8 +319,31 @@ export default function RegisterPage() {
               {fieldErrors.employmentStatus && <p className="text-red-600 text-xs font-semibold mt-1 ml-1">{fieldErrors.employmentStatus}</p>}
             </div>
 
-            {/* Grid Position & Department */}
+            {/* Grid Department & Position (urutan MID: departemen dulu) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {/* Department */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#172033] mb-1">
+                  Department
+                </label>
+                <select
+                  value={departementId}
+                  onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+                    const nextDepartmentId = e.target.value;
+                    setDepartementId(nextDepartmentId);
+                    setPositionId((currentPositionId) =>
+                      positionsForDepartment(nextDepartmentId).some((position) => position.id === currentPositionId) ? currentPositionId : '');
+                    if (fieldErrors.departementId) setFieldErrors((prev) => ({ ...prev, departementId: undefined }));
+                  }}
+                  className={`w-full px-4 py-3 rounded-2xl bg-white/90 text-[#172033] text-sm focus:outline-none border shadow-sm transition-all ${
+                    fieldErrors.departementId ? 'border-red-500 focus:ring-2 focus:ring-red-500/30' : 'border-[#172033]/15 focus:border-[#3B6FF5] focus:ring-2 focus:ring-[#3B6FF5]/30'
+                  }`}
+                >
+                  <option value="">Select Department</option>
+                  {B2_DEPARTMENTS.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+                </select>
+                {fieldErrors.departementId && <p className="text-red-600 text-xs font-semibold mt-1 ml-1">{fieldErrors.departementId}</p>}
+              </div>
               {/* Position */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#172033] mb-1">
@@ -309,31 +365,6 @@ export default function RegisterPage() {
                 {fieldErrors.positionId && <p className="text-red-600 text-xs font-semibold mt-1 ml-1">{fieldErrors.positionId}</p>}
               </div>
 
-              {/* Department */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#172033] mb-1">
-                  Department
-                </label>
-                <select
-                  value={departementId}
-                  onChange={(e: ChangeEvent<HTMLSelectElement>) => {
-                    const nextDepartmentId = e.target.value;
-                    setDepartementId(nextDepartmentId);
-                    setPositionId((currentPositionId) => {
-                      const stillAvailable = B2_POSITIONS.some((position) => position.id === currentPositionId && (!nextDepartmentId || position.departmentId === nextDepartmentId));
-                      return stillAvailable ? currentPositionId : '';
-                    });
-                    if (fieldErrors.departementId) setFieldErrors((prev) => ({ ...prev, departementId: undefined }));
-                  }}
-                  className={`w-full px-4 py-3 rounded-2xl bg-white/90 text-[#172033] text-sm focus:outline-none border shadow-sm transition-all ${
-                    fieldErrors.departementId ? 'border-red-500 focus:ring-2 focus:ring-red-500/30' : 'border-[#172033]/15 focus:border-[#3B6FF5] focus:ring-2 focus:ring-[#3B6FF5]/30'
-                  }`}
-                >
-                  <option value="">Select Department</option>
-                  {B2_DEPARTMENTS.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
-                </select>
-                {fieldErrors.departementId && <p className="text-red-600 text-xs font-semibold mt-1 ml-1">{fieldErrors.departementId}</p>}
-              </div>
             </div>
 
             {/* Error / Success Banner */}
@@ -376,8 +407,29 @@ export default function RegisterPage() {
         </div>
       </div>
 
+      {/* BRAND (logo + nama perusahaan) di kanan, seperti register MID */}
+      <div className="hidden md:flex absolute top-1/2 -translate-y-1/2 right-8 lg:right-16 xl:right-24 z-20 pointer-events-none flex-col items-end text-right max-w-lg">
+        <div className="w-32 sm:w-40 lg:w-48 mb-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Logo-ANDIMA-wzx4gpZx20EFE5IYcH3jqabixELIo3.png"
+            alt="Logo ANDIMA"
+            width={400}
+            height={246}
+            className="w-full h-auto object-contain drop-shadow-lg"
+          />
+        </div>
+        <h1 className="font-[family-name:var(--font-poppins)] text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-wider text-white drop-shadow-md leading-tight">
+          PT. ANDIMA<br />
+          <span className="font-[family-name:var(--font-poppins)] text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-wider text-white drop-shadow-md leading-tight">
+            TRANSPORTINDO
+          </span>
+        </h1>
+      </div>
+
       {/* BACKGROUND IMAGE LOGISTICS */}
       <div className="fixed inset-0 z-0 pointer-events-none">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="https://images.unsplash.com/photo-1578575437130-527eed3abbec?q=80&w=1600&auto=format&fit=crop"
           alt="Cargo Ship Logistics"

@@ -173,87 +173,101 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="relative min-h-screen w-full overflow-x-hidden bg-[#07111F] text-[#0D1B2A] selection:bg-[#3B6FF5] selection:text-white font-[family-name:var(--font-montserrat)]">
+    <main className="relative min-h-dvh w-full overflow-x-hidden bg-[#07111F] text-[#0D1B2A] selection:bg-[#3B6FF5] selection:text-white font-[family-name:var(--font-inter)]">
+      {/* Tampilan mengikuti halaman login Andima-MID (branch main, app/login/page.tsx). */}
+
       {/* 1. BACKGROUND GAMBAR LOGISTIK FULL SCREEN */}
-      <div className="absolute inset-0 z-0">
+      <div className="fixed inset-0 z-0">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="https://images.unsplash.com/photo-1578575437130-527eed3abbec?q=80&w=1600&auto=format&fit=crop"
           alt="Cargo Ship Logistics"
-          className="w-full h-full object-cover object-right opacity-60"
+          className="w-full h-full object-cover object-center lg:object-right opacity-60"
         />
         {/* Soft Blending Gradient Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0D1B2A] via-[#0D1B2A]/85 via-40% to-transparent pointer-events-none" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#07111F] via-transparent to-transparent pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0D1B2A]/95 via-[#0D1B2A]/80 to-[#07111F] lg:bg-gradient-to-r lg:from-[#0D1B2A] lg:via-[#0D1B2A]/85 lg:via-40% lg:to-transparent pointer-events-none" />
+        <div className="hidden lg:block absolute inset-0 bg-gradient-to-t from-[#07111F] via-transparent to-transparent pointer-events-none" />
       </div>
 
       {/* Ambient Light Glows */}
-      <div className="absolute -top-20 -left-20 w-96 h-96 bg-[#18C7C0]/30 rounded-full blur-3xl pointer-events-none z-0" />
-      <div className="absolute -bottom-20 left-1/3 w-96 h-96 bg-[#3B6FF5]/30 rounded-full blur-3xl pointer-events-none z-0" />
+      <div className="fixed -top-16 -left-16 sm:-top-20 sm:-left-20 w-56 h-56 sm:w-96 sm:h-96 bg-[#18C7C0]/30 rounded-full blur-3xl pointer-events-none z-0" />
+      <div className="fixed -bottom-16 left-1/3 sm:-bottom-20 w-56 h-56 sm:w-96 sm:h-96 bg-[#3B6FF5]/30 rounded-full blur-3xl pointer-events-none z-0" />
 
-      {/* 2. BRAND TEXT (TITLE) MENGGUNAKAN FONT SYNE */}
-      <div className="hidden md:flex absolute top-1/2 -translate-y-1/2 right-8 lg:right-16 xl:right-24 z-20 pointer-events-none flex-col items-end text-right max-w-lg">
-        <div className="w-14 h-14 lg:w-16 lg:h-16 flex items-center justify-center shrink-0 mb-4">
-          <img
-            src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Logo-ANDIMA-wzx4gpZx20EFE5IYcH3jqabixELIo3.png"
-            alt="Logo Andima"
-            className="h-full w-full object-contain drop-shadow-[0_3px_10px_rgba(0,0,0,0.55)]"
-          />
+      {/* 2. WRAPPER UTAMA: brand + form */}
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[1800px] flex-col items-center justify-center gap-6 px-4 py-6 sm:gap-8 sm:px-8 sm:py-10 lg:flex-row lg:justify-between lg:gap-12 lg:px-12 xl:px-20 2xl:px-28">
+
+        {/* BRAND (LOGO + TITLE): di HP tampil di atas, di laptop tampil di kanan */}
+        <div className="pointer-events-none order-first flex w-full flex-col items-center text-center lg:order-last lg:max-w-md lg:flex-1 lg:items-end lg:text-right xl:max-w-lg">
+          <div className="mb-3 w-28 sm:mb-4 sm:w-36 lg:w-44 xl:w-48 2xl:w-56">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Logo-ANDIMA-wzx4gpZx20EFE5IYcH3jqabixELIo3.png"
+              alt="Logo ANDIMA"
+              width={400}
+              height={246}
+              className="w-full h-auto object-contain drop-shadow-lg"
+            />
+          </div>
+          <h1 className="font-[family-name:var(--font-poppins)] text-xl sm:text-3xl lg:text-3xl xl:text-4xl 2xl:text-5xl font-extrabold tracking-wider text-white drop-shadow-md leading-tight">
+            PT. ANDIMA<br />
+            <span className="font-[family-name:var(--font-poppins)] font-extrabold tracking-wider text-white drop-shadow-md leading-tight">
+              TRANSPORTINDO
+            </span>
+          </h1>
         </div>
-        <h1 className="font-[family-name:var(--font-syne)] text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-wider text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)] leading-tight">
-          PT. ANDIMA<br />
-          <span className="font-[family-name:var(--font-syne)] text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-wider text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)] leading-tight">TRANSPORTINDO</span>
-        </h1>
-      </div>
 
-      {/* 3. FORM LOGIN CONTAINER */}
-      <div className="relative z-10 min-h-screen w-full flex items-center justify-start px-6 py-8 sm:px-12 lg:px-20">
-        <div className="w-full max-w-xl">
+        {/* 3. FORM LOGIN CONTAINER */}
+        <div className="w-full max-w-md sm:max-w-lg lg:max-w-lg lg:flex-1 xl:max-w-xl 2xl:max-w-2xl">
 
-          {/* FRAME LIQUID GLASS (GLASSMORPHISM ADVANCED) */}
-          <div className="p-8 sm:p-11 rounded-3xl bg-gradient-to-b from-white/85 via-white/70 to-white/60 backdrop-blur-2xl border border-white/80 shadow-[0_20px_50px_rgba(7,17,31,0.5),inset_0_2px_4px_rgba(255,255,255,0.9)] relative overflow-hidden">
+          {/* FRAME LIQUID GLASS */}
+          <div className="relative overflow-hidden p-5 sm:p-7 2xl:p-9 rounded-3xl bg-gradient-to-b from-white/85 via-white/70 to-white/60 backdrop-blur-2xl border border-white/80 shadow-[0_20px_50px_rgba(7,17,31,0.5),inset_0_2px_4px_rgba(255,255,255,0.9)]">
 
             {/* Top Liquid Highlight Specular Glow */}
             <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-3/4 h-32 bg-gradient-to-b from-white/80 to-transparent blur-md pointer-events-none rounded-full" />
 
             {/* Greeting */}
-            <div className="mb-7 text-left relative z-10">
-              <h2 className="font-[family-name:var(--font-syne)] text-xl sm:text-2xl font-bold text-[#0D1B2A] tracking-tight">
+            <div className="mb-5 sm:mb-7 text-left relative z-10">
+              <h2 className="font-[family-name:var(--font-poppins)] text-xl sm:text-2xl 2xl:text-3xl font-bold text-[#0D1B2A] tracking-tight">
                 {/* Empty until the browser knows its local hour; the nbsp keeps the line height. */}
                 {greeting ? `${greeting},` : ' '}
               </h2>
-              <p className="font-[family-name:var(--font-montserrat)] text-sm text-[#334155] mt-1.5 font-medium">
+              <p className="font-[family-name:var(--font-poppins)] text-sm 2xl:text-base text-[#334155] mt-1.5 font-medium">
                 Please sign in with your registered account to access the dashboard.
               </p>
             </div>
 
             {/* Form Fields */}
-            <form onSubmit={handleSubmit} className="space-y-6 font-[family-name:var(--font-montserrat)] relative z-10" noValidate>
+            <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6 font-[family-name:var(--font-inter)] relative z-10" noValidate>
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#0F172A] mb-2.5">
-                  Username
+                <label htmlFor="login-email" className="block text-xs font-bold uppercase tracking-wider text-[#0F172A] mb-2 sm:mb-2.5">
+                  Email
                 </label>
                 <input
+                  id="login-email"
                   type="email"
-                  placeholder="manajemen@andima.co.id"
+                  autoComplete="email"
+                  placeholder="name@andima.co.id"
                   value={email}
                   onChange={(e: ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
                   disabled={isLocked || isPermanentlyBlocked}
-                  className="w-full px-4.5 py-3.5 rounded-xl bg-white/70 backdrop-blur-md text-[#0D1B2A] placeholder-[#64748B] text-sm focus:outline-none transition-all disabled:opacity-50 border border-white/90 shadow-[inset_0_2px_4px_rgba(0,0,0,0.04)] focus:bg-white focus:border-[#3B6FF5] focus:ring-2 focus:ring-[#3B6FF5]/30 font-medium"
+                  className="w-full px-4 py-3 sm:py-3.5 rounded-xl bg-white/70 backdrop-blur-md text-[#0D1B2A] placeholder-[#64748B] text-base sm:text-sm focus:outline-none transition-all disabled:opacity-50 border border-white/90 shadow-[inset_0_2px_4px_rgba(0,0,0,0.04)] focus:bg-white focus:border-[#3B6FF5] focus:ring-2 focus:ring-[#3B6FF5]/30 font-medium"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#0F172A] mb-2.5">
+                <label htmlFor="login-password" className="block text-xs font-bold uppercase tracking-wider text-[#0F172A] mb-2 sm:mb-2.5">
                   Password
                 </label>
                 <div className="relative">
                   <input
+                    id="login-password"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
                     placeholder="••••••••••••"
                     value={password}
                     onChange={(e: ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
                     disabled={isLocked || isPermanentlyBlocked}
-                    className="w-full pl-4.5 pr-12 py-3.5 rounded-xl bg-white/70 backdrop-blur-md text-[#0D1B2A] placeholder-[#64748B] text-sm focus:outline-none transition-all disabled:opacity-50 border border-white/90 shadow-[inset_0_2px_4px_rgba(0,0,0,0.04)] focus:bg-white focus:border-[#3B6FF5] focus:ring-2 focus:ring-[#3B6FF5]/30 font-medium"
+                    className="w-full pl-4 pr-12 py-3 sm:py-3.5 rounded-xl bg-white/70 backdrop-blur-md text-[#0D1B2A] placeholder-[#64748B] text-base sm:text-sm focus:outline-none transition-all disabled:opacity-50 border border-white/90 shadow-[inset_0_2px_4px_rgba(0,0,0,0.04)] focus:bg-white focus:border-[#3B6FF5] focus:ring-2 focus:ring-[#3B6FF5]/30 font-medium"
                   />
 
                   <button
@@ -263,9 +277,11 @@ export default function LoginPage() {
                     onMouseLeave={() => setShowPassword(false)}
                     onTouchStart={() => setShowPassword(true)}
                     onTouchEnd={() => setShowPassword(false)}
+                    onTouchCancel={() => setShowPassword(false)}
                     disabled={isLocked || isPermanentlyBlocked}
                     tabIndex={-1}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#3B6FF5] p-1 transition-colors disabled:opacity-50"
+                    aria-label="Tahan untuk melihat password"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#3B6FF5] p-2 select-none touch-manipulation transition-colors disabled:opacity-50"
                   >
                     {showPassword ? (
                       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -282,28 +298,28 @@ export default function LoginPage() {
               </div>
 
               {(errorMessage || sessionEndNotice) && (
-                <div className="p-4 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-[#DC2626] text-xs sm:text-sm flex items-center gap-2.5 font-semibold backdrop-blur-md">
+                <div role="alert" className="p-3 sm:p-4 rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/30 text-[#DC2626] text-xs sm:text-sm flex items-center gap-2.5 font-semibold backdrop-blur-md">
                   <svg className="w-5 h-5 shrink-0 fill-current" viewBox="0 0 20 20">
                     <path d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" />
                   </svg>
-                  <span>{errorMessage || sessionEndNotice}</span>
+                  <span className="min-w-0 break-words">{errorMessage || sessionEndNotice}</span>
                 </div>
               )}
 
               {successMessage && (
-                <div className="p-4 rounded-xl bg-[#059669]/10 border border-[#059669]/30 text-[#059669] text-xs sm:text-sm flex items-center gap-2.5 font-semibold backdrop-blur-md">
+                <div role="status" className="p-3 sm:p-4 rounded-xl bg-[#059669]/10 border border-[#059669]/30 text-[#059669] text-xs sm:text-sm flex items-center gap-2.5 font-semibold backdrop-blur-md">
                   <svg className="w-5 h-5 shrink-0 fill-current" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                   </svg>
-                  <span>{successMessage}</span>
+                  <span className="min-w-0 break-words">{successMessage}</span>
                 </div>
               )}
 
-              {/* Tombol Login Solid Blue #3B6FF5 dengan Hover #2B5CE5 */}
+              {/* Tombol Login */}
               <button
                 type="submit"
                 disabled={isLocked || isPermanentlyBlocked || isSigningIn}
-                className="w-full py-4 px-5 text-white font-extrabold rounded-xl text-sm tracking-wider uppercase transition-all mt-2 disabled:opacity-50 bg-[#3B6FF5] hover:bg-[#2B5CE5] shadow-[0_8px_25px_rgba(59,111,245,0.4)] active:scale-[0.99] cursor-pointer disabled:cursor-not-allowed font-[family-name:var(--font-montserrat)]"
+                className="w-full py-3.5 sm:py-4 px-5 text-white font-extrabold rounded-xl text-sm tracking-wider uppercase transition-all mt-1 sm:mt-2 disabled:opacity-50 bg-[#3B6FF5] hover:bg-[#2B5CE5] shadow-[0_8px_25px_rgba(59,111,245,0.4)] active:scale-[0.99] cursor-pointer disabled:cursor-not-allowed font-[family-name:var(--font-poppins)]"
               >
                 {isPermanentlyBlocked
                   ? 'ACCOUNT BLOCKED'
@@ -311,20 +327,16 @@ export default function LoginPage() {
                   ? `Please wait ${countdown}s`
                   : isSigningIn ? 'SIGNING IN…' : 'LOGIN'}
               </button>
+
+              {/* MID menaruh tautan "Forgot password?" di sini; web gabungan memakai tautan registrasi. */}
+              <p className="text-sm font-medium text-[#334155]">
+                Don&apos;t have an account?{' '}
+                <Link href="/register" className="inline-block py-1 font-semibold text-[#008CFF] hover:underline">
+                  Register
+                </Link>
+              </p>
             </form>
-
-            <p className="relative z-10 mt-4 text-center text-sm text-[#334155]">
-              Not login ?{' '}
-              <Link href="/register" className="font-bold text-[#3B6FF5] hover:underline">Register</Link>
-            </p>
-
-            {/* Info Demo Credentials */}
-            <div className="mt-7 p-4 rounded-xl bg-white/60 backdrop-blur-md border border-white/80 text-xs text-[#334155] space-y-1 font-[family-name:var(--font-montserrat)] shadow-sm relative z-10">
-              <p className="font-bold text-[#3B6FF5]">Demo Credentials:</p>
-              <p>Login menggunakan akun HRMS yang sudah dipetakan oleh HR Admin.</p>
-            </div>
           </div>
-
         </div>
       </div>
     </main>

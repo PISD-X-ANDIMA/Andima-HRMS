@@ -4,14 +4,16 @@ import { ArrowRight, BarChart3, Briefcase, Building2, HeartHandshake, Lock, Shie
 import LandingLogoutButton from "@/components/landing/LandingLogoutButton";
 import type { AppLanguage } from "@/lib/language";
 import LanguageToggle from "@/components/i18n/LanguageToggle";
+import type { LandingModuleId } from "@/lib/landing-modules";
 
 // Landing page ANDIMA dari D1 (aslinya dari repo Andima-MID, branch feature/B2-login, app/landing-page).
 // Di web gabungan, halaman ini tampil SETELAH login: login -> landing (pilih modul) -> fitur.
 //  - Modul Human Resources membuka fitur HRMS (D1, D2, D3) sesuai role.
-//  - Modul divisi lain belum ada di web ini, jadi ditampilkan sebagai "Belum tersedia".
+//  - Seperti MID, hanya card yang boleh diakses jabatan/departemen user yang ditampilkan (lib/landing-modules.ts).
+//  - Modul divisi lain yang boleh diakses tetapi belum ada di web ini ditampilkan sebagai "Belum tersedia".
 
 type ModuleCard = {
-  id: string;
+  id: LandingModuleId;
   /** true = modul ada di web gabungan ini. */
   available?: boolean;
   code: string;
@@ -97,6 +99,8 @@ const MODULES: ModuleCard[] = [
 type LandingPageProps = {
   /** Tujuan modul Human Resources (sesuai role user). */
   hrmsHref: string;
+  /** Modul yang boleh diakses (urutan mengikuti MODULES). */
+  modules: LandingModuleId[];
   userName: string;
   roleLabel: string;
   /** true bila user non-HR baru saja diarahkan dari halaman khusus HR. */
@@ -116,6 +120,7 @@ const COPY = {
     unavailable: "Not available yet",
     enterAria: "Open module",
     unavailableTitle: "This module is not available in the HRMS web app yet",
+    noModules: "Your account is not linked to any module yet. Please contact the IT administrator.",
   },
   id: {
     badge: "Enterprise Landing Page",
@@ -127,11 +132,13 @@ const COPY = {
     unavailable: "Belum tersedia",
     enterAria: "Masuk modul",
     unavailableTitle: "Modul ini belum tersedia di web HRMS",
+    noModules: "Anda belum terhubung ke modul mana pun. Silakan hubungi Administrator IT.",
   },
 } as const;
 
-export default function LandingPage({ hrmsHref, userName, roleLabel, accessDenied = false, language = "en" }: LandingPageProps) {
+export default function LandingPage({ hrmsHref, modules, userName, roleLabel, accessDenied = false, language = "en" }: LandingPageProps) {
   const copy = COPY[language];
+  const visibleModules = MODULES.filter((module) => modules.includes(module.id));
   return (
     <main className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-[#07111F] font-sans text-slate-100">
       {/* Latar foto pelabuhan dengan gradasi gelap */}
@@ -195,7 +202,7 @@ export default function LandingPage({ hrmsHref, userName, roleLabel, accessDenie
           )}
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {MODULES.map((module) => {
+            {visibleModules.map((module) => {
               const card = (
                 <>
                   <div>
@@ -253,6 +260,12 @@ export default function LandingPage({ hrmsHref, userName, roleLabel, accessDenie
               );
             })}
           </div>
+
+          {visibleModules.length === 0 && (
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center backdrop-blur-md">
+              <p className="text-sm text-slate-300">{copy.noModules}</p>
+            </div>
+          )}
         </div>
       </section>
     </main>
