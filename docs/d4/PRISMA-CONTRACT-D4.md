@@ -2,6 +2,8 @@
 
 Disusun 1 Des 2026. Pada 18 Nov 2026 dosen meminta WebDev membaca bagian "the contract and the schema" di dokumentasi Prisma ORM, karena banyak keluhan isi database berubah sehari sebelum penilaian. Pada 24 Nov 2026 Valent mengingatkan di grup WEB DEV agar database memakai Neon dengan bantuan Prisma. Ringkasan ini kami susun dari halaman dokumentasi yang dicantumkan di bagian Sumber.
 
+> Kajian ini mencatat usulan pada 1 Desember 2026. Untuk menguji aplikasi gabungan yang menggunakan Prisma ORM 7.10.1, ikuti [petunjuk pemasangan D4](../../README.md#pemasangan-dan-pengujian-d4). Perintah Prisma ORM 8 dalam kajian ini tidak berlaku pada versi gabungan.
+
 ## Konsep
 
 - ***Contract*** adalah file yang ditulis developer, yaitu `contract.prisma` atau `contract.ts`, yang berisi model, *field*, relasi, dan tabel yang dipetakan. File ini menggantikan `schema.prisma` dari versi sebelumnya, dan baris pertama `contract.prisma` harus `// use prisma-8`.

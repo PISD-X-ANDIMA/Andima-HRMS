@@ -5,8 +5,8 @@
 Kami mengikuti [petunjuk migrasi pada README utama](../../README.md#pemasangan-dan-pengujian-d4) untuk pemasangan baru dan pengujian di komputer lain. Kami menggunakan akun contoh dalam pengujian lokal sehingga hasilnya belum membuktikan kondisi data bersama.
 
 1. Kami memeriksa bahwa sebelas tabel D4 tersedia dan setiap jabatan yang dapat dinilai memiliki indikator dengan total bobot 100. Sejak November 2026, D4 menggunakan indikator D1 untuk jabatan yang sudah dipetakan dan memenuhi ketentuan bobot. Jabatan lainnya menggunakan pemetaan D4 yang tersedia.
-2. Pegawai hanya dapat mengisi nilai harian untuk dirinya sendiri satu kali per tanggal. Direktur hanya dapat membaca. Staf HR dan HR Manager dapat melakukan finalisasi nilai pegawai lain. Manager di luar HR tidak memperoleh hak finalisasi.
-3. Untuk bulan berjalan dan satu bulan sebelumnya, HR dapat menyimpan satu revisi. Sejak September 2026, periode yang sudah ditutup tetap menerima finalisasi pertama per pegawai berdasarkan nilai harian yang tersedia. Kami mempertahankan riwayat periode lama.
+2. Pegawai dapat menyimpan nilai harian sendiri satu kali untuk setiap tanggal sejak awal bulan hingga hari ini. Direktur hanya dapat membaca data. Staf HR dan manajer HR dapat mengesahkan nilai bulanan pegawai lain. Manajer di luar HR tidak dapat mengesahkan nilai.
+3. Untuk bulan berjalan dan satu bulan sebelumnya, HR dapat merevisi penilaian bulanan satu kali per pegawai dan per bulan. Untuk periode sejak September 2026 yang sudah ditutup, HR masih dapat mengesahkan nilai pertama pegawai berdasarkan data harian yang tersedia. Riwayat sebelumnya tetap tersimpan.
 4. Kami memeriksa tampilan per hari dan per periode, catatan dari D3 sesuai izin akun, serta jumlah peserta unik dalam satu pelatihan. Setelah pembatalan pelatihan terakhir, kebutuhan yang masih terbuka kembali masuk dalam hitungan pegawai yang memerlukan pelatihan.
 
 Periksa hasil pada salinan integrasi dengan akun yang berwenang. Kueri pertama harus menghasilkan 11. Kueri kedua menampilkan jabatan yang perlu diperiksa. Ringkasan MID hanya memiliki baris untuk periode yang sudah memiliki data.
@@ -30,7 +30,7 @@ Pada rekaman presentasi kepada dosen tanggal 1 Desember 2026, menit 21.05 hingga
 
 Rekaman pertemuan HRMS pada tanggal yang sama berakhir pada 1 jam 7 menit 15 detik, sebelum sesi D4. Untuk penyaring hari dan periode, penanda kalender, serta ringkasan MID, kami merujuk pada catatan peserta di WhatsApp D4 tanggal 1 Desember pukul 21.58 hingga 22.05 WIB dan 4 Desember pukul 00.16 hingga 00.20 WIB.
 
-Kami mempertahankan aturan yang saat ini berlaku untuk satu kali pengisian harian dan pembulatan rata-rata setiap indikator sebelum pembobotan. Pemilik produk masih perlu mengonfirmasi aturan koreksi harian dan contoh hitung untuk rata-rata pecahan. Kami tidak mengubah hak akses D3 atau menghapus catatan lama.
+Sesuai keputusan pemilik produk pada 29 November 2026 dalam [TR-D4-001](https://docmost.ayutrans.id/s/hrms/p/dPjb2IrYir), nilai harian yang sudah disimpan bersifat final. Pada kasus uji TC-D4-008-02, aplikasi harus menolak penyimpanan kedua untuk pegawai dan tanggal yang sama tanpa menambah catatan. Batas satu kali revisi berlaku pada penilaian bulanan. Untuk menghitung nilai bulanan, aplikasi membulatkan rata-rata setiap indikator sebelum menerapkan bobotnya. Pemilik produk masih perlu memeriksa contoh perhitungan dengan rata-rata pecahan.
 
 ## Dokumen Pendukung
 
@@ -49,10 +49,10 @@ Kami mempertahankan aturan yang saat ini berlaku untuk satu kali pengisian haria
 | [AUDIT-UX-D4.md](AUDIT-UX-D4.md) | Audit UX, flow, dan traceability FR → route → Figma → Planka |
 | [TEST-PLAN-D4.md](TEST-PLAN-D4.md) | Matriks pengembang dengan 230 nomor kasus dan tiga skenario lintas fitur. Nomor dalam berkas penguji dan skrip Katalon dapat berbeda. |
 | [MIGRATION-RUNBOOK-D4.md](MIGRATION-RUNBOOK-D4.md) | Riwayat Supabase pada November 2026. Gunakan README utama untuk PostgreSQL. |
-| [PRISMA-CONTRACT-D4.md](PRISMA-CONTRACT-D4.md) | Ringkasan konsep contract, schema, dan signature di Prisma ORM 8, kondisi D4, dan usulan |
+| [PRISMA-CONTRACT-D4.md](PRISMA-CONTRACT-D4.md) | Kajian Prisma ORM 8 pada 1 Desember 2026. Aplikasi gabungan memakai Prisma ORM 7.10.1. |
 | [QA-STABILITY-D4.md](QA-STABILITY-D4.md) | Arsip uji stabilitas dan empat laporan masalah pada versi awal D4. |
 | [PLANKA-D4.md](PLANKA-D4.md) | Konvensi board Planka "Squad D4" (layout, nama, label peran) + matriks kartu ↔ bukti |
-| [RN-D4-016 di Docmost](https://docmost.ayutrans.id/s/hrms/p/jcmHV9cJ64) | Catatan rilis V2.15 dan pemeriksaan awal integrasi pada 15 Desember. Perubahan tampilan berikutnya tercatat dalam riwayat perubahan D4. |
+| [RN-D4-016 di Docmost](https://docmost.ayutrans.id/s/hrms/p/jcmHV9cJ64) | Catatan rilis V2.15, hasil pengujian tampilan dan migrasi, serta pemeriksaan yang memerlukan akun kelompok. |
 
 ## Figma
 
