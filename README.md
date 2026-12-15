@@ -87,7 +87,7 @@ Isi variabel berikut di `.env.local`:
 
 ## 3. Cara Menjalankan Migrasi Database
 
-Proyek ini menggunakan **skema PostgreSQL bersama** (Neon / PostgreSQL 17) dengan file migrasi SQL di folder `database/neon/` dan `supabase/migrations-d4/`, serta **Prisma Client** (`prisma/schema.prisma`) untuk akses data D1–D4.
+Proyek ini menggunakan **skema PostgreSQL bersama** (Neon / PostgreSQL 17) dengan berkas migrasi SQL di `database/neon/`, serta **Prisma Client** (`prisma/schema.prisma`) untuk akses data D1–D4.
 
 ### 3.1 Menjalankan Migrasi SQL ke PostgreSQL / Neon
 Pastikan `DATABASE_URL` sudah diset di terminal (untuk migrasi, gunakan **direct connection** jika tersedia, atau pooled URL yang mendukung DDL):
@@ -109,14 +109,31 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/10_d3_attendance_and_ti
 > **Catatan Penting Migrasi:**
 > - `06_relasi_ke_b2_register.sql` dan `07_trigger_di_b2_register.sql` bersifat **opsional** (menyentuh tabel bersama `b2_register` milik MID; jika tidak dijalankan, aplikasi tetap berjalan normal karena relasi virtual ditangani di `lib/neon/schema.ts`).
 > - **`90_ditunda_auth.sql` JANGAN dijalankan** di PostgreSQL/Neon biasa karena bergantung pada `auth.users` / `auth.uid()` milik Supabase; aturan akses & fungsi D3/D4 di Neon sudah di-porting di `lib/neon/ported-functions.ts` dan `lib/neon/d4-rules.ts`.
-> - Jika setup dari database kosong untuk modul **D4**, jalankan juga migrasi berurutan di `supabase/migrations-d4/`:
->   ```bash
->   for f in supabase/migrations-d4/*.sql; do
->     echo "Running $f ..."
->     psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
->   done
->   ```
-> - Jika database sudah memiliki tabel D1–D4 (misalnya memakai database Neon tim yang sudah aktif), migrasi di atas **tidak perlu dijalankan ulang**.
+> - Folder `supabase/migrations-d4/` menyimpan riwayat Supabase. Skrip awal memerlukan `auth.uid()` dan `auth.users` sehingga akan gagal pada PostgreSQL biasa.
+> - Skrip inti di atas menyiapkan bagian D3. Pemasangan lengkap tetap memerlukan tabel akun B2 dan data jabatan serta indikator D1 dari pengelola masing-masing.
+
+#### Pemasangan dan Pengujian D4
+
+Untuk menguji migrasi pada komputer lain, gunakan Bash pada macOS, Linux, atau WSL, Node.js sesuai bagian 1, serta PostgreSQL 16 atau 17 yang menyediakan `initdb`, `pg_ctl`, `createdb`, dan `psql`. Jalankan dari direktori proyek dengan akun biasa.
+
+```bash
+npm ci
+export PATH="$(pg_config --bindir):$PATH"
+npm run test:d4:migration
+```
+
+Perintah uji membuat basis data sementara di komputer tersebut, menggunakan data contoh D1 dan B2 serta tujuh skrip inti D3, lalu menghapus lingkungan uji saat selesai. Perintah ini mengabaikan `DATABASE_URL`. Periksa bahwa proses berakhir dengan kode 0 dan mencetak `PASS repeated migrations preserve records, catalog and totals`. Catat versi aplikasi, versi PostgreSQL, dan hasil pengujian pada komputer rekan. Gunakan data contoh dan periksa bahwa bukti uji tidak memuat informasi akun.
+
+Untuk pemasangan pada salinan basis data integrasi yang sudah disetujui, pastikan `b2_register`, `d1_job_positions`, `d1_kpi_definitions`, `d3_positions`, dan `d3_d1_position_mappings` tersedia. Pastikan alamat tujuan mengarah ke salinan tersebut dan siapkan cadangan terlebih dahulu. Pada instalasi D4 baru, jalankan kedua perintah berikut secara berurutan.
+
+```bash
+psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/12_d4_tables.sql
+psql -X "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/13_d4_rules_views.sql
+```
+
+Untuk instalasi yang sudah memiliki sebelas tabel D4 beserta katalog V5.1 dan V6, periksa kesesuaian kolom dengan `prisma/schema.prisma` dan jalankan hanya skrip 13 pada salinan uji. Setiap berkas memakai transaksi terpisah. Saat skrip 13 gagal, perubahan dalam skrip itu dibatalkan dan tabel dari skrip 12 tetap ada. Periksa pesan kesalahan sebelum mencoba lagi. Pengelola basis data bersama perlu meninjau hasil uji dan menyetujui penerapan. [Catatan integrasi D4](docs/d4/README.md) menjelaskan pemeriksaan setelah migrasi.
+
+[Langkah pengujian D4 setelah pemasangan](docs/d4/TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup nilai dua hari kerja, waktu simpan hingga detik, perpindahan halaman, dan pencarian tanpa hasil pada komputer serta ponsel. Periksa pula batas satu kali revisi, hasil tiap pelatihan, dan penyimpanan ulang setelah koneksi pulih. Pada dasbor, baca catatan sepanjang 4.000 karakter hingga akhir, lalu ringkas kembali. Pastikan catatan dan tombolnya tetap terlihat. Pada sesi pelatihan dengan beberapa peserta, cocokkan jumlah di samping setiap status dengan daftar peserta di ponsel dan komputer. Gunakan akun dan data khusus pengujian. Pada tanggal yang sama, coba simpan nilai harian kedua untuk pegawai yang sama. Pastikan aplikasi menolaknya dan nilai pertama tetap tercatat. Uji revisi bulanan secara terpisah dengan akun staf HR atau manajer HR.
 
 ### 3.2 Generate Prisma Client & Verifikasi Schema
 Setelah database siap (atau setiap kali `prisma/schema.prisma` berubah), jalankan:

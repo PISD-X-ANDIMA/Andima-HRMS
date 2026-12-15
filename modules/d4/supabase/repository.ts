@@ -5,11 +5,11 @@ import type { DevelopmentNeedVersion, DevelopmentPriority, DevelopmentReassessme
 import type { EvaluationAspect, EvaluationInput, PerformanceEvaluation } from "../performance/types";
 import { validatePerformanceInput } from "../performance/validation";
 import { ApiError, databaseError, enforce } from "../shared/errors";
-import { retrainingNotes, type DevelopmentRevision, type PeriodReopening, type PeriodReopeningDraft, type TrainingFollowUpInput } from "../shared/rules";
+import { effectiveRole, retrainingNotes, type DevelopmentRevision, type TrainingFollowUpInput } from "../shared/rules";
 import type { ReferenceDataRepository } from "../shared/services";
 import type { ReferenceDataSnapshot } from "../shared/types";
 import type { TrainingFollowUp, TrainingStatus, TrainingVersion } from "../training/types";
-import type { D3KpiRecord, D4LiveSnapshot, KpiAssessment, KpiAssessmentInput, KpiAssessmentLine, KpiDailyEntry, KpiDailyEntryInput } from "./types";
+import type { D3Feedback, D3KpiRecord, D4LiveSnapshot, KpiAssessment, KpiAssessmentInput, KpiAssessmentLine, KpiDailyEntry, KpiDailyEntryInput } from "./types";
 
 type QueryResult<T> = { data: T | null; error: { message: string; code?: string } | null };
 function take<T>(result: QueryResult<T>, label: string): T {
@@ -44,7 +44,6 @@ interface RawRequirement { id: string; position_id: string; competency_id: strin
 interface RawSkill { id: string; employee_id: string; competency_id: string; proficiency_level: number; evidence_notes: string | null }
 interface RawKpi { id: string; employee_id: string; period: string; kpi_score: number; notes: string | null; created_at: string }
 interface RawKpiAssessment { id: string; definition_version?: string; employee_id: string; role_order: number; role_name: string; period: string; evaluation_date: string | null; evaluator_name: string; status: "draft" | "completed"; lines: unknown; overall_score: number | null; general_notes: string; evidence_reference?: string | null; actor_employee_id: string; created_at: string }
-interface RawReopening { period: string; open_until: string; reason: string; created_at: string }
 interface RawKpiDaily { id: string; employee_id: string; entry_date: string; period: string; definition_version: string; role_order: number; role_name: string; lines: unknown; overall_score: number | null; created_at: string }
 interface RawPerformance { id: string; employee_id: string; period: string; evaluation_date: string | null; evaluator_name_snapshot: string; status: "draft" | "completed"; review_status: PerformanceEvaluation["reviewStatus"]; overall_score: number | null; aspects: unknown; general_notes: string; evidence_reference: string | null; actor_employee_id: string; created_at: string }
 interface RawAssessment { id: string; employee_id: string; position_id: string; position_title_snapshot?: string | null; effective_date: string; context: CompetencyAssessment["context"]; overall_status: CompetencyOverallStatus; findings: unknown; assessed_with?: string | null; actor_employee_id: string; created_at: string }
@@ -58,8 +57,6 @@ interface RawTrainingVersion { id: string; training_id: string; revision: number
 /** Shown when a follow-up is saved before migration 20261020130000 adds d4_training_versions.follow_up. */
 /** Shown when a daily entry is saved before migration 20261108130000 creates d4_kpi_daily_entries. */
 export const DAILY_NOT_READY = "Daily KPI belum bisa disimpan karena database belum diperbarui (migrasi 20261108130000). Hubungi admin HRMS.";
-/** Shown when a period is reopened before migration 20261124150000 creates d4_period_reopenings. */
-export const REOPENING_NOT_READY = "Periode belum bisa dibuka kembali karena database belum diperbarui (migrasi 20261124150000). Hubungi admin HRMS.";
 // PostgREST answers PGRST205 for a table it does not know; Postgres itself answers 42P01.
 const missingTable = (error: { code?: string } | null) => error?.code === "PGRST205" || error?.code === "42P01";
 
@@ -100,6 +97,29 @@ function toTrainingVersions(trainingRows: readonly RawTraining[], trainingVersio
       activity: trainingRecord.activity, date: trainingRecord.activity_date, status: version.status,
       result: version.result, notes: version.notes, followUp: version.follow_up ?? null, createdAt: version.created_at,
       actor: actor(version.actor_employee_id) }];
+  });
+}
+
+interface RawD3Feedback { id: number | string; employee_id: string; given_by: string | null; date: string; title: string | null; feedback_type: string; category: string | null; feedback_text: string | null; follow_up_text: string | null; target_date: string | null; follow_up_status: string | null; progress_note: string | null; created_at: string }
+interface RawD3Link { b2_register_id: string; employee_id: string }
+interface RawD3Person { id: string; full_name: string | null }
+interface RawD3FeedbackSet { feedback: RawD3Feedback[]; links: RawD3Link[]; people: RawD3Person[]; role?: string | null; ownD3Id?: string | null }
+
+/** Notes of D3 employees who have a D4 account; the rest have no profile in D4 to show them on. */
+export function toD3Feedback(set: RawD3FeedbackSet | undefined, reference: ReferenceDataSnapshot, actorEmployeeId?: string): D3Feedback[] | undefined {
+  if (!set) return undefined;
+  const account = new Map(set.links.map((link) => [link.employee_id, link.b2_register_id]));
+  const d4Name = new Map(reference.employees.map((employee) => [employee.id, employee.fullName]));
+  const d3Name = new Map(set.people.map((person) => [person.id, person.full_name]));
+  return set.feedback.flatMap((row) => {
+    // D3 does not let an employee read their own row in d3_b2_employee_sources, so their own notes are matched
+    // through the same account mapping as the D3 feedback policies on Neon.
+    const employeeId = account.get(row.employee_id) ?? (set.ownD3Id && row.employee_id === set.ownD3Id ? actorEmployeeId : undefined);
+    if (!employeeId || !d4Name.has(employeeId)) return [];
+    const giver = row.given_by ? d3Name.get(row.given_by) ?? d4Name.get(account.get(row.given_by) ?? "") ?? null : null;
+    return [{ id: String(row.id), employeeId, givenBy: giver, date: row.date, type: row.feedback_type, category: row.category, title: row.title || null,
+      text: row.feedback_text ?? "", followUp: row.follow_up_text || null, targetDate: row.target_date, followUpStatus: row.follow_up_status,
+      progressNote: row.progress_note || null, createdAt: row.created_at }];
   });
 }
 
@@ -153,7 +173,7 @@ export class SupabaseD4Repository implements ReferenceDataRepository {
     // Access, reference data and records load in one parallel round instead of three sequential ones
     // (each round trip to the database counts). RLS already limits what the queries return, and access
     // is still checked before anything is returned.
-    const [{ data: access, error: accessError }, reference, [kpiResult, kpiAssessmentResult, performanceResult, assessmentResult, developmentResult, developmentVersionResult, trainingResult, trainingVersionResult, kpiDailyResult, reopeningResult]] = await Promise.all([
+    const [{ data: access, error: accessError }, reference, [kpiResult, kpiAssessmentResult, performanceResult, assessmentResult, developmentResult, developmentVersionResult, trainingResult, trainingVersionResult, kpiDailyResult], feedbackRows] = await Promise.all([
       this.client.from("d4_user_access").select("app_role,employee_id").eq("auth_user_id", user.id).maybeSingle(),
       this.loadReferenceData(),
       Promise.all([
@@ -169,8 +189,7 @@ export class SupabaseD4Repository implements ReferenceDataRepository {
       // "*": naming follow_up would fail the whole snapshot before migration 20261020130000.
       allRows(() => this.client.from("d4_training_versions").select("*").order("created_at", { ascending: false }).order("id")),
       allRows(() => this.client.from("d4_kpi_daily_entries").select("id,employee_id,entry_date,period,definition_version,role_order,role_name,lines,overall_score,created_at").order("created_at", { ascending: false }).order("id")),
-      allRows(() => this.client.from("d4_period_reopenings").select("period,open_until,reason,created_at").order("created_at", { ascending: false }).order("id")),
-    ])]);
+    ]), this.loadD3Feedback(user.id)]);
     if (accessError) throw databaseError(accessError, "Hak akses");
     if (!access) throw new ApiError("FORBIDDEN", "Anda sudah login, tetapi akun ini belum punya akses ke data HRMS. Hubungi admin HRMS untuk mengaktifkan role Anda.");
     const kpiRows = take(kpiResult, "KPI") as RawKpi[];
@@ -187,10 +206,6 @@ export class SupabaseD4Repository implements ReferenceDataRepository {
       roleOrder: row.role_order, roleName: row.role_name, lines: Array.isArray(row.lines) ? row.lines as KpiAssessmentLine[] : [],
       overallScore: row.overall_score === null ? null : Number(row.overall_score), createdAt: row.created_at,
     }));
-
-    // Before migration 20261124150000 no period is reopened: the default rule (this month and the last) still applies.
-    const periodReopenings: PeriodReopening[] = missingTable(reopeningResult.error) ? [] : (take(reopeningResult, "Period reopening") as RawReopening[])
-      .map((row) => ({ period: row.period, openUntil: row.open_until, reason: row.reason, createdAt: row.created_at }));
 
     const kpiAssessments: KpiAssessment[] = kpiAssessmentRows.map((row) => ({
       id: row.id, definitionVersion: row.definition_version ?? "V3.1", employeeId: row.employee_id, roleOrder: row.role_order, roleName: row.role_name,
@@ -224,8 +239,26 @@ export class SupabaseD4Repository implements ReferenceDataRepository {
     const actor = (employeeId: string) => actorName(reference, employeeId);
     const developmentVersions = toDevelopmentVersions(developmentRows, developmentVersionRows, actor);
     const trainingVersions = toTrainingVersions(trainingRows, trainingVersionRows, actor);
-    return { reference, role: access.app_role, actorEmployeeId: access.employee_id,
-      kpi, kpiAssessments, kpiDaily, periodReopenings, performance, competency, developmentVersions, trainingVersions };
+    const actorPosition = reference.positions.find((position) => position.id === reference.employees.find((employee) => employee.id === access.employee_id)?.positionId);
+    return { reference, role: effectiveRole(access.app_role, actorPosition?.code), actorEmployeeId: access.employee_id,
+      kpi, kpiAssessments, kpiDaily, performance, competency, developmentVersions, trainingVersions, d3Feedback: toD3Feedback(feedbackRows, reference, access.employee_id), d3Role: feedbackRows?.role };
+  }
+
+  /**
+   * D3's notes about employees, read with the user's own session so D3's RLS decides what comes back
+   * (HR all, a manager their direct reports, an employee their own, Management nothing).
+   * A failure leaves the notes out instead of failing the whole snapshot.
+   */
+  private async loadD3Feedback(userId: string): Promise<RawD3FeedbackSet | undefined> {
+    const [feedback, links, people, d3Access] = await Promise.all([
+      allRows(() => this.client.from("d3_employee_feedback").select("id,employee_id,given_by,date,title,feedback_type,category,feedback_text,follow_up_text,target_date,follow_up_status,progress_note,created_at").order("id")),
+      allRows(() => this.client.from("d3_b2_employee_sources").select("b2_register_id,employee_id").order("b2_register_id")),
+      allRows(() => this.client.from("d3_employee").select("id,full_name").order("id")),
+      // D3's own role for this account can differ from its D4 role; the card's empty text goes by it.
+      this.client.from("d4_feedback_access").select("app_role,employee_id").eq("auth_user_id", userId).maybeSingle(),
+    ]);
+    if (feedback.error || links.error || people.error || d3Access.error || !feedback.data || !links.data || !people.data) return undefined;
+    return { feedback: feedback.data as RawD3Feedback[], links: links.data as RawD3Link[], people: people.data as RawD3Person[], role: (d3Access.data as { app_role: string } | null)?.app_role ?? null, ownD3Id: (d3Access.data as { employee_id: string | null } | null)?.employee_id ?? null };
   }
 
   /**
@@ -247,6 +280,12 @@ export class SupabaseD4Repository implements ReferenceDataRepository {
     };
   }
 
+  async hasKpiDailyEntry(employeeId: string, entryDate: string): Promise<boolean> {
+    const result = await this.client.from("d4_kpi_daily_entries").select("id").eq("employee_id", employeeId).eq("entry_date", entryDate).limit(1);
+    if (missingTable(result.error)) throw new ApiError("CONFIGURATION_ERROR", DAILY_NOT_READY);
+    return take(result, "Daily KPI").length > 0;
+  }
+
   async saveKpiDailyEntry(input: KpiDailyEntryInput): Promise<string> {
     await this.requireUser();
     const result = await this.client.from("d4_kpi_daily_entries").insert({
@@ -255,16 +294,6 @@ export class SupabaseD4Repository implements ReferenceDataRepository {
     }).select("id").single();
     if (missingTable(result.error)) throw new ApiError("CONFIGURATION_ERROR", DAILY_NOT_READY);
     return take(result, "Save daily KPI").id;
-  }
-
-  // actor_employee_id is left to the column default (the signed-in HR account), which the insert policy requires.
-  async savePeriodReopening(input: PeriodReopeningDraft): Promise<string> {
-    await this.requireUser();
-    const result = await this.client.from("d4_period_reopenings").insert({
-      period: input.period, open_until: input.openUntil, reason: input.reason.trim(),
-    }).select("id").single();
-    if (missingTable(result.error)) throw new ApiError("CONFIGURATION_ERROR", REOPENING_NOT_READY);
-    return take(result, "Buka kembali periode").id;
   }
 
   async saveKpiAssessment(input: KpiAssessmentInput): Promise<string> {

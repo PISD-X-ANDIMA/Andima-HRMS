@@ -3,11 +3,13 @@ import { d4Access, d4Session } from "../_lib/session";
 
 // RLS already limits an employee to their own rows; this repeats it in code (the fixture's ownRecords rule, plus the
 // legacy employee_kpi rows), so a gap in a policy cannot hand one employee another's records.
-function ownRecords(snapshot: D4LiveSnapshot): D4LiveSnapshot {
+export function ownRecords(snapshot: D4LiveSnapshot): D4LiveSnapshot {
   const own = <T extends { employeeId: string }>(items: readonly T[]) => items.filter((item) => item.employeeId === snapshot.actorEmployeeId);
   return {
     ...snapshot, kpi: own(snapshot.kpi), performance: own(snapshot.performance), kpiAssessments: snapshot.kpiAssessments && own(snapshot.kpiAssessments), kpiDaily: snapshot.kpiDaily && own(snapshot.kpiDaily),
     competency: own(snapshot.competency), developmentVersions: own(snapshot.developmentVersions), trainingVersions: own(snapshot.trainingVersions),
+    // D3 reads these with its own role table, so an account that is HR in D3 but an employee in D4 would get everyone's notes.
+    d3Feedback: snapshot.d3Feedback && own(snapshot.d3Feedback),
   };
 }
 

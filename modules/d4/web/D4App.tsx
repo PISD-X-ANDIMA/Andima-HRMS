@@ -1,12 +1,14 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Language } from "../shared/text";
 import { D4DataProvider, useD4 } from "./data/D4DataProvider";
 import { LanguageProvider, useLanguage } from "./i18n/LanguageProvider";
 import { AppShell } from "./ui/AppShell";
 import { LoadingView, StateView, Toasts } from "./ui/layout";
 import { Button } from "./ui/primitives";
+import { FormToastTarget } from "./ui/forms";
 
 function Gate({ children }: { children: ReactNode }) {
   const { status, error, reload } = useD4();
@@ -19,10 +21,16 @@ function Gate({ children }: { children: ReactNode }) {
 
 /** Client root for every D4 route: language, data provider, shell, load/error gate, and toasts. */
 export function D4App({ children, mode, language }: { children: ReactNode; mode: "live" | "fixture"; language: Language }) {
+  // A dialog takes precedence over the open assessment form until the dialog closes.
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
+  const [dialog, setDialog] = useState<HTMLDivElement | null>(null);
+  const toastTarget = dialog ?? page;
   return <LanguageProvider initialLanguage={language}>
     <D4DataProvider mode={mode}>
-      <AppShell><Gate>{children}</Gate></AppShell>
-      <Toasts />
+      <FormToastTarget.Provider value={{ dialog: setDialog, page: setPage }}>
+        <AppShell><Gate>{children}</Gate></AppShell>
+      </FormToastTarget.Provider>
+      {toastTarget ? createPortal(<Toasts position={dialog ? "dialog" : "page"} />, toastTarget) : <Toasts />}
     </D4DataProvider>
   </LanguageProvider>;
 }

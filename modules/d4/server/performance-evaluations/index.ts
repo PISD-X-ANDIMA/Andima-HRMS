@@ -49,7 +49,7 @@ export async function createEvaluation(request: Request) {
   };
   if (!input.evidenceReference) throw new ApiError("VALIDATION_FAILED", "Reference wajib diisi.");
   enforce(() => assertNotSelf(access.employeeId, input.employeeId));
-  enforce(() => assertPeriodOpen(input.period, snapshot.periodReopenings ?? []));
+  enforce(() => assertPeriodOpen(input.period));
   enforce(() => assertPeriodRevision(snapshot.performance, input.employeeId, input.period, optionalUuid(body, "revisionOf"), "Evaluation"));
   return { id: await repository.savePerformance(input, snapshot.reference) };
 }

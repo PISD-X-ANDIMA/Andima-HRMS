@@ -97,6 +97,8 @@ export function D4DataProvider({ children, mode }: { children: ReactNode; mode: 
   const run = useCallback(async <T,>(operation: (data: D4DataSource) => Promise<T>, successText: string | ((value: T) => string), options?: { refreshInBackground?: boolean }): Promise<Result<T>> => {
     if (writing.current) return { ok: false, error: t("Penyimpanan sebelumnya masih diproses.") };
     writing.current = true;
+    // A partial bulk save also has a success message. A retry supersedes both kinds of notice.
+    setToasts([]);
     setBusy(true);
     let data: D4DataSource;
     let value: T;

@@ -1,12 +1,13 @@
 import { compareCompetencies } from "../../competency/service";
 import { developmentFixtureVersions } from "../../development/fixtures";
 import { catalogFor, indicatorsFor, KPI_V51_CATALOG, roleForPosition, scorableSet, seedCatalogSet, targetOf } from "../../kpi/catalog";
+import { FINALIZE_HR_ONLY, finalizedLines } from "../../kpi/daily";
 import { scaleMaxOf } from "../../kpi/scale";
 import { performanceFixtureRecords } from "../../performance/fixtures";
 import { validatePerformanceInput } from "../../performance/validation";
 import { d4ReferenceFixture } from "../../shared/fixtures";
-import { assertDailyDate, assertGapAssessed, assertPicFilled, canFillDaily, closeGapBlockedReason, closeGapNotes, openTrainingCount, trainingSyncRevision, localMonth, localToday, assertTrainingDate, assertNoDuplicateTraining, assertNeedOpen, assertNoOpenNeed, assertTrainingResult, assertNotSelf, assertPeriodOpen, assertPeriodRevision, assertReopening, assertTrainingChange, nextDevelopmentRevision, planTrainingCompletion, retrainingNotes } from "../../shared/rules";
-import type { D4LiveSnapshot, KpiAssessment, KpiAssessmentLine, KpiDailyEntry } from "../../supabase/types";
+import { assertDailyDate, assertDailyNotFilled, assertEffectiveDate, assertGapAssessed, assertNeedOpen, assertNoDuplicateTraining, assertNoOpenNeed, assertFinalizablePeriod, assertNotSelf, assertPeriodOpen, assertPeriodRevision, assertPicFilled, assertPicNotEmployee, assertTrainingChange, assertTrainingDate, assertTrainingHeld, assertTrainingResult, canFillDaily, closeGapBlockedReason, closeGapNotes, localMonth, localToday, nextDevelopmentRevision, openNeedSameObjective, openTrainingCount, planTrainingCompletion, retrainingNotes, trainingSyncRevision } from "../../shared/rules";
+import type { D3Feedback, D4LiveSnapshot, KpiAssessment, KpiAssessmentLine, KpiDailyEntry } from "../../supabase/types";
 import { latestDevelopment, latestTraining } from "../../supabase/types";
 import { trainingFixtureVersions } from "../../training/fixtures";
 import type { TrainingFollowUp } from "../../training/types";
@@ -19,7 +20,7 @@ import type { D4DataSource } from "./source";
 const HR_ACTOR = "d4000000-0000-4000-8000-000000000012";
 const ALFA = "d4000000-0000-4000-8000-000000000009";
 // NEXT_PUBLIC_D4_FIXTURE_ROLE=EMPLOYEE previews the self-service view as Kak Ismi (read-only);
-// MANAGEMENT previews a director (reads everything, writes only their own Daily KPI).
+// MANAGEMENT previews a director with read-only access, including Daily KPI.
 const FIXTURE_ROLES = ["EMPLOYEE", "MANAGER", "MANAGEMENT"] as const;
 const FIXTURE_ROLE = FIXTURE_ROLES.find((role) => role === process.env.NEXT_PUBLIC_D4_FIXTURE_ROLE) ?? "HR";
 const catalog = { version: "V5.1", rows: KPI_V51_CATALOG };
@@ -99,6 +100,55 @@ function withBulk(snapshot: D4LiveSnapshot, n: number): D4LiveSnapshot {
   };
 }
 
+// Design capture (29 Nov 2026): NEXT_PUBLIC_D4_FIXTURE_ALERTS=1 adds records so every dashboard alert appears, some for
+// one employee and some for several, plus the own-row case and three High days. Off by default, so tests keep the base data.
+const ALERT_SCENARIOS = process.env.NEXT_PUBLIC_D4_FIXTURE_ALERTS === "1";
+const fixtureId = (suffix: string) => `d4000000-0000-4000-8000-0000000000${suffix}`;
+
+/** Entries of one employee with one score on every KPI per day, on the catalog of that period; none when the position has no KPI. */
+function dailyDays(employeeId: string, period: string, days: readonly number[], score: (index: number) => number): KpiDailyEntry[] {
+  const periodCatalog = catalogFor(seedCatalogSet(d4ReferenceFixture.positions), period);
+  const roleOrder = periodCatalog ? roleForPosition(periodCatalog, d4ReferenceFixture.employees.find((item) => item.id === employeeId)?.positionId) : 0;
+  const indicators = periodCatalog ? indicatorsFor(periodCatalog, roleOrder) : [];
+  if (!periodCatalog || !scorableSet(indicators)) return [];
+  return days.map((day, index) => {
+    const entryDate = `${period}-${String(day).padStart(2, "0")}`;
+    const lines = indicators.map((row) => ({ indicator_order: row.indicator_order, kpi_name: row.kpi_name, weight_percent: row.weight_percent, target: targetOf(row), actual: String(score(index)), raw_score: score(index), comment: "" }));
+    return { id: `FIX-D4-ALERT-DAILY-${employeeId.slice(-2)}-${entryDate}`, definitionVersion: periodCatalog.version, employeeId, entryDate, period, roleOrder, roleName: indicators[0].role_name, lines, overallScore: total(lines), createdAt: `${entryDate}T10:00:00.000Z` };
+  });
+}
+
+/** A finalized V6 scorecard of November 2026 with one score on every KPI. */
+function v6Scorecard(id: string, employeeId: string, score: number, evaluator = "Mrs. Maya"): KpiAssessment[] {
+  const [first] = dailyDays(employeeId, "2026-11", [25], () => score);
+  if (!first) return [];
+  return [{ id, definitionVersion: first.definitionVersion, employeeId, roleOrder: first.roleOrder, roleName: first.roleName, period: "2026-11", evaluationDate: "2026-11-25",
+    evaluatorName: evaluator, status: "completed", lines: first.lines, overallScore: first.overallScore, generalNotes: "Sample Under Performance scorecard for the alert preview.",
+    evidenceReference: null, createdAt: "2026-11-25T08:00:00.000Z", actor: evaluator }];
+}
+
+function withAlertScenarios(snapshot: D4LiveSnapshot): D4LiveSnapshot {
+  const [wulan, dian, maya, bhumi, desty, andito, ismi, gema] = ["10", "11", "12", "13", "14", "15", "09", "51"].map(fixtureId);
+  return {
+    ...snapshot,
+    // Under Performance for three people, Mrs. Maya among them: HR cannot assess themself, so her row only links.
+    kpiAssessments: [...(snapshot.kpiAssessments ?? []), ...v6Scorecard("FIX-D4-ALERT-KPI-1", wulan, 72), ...v6Scorecard("FIX-D4-ALERT-KPI-2", bhumi, 75), ...v6Scorecard("FIX-D4-ALERT-KPI-3", maya, 78, "Mr. Gema Arsisto")],
+    kpiDaily: [...(snapshot.kpiDaily ?? []),
+      // October ended with a compiled score and no scorecard: Daily KPI not finalized, one person.
+      ...dailyDays(andito, "2026-10", [20, 21, 22], () => 4),
+      // Three days under 80 in a row, two people.
+      ...dailyDays(dian, "2026-11", [24, 25, 26], (index) => [76, 74, 72][index]),
+      ...dailyDays(desty, "2026-11", [24, 25, 26], (index) => [78, 75, 77][index]),
+      // 100 on every KPI, one person.
+      ...dailyDays(gema, "2026-11", [26], () => 100),
+      // Three High days in a row: a marker on the Daily KPI team list, not an alert.
+      ...dailyDays(ismi, "2026-11", [24, 25, 26], (index) => [88, 90, 92][index])],
+    // Kak Dian's Coretax briefing Passed, but no newer competency assessment: the completed gap is still open, one person.
+    trainingVersions: [...snapshot.trainingVersions, { ...snapshot.trainingVersions.find((item) => item.trainingId === "FIX-D4-TRN-002")!,
+      id: "FIX-D4-TRN-V2-002", revision: 2, status: "Completed", result: "Passed", notes: "Sample result: passed the post-test.", createdAt: "2026-11-12T09:00:00.000Z" }],
+  };
+}
+
 function initialSnapshot(): D4LiveSnapshot {
   const alfa = ALFA;
   const finance = "d4000000-0000-4000-8000-000000000008";
@@ -122,7 +172,6 @@ function initialSnapshot(): D4LiveSnapshot {
       assessment("FIX-D4-KPI-002", alfa, 10, "2026-06", [3, 4, 4, 3, 3], "completed"),
     ],
     kpiDaily: dailyFixture(),
-    periodReopenings: [],
     performance: performanceFixtureRecords,
     competency: [{
       id: "FIX-D4-COMP-ASSESS-001", source: "local-demo", employeeId: alfa, positionId: finance, effectiveDate: "2026-09-21",
@@ -143,7 +192,25 @@ function initialSnapshot(): D4LiveSnapshot {
     }],
     developmentVersions: developmentFixtureVersions,
     trainingVersions: trainingFixtureVersions,
+    d3Feedback: feedbackFixture(alfa, dian, desty),
+    d3Role: FIXTURE_ROLE,
   };
+}
+
+/** D3 notes (d3_employee_feedback): a long one, a follow-up, an unbroken word, no writer name, and 11 for one employee (one page plus one). */
+function feedbackFixture(alfa: string, dian: string, desty: string): D3Feedback[] {
+  const note = (id: string, employeeId: string, date: string, type: string, category: string, title: string | null, text: string, extra: Partial<D3Feedback> = {}): D3Feedback => ({
+    id, employeeId, givenBy: "Mrs. Maya", date, type, category, title, text, followUp: null, targetDate: null, followUpStatus: "NEW", progressNote: null, createdAt: `${date}T08:00:00.000Z`, ...extra,
+  });
+  return [
+    note("FIX-D3-FB-001", alfa, "2026-12-02", "PERFORMANCE_NOTE", "OTHER", "Laporan bulanan tepat waktu", "Laporan keuangan November diserahkan dua hari sebelum tenggat dan tidak ada revisi dari Finance Manager."),
+    note("FIX-D3-FB-002", alfa, "2026-12-05", "IMPROVEMENT", "QUALITY", "Rekonsiliasi bank perlu dicek ulang sebelum diserahkan ke atasan, terutama transaksi antarbank dan biaya administrasi bulanan",
+      "Selisih rekonsiliasi bank ditemukan pada tiga transaksi antarbank. ".repeat(30).trim(),
+      { followUp: "Ikut pelatihan rekonsiliasi bank dan pakai daftar periksa sebelum menyerahkan laporan.", targetDate: "2026-12-31", followUpStatus: "IN_PROGRESS", progressNote: "Sudah mendaftar sesi pelatihan 18 Desember." }),
+    note("FIX-D3-FB-003", alfa, "2026-11-20", "APPRECIATION", "TEAMWORK", null, `Membantu tim pajak saat tutup buku: ${"terimakasihbanyak".repeat(18)}`, { givenBy: null, followUpStatus: "COMPLETED" }),
+    note("FIX-D3-FB-004", dian, "2026-12-01", "APPRECIATION", "SERVICE", "Respons cepat", "Pertanyaan vendor dijawab di hari yang sama selama satu bulan penuh.", { followUpStatus: "READ" }),
+    ...Array.from({ length: 11 }, (_, i) => note(`FIX-D3-FB-1${String(i).padStart(2, "0")}`, desty, `2026-11-${String(i + 1).padStart(2, "0")}`, "PERFORMANCE_NOTE", "DISCIPLINE", `Catatan harian ${i + 1}`, `Hadir tepat waktu pada hari ke-${i + 1}.`)),
+  ];
 }
 
 /** What RLS returns to an employee: only their own records, so detail URLs of others show NotFound. */
@@ -151,8 +218,14 @@ function ownRecords(snapshot: D4LiveSnapshot): D4LiveSnapshot {
   const own = <T extends { employeeId: string }>(items: readonly T[]) => items.filter((item) => item.employeeId === snapshot.actorEmployeeId);
   return {
     ...snapshot, performance: own(snapshot.performance), kpiAssessments: own(snapshot.kpiAssessments ?? []), kpiDaily: own(snapshot.kpiDaily ?? []), competency: own(snapshot.competency),
-    developmentVersions: own(snapshot.developmentVersions), trainingVersions: own(snapshot.trainingVersions),
+    developmentVersions: own(snapshot.developmentVersions), trainingVersions: own(snapshot.trainingVersions), d3Feedback: own(snapshot.d3Feedback ?? []),
   };
+}
+
+/** What D3's RLS returns for its notes: HR all, an employee their own (ownRecords), a manager only direct reports (none in the fixture), Management none. */
+function asD3Allows(snapshot: D4LiveSnapshot): D4LiveSnapshot {
+  if (snapshot.role === "EMPLOYEE") return ownRecords(snapshot);
+  return snapshot.role === "HR" ? snapshot : { ...snapshot, d3Feedback: [] };
 }
 
 const now = () => new Date().toISOString();
@@ -160,7 +233,8 @@ const newId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(
 const delay = () => new Promise((resolve) => setTimeout(resolve, 250));
 
 export function createFixtureSource(): D4DataSource {
-  let state = BULK_ROWS ? withBulk(initialSnapshot(), BULK_ROWS) : initialSnapshot();
+  const base = ALERT_SCENARIOS ? withAlertScenarios(initialSnapshot()) : initialSnapshot();
+  let state = BULK_ROWS ? withBulk(base, BULK_ROWS) : base;
   const update = (patch: Partial<D4LiveSnapshot>) => { state = { ...state, ...patch }; };
   const assertWriter = () => { if (state.role !== "HR" && state.role !== "MANAGER") throw new Error("Hanya HR atau manager yang dapat menyimpan perubahan."); };
   // The evaluator is always the signed-in actor, never a free-text value from the form.
@@ -173,7 +247,7 @@ export function createFixtureSource(): D4DataSource {
   };
   return {
     mode: "fixture",
-    async loadSnapshot() { await delay(); return state.role === "EMPLOYEE" ? ownRecords(state) : state; },
+    async loadSnapshot() { await delay(); return asD3Allows(state); },
     async loadKpiCatalog() { return seedCatalogSet(state.reference.positions); },
     async createEvaluation({ revisionOf, ...draft }) {
       assertWriter();
@@ -181,32 +255,33 @@ export function createFixtureSource(): D4DataSource {
       const input = { ...draft, evaluationDate: localToday(), evaluator: actorName() };
       validatePerformanceInput(input);
       assertNotSelf(state.actorEmployeeId, input.employeeId);
-      assertPeriodOpen(input.period, state.periodReopenings ?? []);
+      assertPeriodOpen(input.period);
       assertPeriodRevision(state.performance, input.employeeId, input.period, revisionOf, "Evaluation");
       const id = newId("FIX-D4-PERF");
       update({ performance: [{ ...input, id, source: "local-demo", createdAt: now(), actor: actorName() }, ...state.performance] });
       return id;
     },
+    // Mirrors POST /api/d4/kpi-assessments: HR finalizes the period's Daily KPI; the scores come from the entries.
     async createKpiAssessment({ revisionOf, ...draft }) {
       assertWriter();
+      if (state.role !== "HR") throw new Error(FINALIZE_HR_ONLY);
       const input = { ...draft, evaluationDate: localToday(), evidenceReference: draft.evidenceReference?.trim() || null, evaluatorName: actorName() };
       assertNotSelf(state.actorEmployeeId, input.employeeId);
-      assertPeriodOpen(input.period, state.periodReopenings ?? []);
+      assertFinalizablePeriod(state.kpiAssessments ?? [], input.employeeId, input.period);
       assertPeriodRevision(state.kpiAssessments ?? [], input.employeeId, input.period, revisionOf, "Scorecard");
       if (!input.generalNotes.trim()) throw new Error("Notes wajib diisi.");
       if (!input.evidenceReference) throw new Error("Reference wajib diisi.");
       const periodCatalog = catalogFor(seedCatalogSet(state.reference.positions), input.period);
       if (!periodCatalog) throw new Error(`Belum ada katalog KPI yang berlaku untuk periode ${input.period}.`);
       const indicators = indicatorsFor(periodCatalog, input.roleOrder);
-      if (!scorableSet(indicators) || input.lines.length !== indicators.length) throw new Error("Role KPI tidak ditemukan di katalog.");
+      if (!scorableSet(indicators)) throw new Error("Role KPI tidak ditemukan di katalog.");
       const employee = state.reference.employees.find((item) => item.id === input.employeeId);
       if (roleForPosition(periodCatalog, employee?.positionId) !== input.roleOrder) throw new Error("Set KPI yang dipilih bukan milik posisi pegawai ini.");
-      if (input.status === "completed" && input.lines.some((line) => line.raw_score === null)) throw new Error("Semua indikator KPI harus dinilai sebelum diselesaikan.");
-      const maxScore = scaleMaxOf(periodCatalog.version);
-      if (input.lines.some((line) => line.raw_score !== null && (!Number.isInteger(line.raw_score) || line.raw_score < 1 || line.raw_score > maxScore))) throw new Error(`Actual setiap indikator harus bilangan bulat 1 sampai ${maxScore}.`);
+      // Same limits as the API: a completed review only, realisation text up to 500 characters per line.
+      if (input.status !== "completed") throw new Error("Performance Review harus berstatus completed.");
+      if (input.lines.some((line) => (line.comment ?? "").length > 500)) throw new Error("Realisasi maksimal 500 karakter per KPI.");
+      input.lines = finalizedLines(periodCatalog, state.kpiDaily ?? [], input.employeeId, input.period, input.roleOrder, input.lines.map((line) => line.comment ?? ""));
       const id = newId("FIX-D4-KPI");
-      // The target comes from the catalog, never from the form (same rule as the server).
-      input.lines = input.lines.map((line, index) => ({ ...line, target: targetOf(indicators[index]) }));
       update({ kpiAssessments: [{ ...input, id, definitionVersion: periodCatalog.version, roleName: indicators[0].role_name, overallScore: total(input.lines), createdAt: now(), actor: actorName() }, ...(state.kpiAssessments ?? [])] });
       return id;
     },
@@ -215,6 +290,7 @@ export function createFixtureSource(): D4DataSource {
       if (state.role === "MANAGEMENT") throw new Error("Direktur tidak mengisi Daily KPI; peran Management hanya membaca.");
       if (!canFillDaily(state.role, state.actorEmployeeId)) throw new Error("Akun ini belum terhubung ke data pegawai.");
       assertDailyDate(draft.entryDate);
+      assertDailyNotFilled(draft.entryDate, (state.kpiDaily ?? []).some((entry) => entry.employeeId === state.actorEmployeeId && entry.entryDate === draft.entryDate));
       const period = draft.entryDate.slice(0, 7);
       const periodCatalog = catalogFor(seedCatalogSet(state.reference.positions), period);
       if (!periodCatalog) throw new Error(`Belum ada katalog KPI yang berlaku untuk periode ${period}.`);
@@ -231,15 +307,10 @@ export function createFixtureSource(): D4DataSource {
       update({ kpiDaily: [{ id, definitionVersion: periodCatalog.version, employeeId: state.actorEmployeeId, entryDate: draft.entryDate, period, roleOrder, roleName: indicators[0].role_name, lines, overallScore: total(lines), createdAt: now() }, ...(state.kpiDaily ?? [])] });
       return id;
     },
-    async reopenPeriod(input) {
-      if (state.role !== "HR") throw new Error("Hanya HR yang dapat membuka atau menutup kembali periode.");
-      assertReopening(input);
-      update({ periodReopenings: [{ period: input.period, openUntil: input.openUntil, reason: input.reason.trim(), createdAt: now() }, ...(state.periodReopenings ?? [])] });
-      return newId("FIX-D4-REOPEN");
-    },
     async saveCompetency(input) {
       assertWriter();
       assertNotSelf(state.actorEmployeeId, input.employeeId);
+      assertEffectiveDate(input.effectiveDate);
       const employee = state.reference.employees.find((item) => item.id === input.employeeId);
       if (!employee) throw new Error("Pegawai tidak ditemukan.");
       const comparison = compareCompetencies(input.employeeId, input.positionId, state.reference);
@@ -254,11 +325,14 @@ export function createFixtureSource(): D4DataSource {
       if (!input.objective.trim()) throw new Error("Development objective wajib diisi.");
       if (!input.sourceRef) throw new Error("Source reference wajib diisi.");
       assertPicFilled(input.pic ?? "");
+      assertPicNotEmployee(input.pic, state.reference.employees.find((item) => item.id === input.employeeId)?.fullName);
       assertNoOpenNeed(latestDevelopment(state), input.employeeId, input.sourceType, input.sourceRef);
       assertGapAssessed(state.competency, state.reference.employees.find((item) => item.id === input.employeeId), input.sourceType);
+      const existing = openNeedSameObjective(latestDevelopment(state), input);
+      if (existing) return { id: existing.needId, existing: true };
       const needId = newId("FIX-D4-DEV");
       update({ developmentVersions: [{ ...input, id: newId("FIX-D4-DEV-V"), needId, revision: 1, source: "local-demo", status: "Identified", createdAt: now(), actor: actorName() }, ...state.developmentVersions] });
-      return needId;
+      return { id: needId };
     },
     async updateDevelopment(needId, status, notes, edit) {
       assertWriter();
@@ -268,6 +342,7 @@ export function createFixtureSource(): D4DataSource {
       assertNotSelf(state.actorEmployeeId, current.employeeId);
       if (status !== current.status || edit?.reassessment) throw new Error("Status requirement mengikuti Training Tracking. Ubah progres di training-nya, atau tutup dengan bukti level lewat Close as Met.");
       assertPicFilled(edit?.pic);
+      assertPicNotEmployee(edit?.pic, state.reference.employees.find((item) => item.id === current.employeeId)?.fullName, current.pic);
       // The spread carries priority/method/PIC forward; reassessment belongs to the revision that records it.
       const next = nextDevelopmentRevision(current, { ...edit, status, notes }, needs, latestTraining(state), state.developmentVersions.filter((item) => item.needId === needId));
       update({ developmentVersions: [{ ...current, ...next, id: newId("FIX-D4-DEV-V"), revision: current.revision + 1, createdAt: now(), actor: actorName() }, ...state.developmentVersions] });
@@ -293,6 +368,7 @@ export function createFixtureSource(): D4DataSource {
       assertNotSelf(state.actorEmployeeId, current.employeeId);
       assertTrainingResult(status, result);
       assertTrainingChange(current.status, status, notes);
+      assertTrainingHeld(current.status, status, current.date);
       // A follow-up belongs to the version that records it (followUpOf reads the history), as in Supabase.
       update({ trainingVersions: [{ ...current, id: newId("FIX-D4-TRN-V"), revision: current.revision + 1, status, result, notes, followUp: null, createdAt: now(), actor: actorName() }, ...state.trainingVersions] });
       syncDevelopment(current.developmentNeedId);

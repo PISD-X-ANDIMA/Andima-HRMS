@@ -1,8 +1,9 @@
 import type { CompetencyAssessment, CompetencyFinding } from "../competency/types";
 import type { DevelopmentNeedVersion, DevelopmentPriority, DevelopmentReassessment, DevelopmentSourceType, DevelopmentStatus } from "../development/types";
+import type { D4AppRole } from "../supabase/types";
 import type { TrainingFollowUp, TrainingStatus, TrainingVersion } from "../training/types";
 import { ApiError } from "./errors";
-import { plainText, type Translate } from "./text";
+import { msg, plainText, type Translate } from "./text";
 
 /**
  * Integrity rules shared by the fixture source (browser preview) and the API handlers, so both
@@ -33,10 +34,28 @@ export function assertPicFilled(pic: string | undefined) {
   if (pic !== undefined && !pic.trim()) throw new ApiError("VALIDATION_FAILED", "PIC wajib diisi.");
 }
 
+/**
+ * Team review (30 Nov 2026): the employee a requirement is for does not follow it up as its own PIC. The PIC is stored
+ * by name. `kept`, the PIC saved before, stays allowed so an older requirement can still be edited.
+ */
+export function assertPicNotEmployee(pic: string | undefined, employeeName: string | undefined, kept = "") {
+  const name = pic?.trim().toLowerCase();
+  if (name && name !== kept.trim().toLowerCase() && name === employeeName?.trim().toLowerCase())
+    throw new ApiError("VALIDATION_FAILED", "PIC tidak boleh pegawai pemilik requirement ini; pilih orang lain yang menindaklanjutinya.");
+}
+
 /** A daily entry is for today or an earlier day of the running WIB period; the database enforces the same. */
 export function assertDailyDate(date: string, now = new Date()) {
   if (date > localToday(now)) throw new ApiError("VALIDATION_FAILED", "Tanggal Daily KPI tidak boleh lebih dari hari ini.");
   if (date.slice(0, 7) !== localMonth(now)) throw new ApiError("VALIDATION_FAILED", `Daily KPI hanya bisa diisi untuk hari di periode berjalan (${localMonth(now)}).`);
+}
+
+/**
+ * A day's Daily KPI is saved once and never changed (decision 29 Nov 2026, replacing the correction flow of 17 Nov): no
+ * correction row, not through the form, the API or the database (trigger in 20261129120000).
+ */
+export function assertDailyNotFilled(date: string, filled: boolean) {
+  if (filled) throw new ApiError("CONFLICT", `Daily KPI ${date} sudah diisi. Skor yang sudah disimpan tidak bisa diubah.`);
 }
 
 type PeriodRecord = { readonly id: string; readonly employeeId: string; readonly period: string; readonly createdAt: string };
@@ -49,15 +68,15 @@ export function latestForPeriod<T extends PeriodRecord>(records: readonly T[], e
 
 /**
  * Assessment periods are opened and closed by D4, not picked freely (lecturer review, 24 Nov 2026). The running month and
- * the month before it are open, so last month can still be reviewed during this one. An older period is open only while
- * HR has reopened it (d4_period_reopenings, migration 20261124150000); the newest row for a period decides, so a row with
- * an earlier end closes it again. Nothing before FIRST_PERIOD, the month D4 records start, can be assessed.
+ * the month before it are open. Since Performance Review became HR's finalization of stored Daily KPI (D4 notes, 4 Dec
+ * 2026), a closed period only stops changes: its first finalization is still allowed, its revision is not (decision
+ * 8 Dec 2026, replacing HR reopening a period). Nothing before FIRST_PERIOD, the month D4 records start, can be assessed.
  */
 export const FIRST_PERIOD = "2026-09";
-export interface PeriodReopening { readonly period: string; readonly openUntil: string; readonly reason: string; readonly createdAt: string }
 export type PeriodState = "open" | "closed" | "not-started" | "before-start";
 export const PERIOD_NOT_STARTED = "Period belum dimulai. Performance Review hanya untuk periode yang sudah berjalan.";
-export const PERIOD_CLOSED = "Periode ini sudah ditutup. Penilaian hanya bisa disimpan di periode yang terbuka; HR dapat membuka kembali periode lama.";
+export const PERIOD_CLOSED = "Periode ini sudah ditutup dan pegawai ini sudah difinalisasi. Revisi hanya bisa disimpan untuk bulan ini dan bulan lalu.";
+export const EVALUATION_PERIOD_CLOSED = "Periode ini sudah ditutup. Evaluasi manual hanya bisa disimpan untuk bulan ini dan bulan lalu.";
 export const PERIOD_BEFORE_START = "Penilaian D4 dimulai dari periode September 2026.";
 
 export function previousMonth(period: string): string {
@@ -65,48 +84,29 @@ export function previousMonth(period: string): string {
   return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
 }
 
-export function periodState(period: string, reopenings: readonly PeriodReopening[] = [], now = new Date()): PeriodState {
+export function periodState(period: string, now = new Date()): PeriodState {
   const current = localMonth(now);
   if (period > current) return "not-started";
   if (period < FIRST_PERIOD) return "before-start";
-  if (period >= previousMonth(current)) return "open";
-  const latest = reopenings.filter((item) => item.period === period).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  return latest && latest.openUntil >= localToday(now) ? "open" : "closed";
+  return period >= previousMonth(current) ? "open" : "closed";
 }
 
-/** Open periods, newest first: the running month, the month before it, then any reopened older period. */
-export function openPeriods(reopenings: readonly PeriodReopening[] = [], now = new Date()): string[] {
-  const current = localMonth(now);
-  const candidates = new Set([current, previousMonth(current), ...reopenings.map((item) => item.period)]);
-  return [...candidates].filter((period) => periodState(period, reopenings, now) === "open").sort().reverse();
-}
-
-export function assertPeriodOpen(period: string, reopenings: readonly PeriodReopening[] = [], now = new Date()) {
-  const state = periodState(period, reopenings, now);
+/** Saving any record in the period: the legacy manual evaluation endpoint keeps the strict rule. */
+export function assertPeriodOpen(period: string, now = new Date(), closedMessage = EVALUATION_PERIOD_CLOSED) {
+  const state = periodState(period, now);
   if (state === "not-started") throw new ApiError("VALIDATION_FAILED", PERIOD_NOT_STARTED);
   if (state === "before-start") throw new ApiError("VALIDATION_FAILED", PERIOD_BEFORE_START);
-  if (state === "closed") throw new ApiError("VALIDATION_FAILED", PERIOD_CLOSED);
-}
-
-export type PeriodReopeningDraft = { period: string; openUntil: string; reason: string };
-
-/** Periods HR can reopen or close again: from FIRST_PERIOD up to the month before last (later ones are open anyway). */
-export function reopenablePeriods(now = new Date()): string[] {
-  const periods: string[] = [];
-  for (let period = previousMonth(previousMonth(localMonth(now))); period >= FIRST_PERIOD; period = previousMonth(period)) periods.push(period);
-  return periods;
+  if (state === "closed") throw new ApiError("VALIDATION_FAILED", closedMessage);
 }
 
 /**
- * HR reopening an older period, or closing it again with an end date that has passed (the newest row decides).
- * Same checks as the d4_period_reopenings constraints, so the form answers before the database does.
+ * Finalizing Daily KPI into a scorecard: a closed period takes its first scorecard, not a second one. Checked before the
+ * revision rule, so a closed period never answers "save it as a revision" for a revision that would be refused too.
  */
-export function assertReopening(input: PeriodReopeningDraft, now = new Date()) {
-  if (input.period < FIRST_PERIOD) throw new ApiError("VALIDATION_FAILED", PERIOD_BEFORE_START);
-  if (!reopenablePeriods(now).includes(input.period)) throw new ApiError("VALIDATION_FAILED", "Periode ini masih terbuka dengan sendirinya. Yang bisa dibuka kembali hanya periode sebelum bulan lalu.");
-  if (input.openUntil < `${input.period}-01`) throw new ApiError("VALIDATION_FAILED", "Tanggal Dibuka sampai tidak boleh sebelum awal periode.");
-  const reason = input.reason.trim().length;
-  if (reason < 5 || reason > 500) throw new ApiError("VALIDATION_FAILED", "Alasan wajib diisi, 5 sampai 500 karakter.");
+export function assertFinalizablePeriod(records: readonly PeriodRecord[], employeeId: string, period: string, now = new Date()) {
+  const state = periodState(period, now);
+  if (state === "closed" && !latestForPeriod(records, employeeId, period)) return;
+  assertPeriodOpen(period, now, PERIOD_CLOSED);
 }
 
 /** Interview 13 Nov 2026 (0:52:35): a period's assessment is revised at most once, so an employee has at most two records per period. */
@@ -158,6 +158,20 @@ export function openNeedFor(needs: readonly DevelopmentNeedVersion[], employeeId
  */
 export function assertNoOpenNeed(needs: readonly DevelopmentNeedVersion[], employeeId: string, sourceType: DevelopmentSourceType, sourceRef: string) {
   if (sourceType === "competency_gap" && openNeedFor(needs, employeeId, sourceType, sourceRef)) throw new ApiError("VALIDATION_FAILED", "Gap kompetensi ini sudah memiliki development requirement yang belum selesai.");
+}
+
+/** Text compared without regard to spacing or case. */
+const textKey = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * An unfinished need with the same employee, source and objective (spacing and case ignored), if any. Saving it again
+ * returns this need instead of a copy: repeated test runs on 24 and 30 Nov 2026 left four to five identical
+ * "Naikkan perencanaan strategis" requirements per employee in Training Tracking. Another source is another need
+ * (a new review may repeat last month's objective and must still close its own alert).
+ */
+export function openNeedSameObjective(needs: readonly DevelopmentNeedVersion[], need: Pick<DevelopmentNeedVersion, "employeeId" | "sourceType" | "sourceRef" | "objective">) {
+  const key = textKey(need.objective);
+  return needs.find((item) => item.employeeId === need.employeeId && item.sourceType === need.sourceType && item.sourceRef === need.sourceRef && item.status !== "Completed" && textKey(item.objective) === key);
 }
 
 const TRAINING_STEP: Record<TrainingStatus, number> = { Planned: 0, "In Progress": 1, Completed: 2, Cancelled: 2 };
@@ -217,9 +231,12 @@ export function nextDevelopmentRevision(current: DevelopmentNeedVersion, change:
     // After a Retraining only trainings passed since then count: the earlier pass is why the need was reopened.
     assertDevelopmentChange(current.status, next.status, next.notes, openTrainingCount(latestTrainings, current.needId), passedTrainingCount(latestTrainings, current.needId, retrainedAt(versions)));
   }
-  // Reopening must not leave two open needs for the same gap (a new one may have been raised after completion).
+  // Reopening must not leave two open needs for the same gap, or a copy of one with the same source and objective
+  // (a new one may have been raised after completion).
   if (current.status === "Completed" && next.status !== "Completed") {
-    assertNoOpenNeed(latestNeeds.filter((item) => item.needId !== current.needId), current.employeeId, current.sourceType, current.sourceRef);
+    const others = latestNeeds.filter((item) => item.needId !== current.needId);
+    assertNoOpenNeed(others, current.employeeId, current.sourceType, current.sourceRef);
+    if (openNeedSameObjective(others, current)) throw new ApiError("VALIDATION_FAILED", "Requirement lain dengan sumber dan tujuan yang sama masih terbuka. Lanjutkan requirement itu.");
   }
   return next;
 }
@@ -267,6 +284,12 @@ export function assertGapAssessed(competency: readonly { employeeId: string; pos
     throw new ApiError("VALIDATION_FAILED", "Simpan penilaian kompetensi untuk posisi aktif sebelum membuat development requirement dari gap-nya.");
 }
 
+/** Christa, 4 Dec 2026: a position change assessed now takes effect today or later, never on a day that has passed. */
+export const EFFECTIVE_DATE_PAST = "Tanggal berlaku tidak boleh sebelum hari ini.";
+export function assertEffectiveDate(date: string, now = new Date()) {
+  if (date < localToday(now)) throw new ApiError("VALIDATION_FAILED", EFFECTIVE_DATE_PAST);
+}
+
 /**
  * A completed training already happened, so its date cannot be later than today. A planned one has not started, so it
  * cannot be before today (lecturer, 24 Nov 2026); In Progress may have started earlier.
@@ -276,10 +299,27 @@ export function assertTrainingDate(status: TrainingStatus, date: string, now = n
   if (status === "Planned" && date < localToday(now)) throw new ApiError("VALIDATION_FAILED", "Tanggal training Planned tidak boleh sebelum hari ini.");
 }
 
+export const TRAINING_NOT_HELD = msg("Training ini belum berlangsung. Status Completed dan hasilnya baru bisa dicatat mulai tanggal training.");
+
+/**
+ * A training gets its result after it took place, so it becomes Completed on or after its date (team review, 30 Nov
+ * 2026: a training of 6 Dec was saved Not Passed on 30 Nov and its retraining was planned before it). A retraining is
+ * planned from today on, so it can then no longer fall before the training it repeats.
+ */
+export function assertTrainingHeld(from: TrainingStatus, to: TrainingStatus, date: string, now = new Date()) {
+  if (to === "Completed" && from !== "Completed" && date > localToday(now)) throw new ApiError("VALIDATION_FAILED", TRAINING_NOT_HELD);
+}
+
+/**
+ * One training session: the same activity on the same date, ignoring case and extra spaces. Several people on one
+ * session each keep their own training (their own requirement, result and decision); the list groups them by this key.
+ */
+export const trainingSessionKey = (item: Pick<TrainingVersion, "activity" | "date">) => `${textKey(item.activity)}|${item.date}`;
+
 /** The same training (name and date) twice on one requirement is a double entry (lecturer, 24 Nov 2026); a cancelled one no longer counts. */
 export function assertNoDuplicateTraining(trainings: readonly Pick<TrainingVersion, "developmentNeedId" | "activity" | "date" | "status">[], needId: string, activity: string, date: string) {
-  const name = activity.trim().toLowerCase();
-  if (trainings.some((item) => item.developmentNeedId === needId && item.date === date && item.status !== "Cancelled" && item.activity.trim().toLowerCase() === name))
+  const session = trainingSessionKey({ activity, date });
+  if (trainings.some((item) => item.developmentNeedId === needId && item.status !== "Cancelled" && trainingSessionKey(item) === session))
     throw new ApiError("VALIDATION_FAILED", "Requirement ini sudah punya training dengan nama dan tanggal yang sama.");
 }
 
@@ -465,6 +505,7 @@ export function planTrainingCompletion(input: TrainingCompletion, context: {
   if (latest.status === "Completed" && (TRAINING_RESULTS as readonly string[]).includes(latest.result) && !pendingDecision(context.history, context.need, context.needHistory))
     throw new ApiError("VALIDATION_FAILED", "Keputusan untuk hasil training ini sudah dicatat. Lihat riwayat training.");
   assertTrainingChange(latest.status, "Completed", input.notes);
+  assertTrainingHeld(latest.status, "Completed", latest.date, new Date(context.at));
   const saved = latest.status === "Completed" && latest.result === input.result;
   if (!passed) {
     const completed = saved ? context.history : [{ ...latest, revision: latest.revision + 1, status: "Completed" as const, result: "Not Passed", followUp: null }, ...context.history];
@@ -484,3 +525,11 @@ export function planTrainingCompletion(input: TrainingCompletion, context: {
     context.latestNeeds, trainingsAfter, context.needHistory);
   return { training: saved ? null : "version", development, retraining: decision === "Retraining", snapshot: true };
 }
+
+/**
+ * HR Manager (HCC-HR-MGR) acts as HR, so it can finalize Daily KPI (decision 6 Dec 2026). The database gives it HR only
+ * after migration 20261206120000, which waits for PO approval; until then d4_current_role() still answers MANAGER, and
+ * the app lifts that role itself. Once the migration is live this changes nothing.
+ */
+export const effectiveRole = (role: D4AppRole, positionCode: string | null | undefined): D4AppRole =>
+  role === "MANAGER" && positionCode === "HCC-HR-MGR" ? "HR" : role;

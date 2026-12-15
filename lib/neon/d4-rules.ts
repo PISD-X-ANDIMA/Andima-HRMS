@@ -2,9 +2,10 @@
 //
 // Di Supabase, D4 menegakkan aksesnya di database: view yang membaca auth.uid(), RLS per baris, dan default kolom
 // pelaku (actor_*). Di Neon semua itu belum ada (tidak ada auth.uid() dan RLS), jadi di sini ditiru tanpa mengubah
-// skema Neon. Sumber aturan: supabase/migrations-d4 (terutama 20261013120000, 20261108120000, 20261120120000).
+// skema Neon. Sumber aturan: supabase/migrations-d4 (terutama 20261013120000, 20261108120000, 20261120120000, 20261206120000).
 //
-//   Role D4 (dokumen Role Jobdesk Fitur D4): DIR-* -> MANAGEMENT; *-MGR -> MANAGER; staf HR (HCC-*) -> HR; lainnya EMPLOYEE.
+//   Role D4 (dokumen Role Jobdesk Fitur D4): DIR-* -> MANAGEMENT; HR Manager (HCC-HR-MGR) dan staf HR (HCC-*) -> HR;
+//   *-MGR lainnya -> MANAGER; lainnya EMPLOYEE.
 //   Baca  : HR/MANAGER/MANAGEMENT melihat semua; EMPLOYEE hanya baris miliknya (employee_id = dirinya).
 //   Tulis : hanya HR/MANAGER, tidak untuk dirinya sendiri; KPI harian boleh diisi sendiri (hanya miliknya).
 //           Kolom pelaku selalu diisi dari akun yang login, bukan dari isi request.
@@ -20,14 +21,15 @@ export const D4_ME_SQL = `(select r.id from public.b2_register r
 /**
  * Pengganti public.d4_current_role(), mengikuti dokumen "Role Jobdesk Fitur Modul D4" (28 Nov 2026):
  *   Management = Direktur (jabatan DIR-*), hanya membaca
- *   Manager    = jabatan *-MGR, termasuk HR Manager (hak tulis sama dengan HR)
- *   HR         = pegawai berjabatan HR (staf departemen HCC selain manager; juga kode sandbox POS-HR/DEMO-D3-HR)
+ *   Manager    = jabatan *-MGR selain HR Manager; hanya HR yang dapat melakukan finalisasi
+ *   HR         = pegawai berjabatan HR, termasuk HR Manager (HCC-HR-MGR, keputusan 6 Des 2026: hanya HR yang memfinalisasi);
+ *                juga kode sandbox POS-HR/DEMO-D3-HR
  *   Employee   = pegawai lain
  */
 export const D4_ROLE_SQL = `(select case
     when p.code like 'DIR-%' then 'MANAGEMENT'
+    when p.code in ('POS-HR', 'DEMO-D3-HR', 'HCC-HR-MGR') or (p.code like 'HCC-%' and p.code not like '%-MGR') then 'HR'
     when p.code like '%-MGR' then 'MANAGER'
-    when p.code in ('POS-HR', 'DEMO-D3-HR') or p.code like 'HCC-%' then 'HR'
     else 'EMPLOYEE' end
   from public.b2_register r left join public.d3_positions p on p.id = r.position_id
   where r.auth_user_id = ${CLAIM_SUB_SQL} and coalesce(r.is_active, true) and r.full_name is not null
@@ -39,6 +41,15 @@ const READ_ALL = `${D4_ROLE_SQL} in ('HR', 'MANAGER', 'MANAGEMENT')`;
 export const VIRTUAL_RELATIONS: Record<string, { sql: string; columns: [string, string][] }> = {
   d4_user_access: {
     sql: `select ${CLAIM_SUB_SQL} as auth_user_id, ${D4_ROLE_SQL} as app_role, ${D4_ME_SQL} as employee_id where ${D4_ME_SQL} is not null`,
+    columns: [["auth_user_id", "uuid"], ["app_role", "text"], ["employee_id", "uuid"]],
+  },
+  // Match the identity used by D3's feedback policies, including accounts without a legacy d3_user_access row.
+  d4_feedback_access: {
+    sql: `select r.auth_user_id, r.app_role::text as app_role, coalesce(s.employee_id, legacy.id) as employee_id
+      from public.b2_register r
+      left join public.d3_b2_employee_sources s on s.b2_register_id = r.id
+      left join lateral (select e.id from public.d3_employee e where lower(e.email::text) = lower(r.email::text) limit 1) legacy on true
+      where r.auth_user_id = ${CLAIM_SUB_SQL} and r.id = ${D4_ME_SQL}`,
     columns: [["auth_user_id", "uuid"], ["app_role", "text"], ["employee_id", "uuid"]],
   },
   d4_employee: {
@@ -102,7 +113,7 @@ export function d4ReadFilterSql(table: string, alias: string): string | null {
 export type D4WriteContext = { role: string | null; me: string | null; sub: string };
 
 /** Tabel D4 yang boleh ditulis lewat API (semua insert-only, sesuai desain D4). */
-const WRITABLE_TABLES = new Set([...OWNED_TABLES, ...Object.keys(HISTORY_TABLES), "d4_period_reopenings"]);
+const WRITABLE_TABLES = new Set([...OWNED_TABLES, ...Object.keys(HISTORY_TABLES)]);
 
 /**
  * Periksa & lengkapi baris yang akan di-insert (pengganti RLS "with check" + default kolom pelaku).
@@ -125,9 +136,8 @@ export function prepareD4Insert(
       // Daily KPI: diisi sendiri, hanya untuk dirinya; Direktur (Management) tidak mengisi.
       if (ctx.role === "MANAGEMENT") return "Direktur tidak mengisi Daily KPI; peran Management hanya membaca.";
       if (row.employee_id !== ctx.me) return "Daily KPI hanya dapat diisi untuk diri sendiri.";
-    } else if (table === "d4_period_reopenings") {
-      if (ctx.role !== "HR") return "Hanya HR yang dapat membuka kembali periode.";
     } else {
+      if (table === "d4_kpi_assessments" && ctx.role !== "HR") return "Hanya HR yang dapat melakukan finalisasi Daily KPI.";
       if (!writer) return "Hanya HR atau manager yang dapat mengubah data ini.";
       const owner = OWNED_TABLES.has(table) ? row.employee_id : parentOwner(row);
       if (!owner) return "Data induk tidak ditemukan.";

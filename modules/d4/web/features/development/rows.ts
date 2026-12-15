@@ -1,9 +1,10 @@
 import type { DevelopmentNeedVersion } from "../../../development/types";
 import { plainText, type Translate } from "../../../shared/text";
-import { developmentNeeds, employeeById, employeeSearchText, includesText, positionOf, reassessmentFor, visibleEmployees, type Snapshot } from "../../data/selectors";
+import { developmentNeeds, employeeById, employeeSearchText, includesText, needPeriod, positionOf, reassessmentFor, visibleEmployees, type Snapshot, byRecent } from "../../data/selectors";
 
-/** Empty string = no filter. `period` is the month the requirement was last recorded (YYYY-MM). */
-export type DevelopmentFilters = { search: string; department: string; sourceType: string; status: string; period: string; competency: string; priority: string };
+/** Empty string = no filter. `period` is the month the requirement was raised (YYYY-MM, see needPeriod). */
+/** `ids`: the requirements a dashboard alert names; they are listed even when archived. */
+export type DevelopmentFilters = { search: string; department: string; position?: string; sourceType: string; status: string; period: string; competency: string; priority: string; sort?: string; ids?: ReadonlySet<string> };
 
 /**
  * Competencies a requirement is about (FR-D4-002 B filter). A gap need names one position requirement; a position
@@ -34,8 +35,8 @@ function matchingNeeds(snapshot: Snapshot, filters: DevelopmentFilters): Develop
   return developmentNeeds(snapshot).filter((need) => {
     const employee = employeeById(snapshot, need.employeeId);
     return visible.has(need.employeeId) && includesText(`${employeeSearchText(snapshot, employee)} ${need.objective}`, filters.search)
-      && (!filters.department || employee?.departmentId === filters.department)
-      && (!filters.sourceType || need.sourceType === filters.sourceType) && (!filters.status || need.status === filters.status) && (!filters.period || need.createdAt.startsWith(filters.period))
+      && (!filters.department || employee?.departmentId === filters.department) && (!filters.position || employee?.positionId === filters.position)
+      && (!filters.sourceType || need.sourceType === filters.sourceType) && (!filters.status || need.status === filters.status) && (!filters.period || needPeriod(snapshot, need) === filters.period)
       && (!filters.priority || need.priority === filters.priority) && (!filters.competency || needCompetencyIds(snapshot, need).includes(filters.competency));
   });
 }
@@ -48,8 +49,8 @@ function matchingNeeds(snapshot: Snapshot, filters: DevelopmentFilters): Develop
 export function developmentRows(snapshot: Snapshot, filters: DevelopmentFilters): DevelopmentNeedVersion[] {
   const group = (need: DevelopmentNeedVersion) => need.status !== "Completed" ? 0 : reassessmentFor(snapshot, need.needId) === "pending" ? 1 : 2;
   const name = (need: DevelopmentNeedVersion) => employeeById(snapshot, need.employeeId)?.fullName ?? "";
-  return matchingNeeds(snapshot, filters).filter((need) => filters.status || !isArchived(snapshot, need))
-    .sort((a, b) => group(a) - group(b) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+  return matchingNeeds(snapshot, filters).filter((need) => filters.ids ? filters.ids.has(need.needId) : filters.status || !isArchived(snapshot, need))
+    .sort(filters.sort === "updated" ? byRecent((need) => need.createdAt, name) : (a, b) => group(a) - group(b) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
       || b.createdAt.localeCompare(a.createdAt) || name(a).localeCompare(name(b)));
 }
 
@@ -61,12 +62,13 @@ const PRIORITY_RANK: Record<DevelopmentNeedVersion["priority"], number> = { High
 
 /**
  * PIC choices (Q13): employees by name, labelled with their position; the name is what is stored (pic, text <= 120).
- * A PIC typed as free text before Q13 stays first in the list, so editing a requirement never blanks it.
+ * A PIC typed as free text before Q13 stays first in the list, so editing a requirement never blanks it. `employeeId`,
+ * the employee the requirement is for, is left out unless already saved as its PIC (assertPicNotEmployee).
  */
-export function picOptions(snapshot: Snapshot, current = "", t: Translate = plainText): { value: string; label: string }[] {
+export function picOptions(snapshot: Snapshot, current = "", t: Translate = plainText, employeeId = ""): { value: string; label: string }[] {
   const byName = new Map(visibleEmployees(snapshot).map((item) => [item.fullName, item]));
-  const options = [...byName.values()].sort((a, b) => a.fullName.localeCompare(b.fullName))
-    .map((item) => ({ value: item.fullName, label: [item.fullName, positionOf(snapshot, item)?.title].filter(Boolean).join(" · ") }));
   const kept = current.trim();
+  const options = [...byName.values()].filter((item) => item.id !== employeeId || item.fullName === kept).sort((a, b) => a.fullName.localeCompare(b.fullName))
+    .map((item) => ({ value: item.fullName, label: [item.fullName, positionOf(snapshot, item)?.title].filter(Boolean).join(" · ") }));
   return kept && !byName.has(kept) ? [{ value: kept, label: t("{name} (not in employee list)", { name: kept }) }, ...options] : options;
 }
