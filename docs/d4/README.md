@@ -68,4 +68,6 @@ Di ponsel, pencarian tanpa hasil sekarang menampilkan petunjuk untuk mengganti k
 
 Saat memeriksa hasil penilaian, kami menelusuri lima indikator dari dasbor ke profil pegawai dan catatan sumber. Nilai akhir pada ketiga halaman sama. Di [Figma](https://www.figma.com/design/blDVBM6m8VC02A7PvouX4F/PISD-D4-V2?node-id=1316-2), layar 02.11 dan 02.14 memperlihatkan batas satu kali revisi. Layar 06.11 menunjukkan hasil pembaruan setiap pelatihan. Pada layar 05.17 dan 05.18, staf HR menyimpan kembali baris yang gagal setelah koneksi pulih.
 
+Kami menguji enam daftar pada 23 lebar layar dari 320 hingga 1.440 piksel sebagai staf HR dan direktur dalam bahasa Indonesia dan Inggris. Dalam 552 pemeriksaan di komputer pengembang, tidak ada tabel yang perlu digulir ke samping. Pada 92 pemeriksaan daftar pelatihan, status dan jumlah peserta terbaca utuh, termasuk saat satu sesi diikuti 100 orang. Untuk sesi dengan dua status, kami melihat angka 5 di samping “Direncanakan” dan 7 di samping “Berjalan”.
+
 [Langkah pemeriksaan](TEST-PLAN-D4.md#10-pengujian-tampilan-dan-riwayat) mencakup penyimpanan hingga detik dan pengulangan setelah koneksi terputus. Gunakan akun uji pada situs yang disepakati untuk memastikan hasilnya sebelum menerima versi gabungan.

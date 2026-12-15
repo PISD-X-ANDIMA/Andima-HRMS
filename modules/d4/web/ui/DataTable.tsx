@@ -44,9 +44,9 @@ export type Selection<T> = {
 
 const PAGE_SIZES = PAGE_SIZE_OPTIONS;
 
-// Below 640 px a row is a card: on a 390 px phone the pinned name and ⋮ columns left about 110 px for everything else.
+// Daily KPI history sits inside a second panel. Both panels reserve 50 px each for padding and borders around the 640 px table.
 // Only one of the two layouts is rendered, so test ids stay unique; the server and tests (no matchMedia) get the table.
-const PHONE = "(max-width: 639px)";
+const PHONE = "(max-width: 739px)";
 const onPhoneChange = (listener: () => void) => {
   const query = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(PHONE) : null;
   query?.addEventListener("change", listener);
@@ -262,7 +262,7 @@ function PhoneRows<T>({ rows, columns, rowKey, actions, pinned, things, label, s
               {marked && <span data-testid="row-just-saved" title={t(JUST_SAVED_RULE)} className="mt-1 inline-block rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{t("Just saved")}</span>}</div>
             {actions && <div className="-mr-2 -mt-1 shrink-0">{actions(row)}</div>}
           </div>
-          <dl className={cx("mt-2.5 grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm", selection && "pl-7")}>
+          <dl className={cx("mt-2.5 grid grid-cols-[minmax(0,7.5rem)_minmax(9rem,1fr)] gap-x-3 gap-y-2 text-sm", selection && "min-[352px]:pl-7")}>
             {rest.map((column) => <Fragment key={column.key}>
               <dt className="pt-0.5 text-[11px] font-semibold uppercase leading-4 tracking-[0.04em] text-ink-3">{column.header}</dt>
               <dd data-testid={`cell-${column.key}`} className="min-w-0 break-words text-ink">{column.cell(row)}</dd>

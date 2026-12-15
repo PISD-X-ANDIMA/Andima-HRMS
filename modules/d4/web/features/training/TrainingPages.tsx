@@ -168,8 +168,8 @@ export function TrainingListPage() {
         { key: "employee", header: t("Employee"), cell: (row) => { if (isSessionRow(row)) return <SessionPeople members={row.members} />; const employee = employeeById(snapshot, row.employeeId); return <PersonCell name={employee?.fullName ?? "—"} code={employee?.employeeId ?? ""} />; } },
         { key: "activity", header: t("Training"), wrap: true, cell: (row) => <>
           {isNeedRow(row) ? <>
-            {/* Hidden only where the compact copy below stands in for it: a card (under 640 px) shows every column. */}
-            <span className="text-ink-3 min-[640px]:max-[1279px]:hidden">—</span>
+            {/* Hidden only where the compact copy below stands in for it: a card (under 740 px) shows every column. */}
+            <span className="text-ink-3 min-[740px]:max-[1279px]:hidden">—</span>
             {/* Below 1280 px the Source requirement column is hidden, and without it three requirements of one employee
                 read as three identical rows. The compact copy stands in for it, as the card layout does. */}
             <CellText testId="cell-source-compact" className="text-ink-2 min-[1280px]:hidden">{row.objective}</CellText>
@@ -180,7 +180,7 @@ export function TrainingListPage() {
         { key: "source", header: t("Source requirement"), wrap: true, optional: true, className: "max-w-[260px]", cell: (row) => <CellText className="text-ink-2">{isNeedRow(row) ? row.objective : isSessionRow(row) ? (sessionPeople(row.members) === row.members.length ? t("{count} requirements, one per participant", { count: row.members.length }) : t("{count} requirements", { count: row.members.length })) : trainingSource(snapshot, row)?.objective ?? "—"}</CellText> },
         // "Training date" is when the training takes place; Last updated is when its record last changed.
         { key: "date", header: t("Training date"), cell: (row) => isNeedRow(row) ? "—" : formatDate(row.date, language) },
-        { key: "status", header: t("Status"), cell: (row) => isSessionRow(row) ? <SessionStatus members={row.members} /> : <StatusBadge status={isNeedRow(row) ? NO_TRAINING : row.status} /> },
+        { key: "status", header: t("Status"), className: rows.some(isSessionRow) ? "w-[168px]!" : undefined, cell: (row) => isSessionRow(row) ? <SessionStatus members={row.members} /> : <StatusBadge status={isNeedRow(row) ? NO_TRAINING : row.status} /> },
         // Below 1400 px it gives way (it is on the detail page too): with it the table scrolled at 1280 and 768 px.
         { key: "updated", header: t("Last updated"), secondary: true, cell: (row) => { const latest = latestOf(row); return <>
           <span className="block">{formatDateTime(latest.createdAt, language)}</span>
